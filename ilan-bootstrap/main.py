@@ -1,5 +1,7 @@
 import os
-import subprocess
+
+from adapters.cli_input import CliInputAdapter
+from core.message_processor import MessageProcessor
 from pathlib import Path
 
 from agent.loop import AgentLoop
@@ -21,23 +23,7 @@ from tools.run_tests import register_run_tests
 from tools.apply_patch import register_apply_patch
 
 
-from core.relay_lifecycle import RelayLifecycle, RelayLifecycleConfig
-from core.relay_server import RelayHTTPServer
-from core.relay_session import RelaySessionManager
 
-
-def discover_eth0_ipv4():
-    result = subprocess.run(
-        ["/usr/sbin/ip", "-4", "-o", "addr", "show", "dev", "eth0"],
-        capture_output=True,
-        text=True,
-        check=True,
-    )
-    for line in result.stdout.splitlines():
-        fields = line.split()
-        if "inet" in fields:
-            return fields[fields.index("inet") + 1].split("/", 1)[0]
-    raise RuntimeError("Could not discover eth0 IPv4 address")
 
 
 def request_authorization(operation):
@@ -55,6 +41,18 @@ def request_patch_approval(preview):
     return answer in {"y", "yes"}
 
 
+def read_user_message(input_adapter, message_processor):
+    raw_message = input_adapter.read_message()
+
+    if raw_message is None:
+        return None
+
+    if raw_message.strip().lower() in {"exit", "quit"}:
+        return None
+
+    return message_processor.process(raw_message)
+
+
 def main():
     workspace_path = Path(
         os.environ.get(
@@ -66,34 +64,7 @@ def main():
     workspace_path.mkdir(parents=True, exist_ok=True)
     workspace = WorkspaceBoundary(workspace_path)
 
-    relay = None
-    relay_started = False
-
     try:
-        relay_config = RelayLifecycleConfig(
-            bind_host=discover_eth0_ipv4(),
-            port=18765,
-        )
-
-        relay = RelayLifecycle(
-            relay_config,
-            server_factory=lambda *, config, session_manager, on_shutdown_requested: (
-                RelayHTTPServer(
-                    (config.bind_host, config.port),
-                    session_manager,
-                    on_shutdown_requested=on_shutdown_requested,
-                )
-            ),
-            session_manager_factory=lambda config: RelaySessionManager(
-                suspect_after_seconds=config.suspect_after_seconds,
-                recoverable_after_seconds=config.recoverable_after_seconds,
-                lease_timeout_seconds=config.lease_timeout_seconds,
-            ),
-        )
-
-        relay.start()
-        relay_started = True
-        print(f"Relay listening at {relay.server_address}")
 
         file_tools = FileTools(workspace)
 
@@ -179,19 +150,24 @@ def main():
 
         print("Type 'exit' to stop.\n")
 
+        input_adapter = CliInputAdapter()
+        message_processor = MessageProcessor()
+
         while True:
             try:
-                user_message = input("You: ").strip()
+                user_message = read_user_message(input_adapter, message_processor)
+
             except (EOFError, KeyboardInterrupt):
                 print("\nIlan stopped.")
                 break
 
-            if user_message.lower() in {"exit", "quit"}:
+            if user_message is None:
                 print("Ilan stopped.")
                 break
 
             if not user_message:
                 continue
+
 
             try:
                 answer = agent.run(user_message)
@@ -206,11 +182,8 @@ def main():
                 print(f"\nRunner error: {type(exc).__name__}: {exc}\n")
 
     finally:
-        try:
-            if relay_started:
-                relay.stop()
-        finally:
-            workspace.close()
+
+        workspace.close()
 
 
 if __name__ == "__main__":

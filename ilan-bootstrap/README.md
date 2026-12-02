@@ -38,7 +38,8 @@ Select the provider with `ILAN_MODEL_PROVIDER` (`ollama`, `openrouter`, or `gemi
 
 ### Ollama
 
-- `ILAN_OLLAMA_URL` — base URL; defaults to `http://localhost:11434`.
+- `ILAN_OLLAMA_URL` — base URL; defaults to `http://172.24.32.1:18765`.
+- `ILAN_RELAY_TOKEN` — authentication token for the Windows Relay.
 - `ILAN_OLLAMA_MODEL` — model name; defaults to `gpt-oss-20b-local:latest`.
 - `ILAN_OLLAMA_TIMEOUT` — request timeout in seconds; defaults to `2000`.
 - `ILAN_THINKING_MODE` — `auto`, `on`, or `off`; defaults to `auto`.
