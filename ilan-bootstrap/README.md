@@ -4,14 +4,16 @@ Ilan Bootstrap is a local Python agent workspace. It connects an agent loop to o
 
 This snapshot includes the Relay session manager, HTTP server, and lifecycle components with unit and integration tests. The Relay lifecycle is integrated into `main.py`: it starts with the application, binds to the dynamically discovered WSL `eth0` IPv4 address, and stops during application shutdown. This integration does not by itself establish a production-ready Windows deployment.
 
+
 ## Requirements
 
 - Python 3.10 or newer.
+- `igor-input-handler` 1.0.0rc2, installed from `../igor-input-handler/igor-input-handler-v1.0rc2`.
 - `pytest` to run the project test suite.
 - Docker Engine is needed only when using Ilan's Docker-backed test-execution tool. The default test image is `ilan-test:0.1`.
 - A model provider and its corresponding local service or API credentials are needed to run interactive model conversations.
 
-The application code uses Python's standard library; no third-party runtime Python packages are currently required. Development/test dependency is listed in `requirements-dev.txt`.
+Runtime dependencies are listed in `requirements.txt`. Development dependencies are listed in `requirements-dev.txt`.
 
 ## Install and run tests
 
@@ -20,17 +22,16 @@ From the repository root:
 ```bash
 python3 -m venv .venv
 . .venv/bin/activate
+python -m pip install -r requirements.txt
+```
+
+To install development dependencies and run tests:
+
+```bash
 python -m pip install -r requirements-dev.txt
 python -m pytest -q
 ```
 
-On Windows PowerShell, activate the environment with:
-
-```powershell
-.venv\Scripts\Activate.ps1
-```
-
-The test suite uses local fakes and loopback HTTP servers where applicable; it does not require live Ollama, OpenRouter, or Gemini credentials.
 
 ## Configure a model provider
 

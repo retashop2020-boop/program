@@ -1,0 +1,1 @@
+-e ../igor-input-handler/igor-input-handler-v1.0rc2
