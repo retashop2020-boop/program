@@ -1,6 +1,6 @@
 # نقشهٔ راه یکپارچهٔ پروژهٔ Igor–Ilan
 
-**نسخه:** 3.10  
+**نسخه:** 3.11  
 **تاریخ:** ۱۰ دسامبر ۲۰۲۶  
 **وضعیت:** مرجع یکپارچهٔ پروژه؛ ترکیب نقشهٔ اجرایی میزکار ایلان و یادداشت اکتشافی هسته و حافظهٔ Igor  
 **مالک پروژه و تصمیم‌گیر نهایی:** کاربر  
@@ -27,7 +27,7 @@
 
 ### وضعیت سازوکار راه‌اندازی خودکار Windows/WSL ــ ۱۰ دسامبر ۲۰۲۶
 
-ممیزی اولیه و آزمون عملی دستی Ollama/Relay انجام شده است. میان‌بر Ollama Desktop به `Ollama.lnk.disabled` تغییر نام داده شد. پس از توقف نمونه‌های Desktop، Ollama از طریق `Start-IlanOllama` با PID مشاهده‌شدهٔ `13360` فقط روی `172.24.32.1:11434` راه‌اندازی شد؛ `Test-IlanOllama` مقدار `Available=True` و `ModelCount=8` داد. Relay نیز در آزمون جداگانه `Reachable=True` و `Authenticated=True` با وضعیت `TOKEN_VALID` داشت. اجرای خودکار پس از Login/Restart، Orchestrator، Idempotence سراسری و Recovery هنوز اثبات نشده‌اند؛ جزئیات در اصلاحیهٔ انتهای بخش ۱۷.۴۷ ثبت شده‌اند.
+Orchestrator مستقل Windows در `%LOCALAPPDATA%\\Ilan\\core\\IlanOrchestrator.ps1` ساخته شده و Task زمان‌بندی‌شدهٔ `Ilan Infrastructure Orchestrator` با Trigger ورود کاربر، تأخیر ۳۰ ثانیه، هویت تعاملی کاربر و سطح دسترسی `Limited` ثبت شده است. در آزمون واقعی پس از Restart، Task هنگام Login اجرا شد اما `LastTaskResult=1` داشت و هیچ‌یک از Listenerها بالا نبودند؛ اجرای دستی همان Orchestrator سپس هر دو سرویس را با وضعیت `STARTED` راه‌اندازی کرد. اجرای بعدی Task Scheduler در حالی که سرویس‌ها از قبل فعال بودند با کد `0` پایان یافت؛ Listenerهای `172.24.32.1:11434` و `172.24.32.1:18765` مشاهده شدند و `Test-IlanRelayAuthentication` نتیجهٔ `Reachable=True`, `Authenticated=True`, `TOKEN_VALID` داد. بنابراین ساخت Orchestrator، ثبت Task، اجرای موفق Action در وضعیت سرویس‌های حاضر و احراز هویت Relay تأیید شده‌اند؛ اما **راه‌اندازی خودکار از وضعیت خاموش پس از Login هنوز اثبات نشده و یک شکست واقعی دارد**. علت `LastTaskResult=1` اولیه نیز هنوز مشخص نیست. جزئیات در اصلاحیهٔ «آزمون Task Scheduler و Cold Start» در انتهای سند ثبت شده‌اند.
 
 
 > **این بخش آخرین تصمیم‌های اجرایی معتبر را خلاصه می‌کند و بر دستورهای قدیمی‌ترِ مراحل بازرسی که با آن تعارض دارند مقدم است.** جزئیات تاریخی بازرسی‌ها در بخش‌های بعد حفظ شده‌اند، اما نباید باعث بازگشت پروژه به چرخهٔ بررسی شوند.
@@ -3567,3 +3567,36 @@ Orchestrator از طریق Windows Task Scheduler و پس از Login کاربر 
 - بنابراین فعال‌سازی Linger برای کاربر `zardakh` انجام‌شده و راستی‌آزمایی شده است؛ این مورد دیگر کار باز نیست.
 - **محدودیت ادعا:** این خروجی فقط فعال‌بودن Linger را ثابت می‌کند. هنوز باید سرویس واقعی `systemd --user` ساخته و آزموده شود تا ماندگاری Runtime، رفتار Start/Stop و اجرای آن پس از پایان نشست WSL اثبات گردد.
 - **گام بعدی:** تعریف واحد سرویس کاربری Runtime و آزمون کنترل‌شدهٔ آن؛ سپس اتصال Windows Orchestrator به سرویس.
+
+### اصلاحیهٔ Orchestrator، Task Scheduler و آزمون پس از Restart ــ ۱۰ دسامبر ۲۰۲۶
+
+این اصلاحیه وضعیت پیاده‌سازی Orchestrator و شواهد واقعی اجرای Task را ثبت می‌کند. باید میان «اجرای Task»، «اجرای موفق اسکریپت در حالی که سرویس‌ها حاضرند» و «راه‌اندازی واقعی سرویس‌ها از وضعیت خاموش پس از Login» تمایز گذاشت.
+
+#### پیاده‌سازی و تنظیم Task
+- فایل مستقل Windows Orchestrator در مسیر `%LOCALAPPDATA%\\Ilan\\core\\IlanOrchestrator.ps1` ایجاد شده است. اسکریپت ماژول `IlanStartup.psm1` را بارگذاری می‌کند، با `Start-IlanOllama` سرویس Ollama را آماده می‌کند، API مدل‌ها را بررسی و وجود `gpt-oss-20b-local:latest` را تأیید می‌کند، سپس Relay را با `Start-IlanRelay` راه‌اندازی و احراز هویت آن را بررسی می‌کند. در پایان وضعیت زیرساخت را گزارش می‌دهد؛ Runtime یا `main.py` را اجرا نمی‌کند.
+- Task با نام `Ilan Infrastructure Orchestrator` در مسیر ریشهٔ Task Scheduler ثبت شده است.
+- Action: `powershell.exe` با آرگومان‌های `-NoProfile -NonInteractive -WindowStyle Hidden -File ...\\IlanOrchestrator.ps1`.
+- Trigger: ورود کاربر `DESKTOP-N5EC1OD\\Zardakh` با تأخیر `PT30S`.
+- Principal: `LogonType=Interactive` و `RunLevel=Limited`.
+- تنظیم چندنمونه‌ای: `IgnoreNew`؛ محدودیت زمان اجرا: پنج دقیقه؛ `StartWhenAvailable=True`.
+- بررسی Syntax اسکریپت PowerShell پیش از ثبت Task موفق بود. ثبت Task با وضعیت `Ready` انجام شد.
+
+#### شواهد آزمون پس از Restart و اجرای دستی
+- پس از Restart ویندوز و ورود مجدد کاربر، `LastRunTime=12/10/2026 9:06:36 PM` ثبت شد، اما `LastTaskResult=1` بود. در همان مقطع هیچ Listener روی پورت‌های 11434 و 18765 وجود نداشت. این شواهد نشان می‌دهد Trigger ورود اجرا شده، اما اجرای Orchestrator در آن نوبت موفق نبوده است.
+- اجرای دستی همان فایل Orchestrator در PowerShell عادی موفق شد و خروجی دقیق آن چنین بود: `INFRASTRUCTURE_READY | Ollama=STARTED | Models=8 | Relay=STARTED`. این اجرا ثابت کرد Orchestrator در نشست تعاملی کاربر می‌تواند هر دو سرویس را از وضعیت خاموش راه‌اندازی کند؛ اما علت شکست اجرای Task در زمان Login را مشخص نمی‌کند.
+- تاریخچهٔ کانال `Microsoft-Windows-TaskScheduler/Operational` در ابتدا غیرفعال بود. پس از فعال‌سازی آن از PowerShell ادمین، اجرای مجدد Task به‌صورت دستی آغاز شد.
+- رویدادهای اجرای مجدد Task در ساعت 21:24:27 تا 21:24:28 ثبت شدند: Event 100 (شروع Task)، 200 (شروع Action)، 201 (اتمام موفق Action با کد 0) و 102 (اتمام موفق Task). Event 129 نیز ایجاد فرایند PowerShell با PID مشاهده‌شدهٔ 17620 را ثبت کرد.
+- **محدودیت مهم این شاهد:** اجرای مجدد Task Scheduler پس از اجرای دستی Orchestrator انجام شد؛ بنابراین Ollama و Relay از قبل فعال بودند. این اجرا موفقیت Task و Action را در وضعیت سرویس‌های حاضر اثبات می‌کند، اما ثابت نمی‌کند Task می‌تواند در شرایط Cold Start و از وضعیت خاموش هر دو سرویس را راه‌اندازی کند.
+- پس از اجرای موفق Task، Listenerها مشاهده شدند: Relay روی `172.24.32.1:18765` با PID مشاهده‌شدهٔ `16696` و Ollama روی `172.24.32.1:11434` با PID مشاهده‌شدهٔ `2508`.
+- آزمون نهایی `Test-IlanRelayAuthentication` نتیجهٔ `Reachable=True`، `Authenticated=True` و `Status=TOKEN_VALID` داد. این آزمون بازیابی توکن و اعتبار احراز هویت Relay را در نشست جاری تأیید می‌کند.
+- در اجرای دستی Orchestrator، وجود مدل هدف از طریق `/api/tags` بررسی شد و تعداد ۸ مدل گزارش شد؛ در این اصلاحیه فراخوانی تازهٔ inference یا پاسخ‌گویی واقعی مدل انجام نشده است.
+
+#### نتیجهٔ وضعیت و کارهای باز
+- **انجام‌شده:** ساخت Orchestrator مستقل؛ استفاده از توابع موجود `IlanStartup.psm1`؛ ثبت Task زمان‌بندی‌شدهٔ Login با سطح دسترسی محدود؛ اعتبارسنجی Syntax؛ اجرای موفق دستی Orchestrator از وضعیت خاموش؛ اجرای موفق مجدد Task Scheduler در حالی که سرویس‌ها از قبل فعال بودند؛ مشاهدهٔ هر دو Listener؛ احراز هویت معتبر Relay.
+- **باز / نیازمند بررسی:** علت شکست اولین اجرای Task پس از Login با کد 1؛ اثبات راه‌اندازی Ollama و Relay توسط خود Task از وضعیت خاموش؛ ثبت خروجی تشخیصی Orchestrator در اجرای مخفی Task؛ آزمون چندبارهٔ Cold Start و رفتار Recovery.
+- فعال‌سازی تاریخچهٔ Task Scheduler اکنون انجام شده است؛ کانال `Microsoft-Windows-TaskScheduler/Operational` با `enabled=true` تأیید شد. این تنظیم برای تشخیص اجراهای بعدی باقی می‌ماند.
+- هیچ تغییری در `main.py` برای مدیریت زیرساخت Windows انجام نشده است. Runtime همچنان مستقل است؛ سرویس `ilan-runtime.service` به‌دلیل تعاملی‌بودن `CliInputAdapter` نباید به‌عنوان سرویس headless فعال شود.
+- آزمون فعلی، Idempotence سراسری، بازیابی پس از Crash، شروع Runtime، اتصال Runtime پس از Login یا inference تازهٔ مدل را اثبات نمی‌کند.
+
+**گام بعدی:** ثبت stdout/stderr یا گزارش خطای امن برای اجرای مخفی Task، سپس بازتولید کنترل‌شدهٔ Cold Start با سرویس‌های خاموش و بررسی علت کد خروجی 1. تا زمان موفقیت این آزمون، «راه‌اندازی خودکار پس از Login» تکمیل‌شده اعلام نشود.
+
