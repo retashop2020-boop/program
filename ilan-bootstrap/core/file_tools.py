@@ -397,12 +397,18 @@ class FileTools:
     def preview_patch(self, patch: dict) -> dict:
         return self.apply_patch(patch, preview_only=True)
 
-    def read_file(self, path: str) -> str:
-        content = self._read_file_bytes(path)
+    def read_file(self, path: str) -> dict:
+        content_bytes = self._read_file_bytes(path)
 
         try:
-            return content.decode("utf-8", errors="strict")
+            content = content_bytes.decode("utf-8", errors="strict")
         except UnicodeDecodeError as exc:
             raise FileToolsError(
                 "File is not valid UTF-8 text"
             ) from exc
+
+        return {
+            "path": path,
+            "content": content,
+            "sha256": hashlib.sha256(content_bytes).hexdigest(),
+        }
