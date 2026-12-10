@@ -158,3 +158,24 @@ def test_patch_can_be_applied_after_preview(file_tools, tmp_path):
     assert preview["diff"] == result["diff"]
     assert (tmp_path / "sample.py").read_text() == "value = 2\n"
     assert result["bytes_written"] == len("value = 2\n".encode("utf-8"))
+
+
+def test_read_file_returns_content_and_sha256(file_tools, tmp_path):
+    content = "Hello Ilan"
+    file_tools.write_file("sample.txt", content)
+    result = file_tools.read_file("sample.txt")
+    data = (tmp_path / "sample.txt").read_bytes()
+    assert result == {
+        "path": "sample.txt",
+        "content": content,
+        "sha256": hashlib.sha256(data).hexdigest(),
+    }
+
+
+def test_read_file_hash_matches_utf8_bytes(file_tools, tmp_path):
+    content = "سلام ایلان؛ آزمون متن فارسی"
+    file_tools.write_file("persian.txt", content)
+    result = file_tools.read_file("persian.txt")
+    data = (tmp_path / "persian.txt").read_bytes()
+    assert result["content"] == data.decode("utf-8")
+    assert result["sha256"] == hashlib.sha256(data).hexdigest()
