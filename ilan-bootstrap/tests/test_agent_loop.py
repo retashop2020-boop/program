@@ -147,3 +147,31 @@ def test_authorization_is_separate_from_marker_selection():
         authorization=trusted,
     )
     assert dispatcher.calls[0][3] == trusted
+
+
+def test_wrong_tool_for_explicit_request_is_rejected(capsys):
+    model = FakeModel([response({
+        "role": "assistant", "tool_calls": [call("another_tool")]
+    })])
+    dispatcher = FakeDispatcher()
+    result = AgentLoop(model, FakeRegistry(), dispatcher).run(
+        "Use fake_tool", requested_tool="fake_tool"
+    )
+    assert "tool_selection_mismatch" in capsys.readouterr().err
+    assert "another_tool" in result
+    assert dispatcher.calls == []
+    assert len(model.calls) == 1
+
+
+def test_multiple_calls_for_explicit_request_are_all_rejected(capsys):
+    model = FakeModel([response({
+        "role": "assistant",
+        "tool_calls": [call(), call(arguments='{"x":1}', call_id="call-2")],
+    })])
+    dispatcher = FakeDispatcher()
+    AgentLoop(model, FakeRegistry(), dispatcher).run(
+        "Use exactly one tool", requested_tool="fake_tool"
+    )
+    assert "tool_selection_mismatch" in capsys.readouterr().err
+    assert dispatcher.calls == []
+    assert len(model.calls) == 1
