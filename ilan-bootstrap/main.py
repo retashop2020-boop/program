@@ -44,7 +44,7 @@ def read_user_message(input_adapter, message_processor):
     raw_message = input_adapter.read_message()
 
     if raw_message is None:
-        return None, False
+        return None, False, None
 
     if raw_message.strip().lower() in {"exit", "quit"}:
         return None, False
