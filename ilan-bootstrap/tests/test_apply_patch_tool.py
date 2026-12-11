@@ -1,6 +1,6 @@
 import hashlib
 import pytest
-from core.file_tools import FileTools
+from core.file_tools import FileTools, PatchStaleError
 from core.workspace import WorkspaceBoundary
 from tools.apply_patch import register_apply_patch
 from tools.dispatcher import ToolDispatcher
@@ -117,7 +117,7 @@ def test_stale_patch_is_not_applied_after_approval_callback(setup_tool):
         return True
 
     register_apply_patch(stale_registry, file_tools, change_file_during_approval)
-    with pytest.raises(Exception):
+    with pytest.raises(PatchStaleError):
         ToolDispatcher(stale_registry).execute(
             "apply_patch", make_patch(original)
         )
