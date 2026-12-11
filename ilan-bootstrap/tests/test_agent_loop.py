@@ -137,3 +137,35 @@ def test_api_error_is_not_retried():
 
     assert len(model.calls) == 1
     assert dispatcher.calls == []
+
+def test_list_files_normalizes_missing_and_empty_path():
+    model = FakeModel([
+        make_response({
+            "role": "assistant",
+            "content": None,
+            "tool_calls": [
+                {
+                    "id": "call-1",
+                    "function": {
+                        "name": "list_files",
+                        "arguments": "{}",
+                    },
+                },
+                {
+                    "id": "call-2",
+                    "function": {
+                        "name": "list_files",
+                        "arguments": '{"path": ""}',
+                    },
+                },
+            ],
+        }),
+    ])
+    dispatcher = FakeDispatcher()
+
+    AgentLoop(model, FakeRegistry(), dispatcher).run("List workspace files")
+
+    assert dispatcher.calls == [
+        ("list_files", {"path": "."}),
+        ("list_files", {"path": "."}),
+    ]

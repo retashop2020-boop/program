@@ -93,6 +93,10 @@ class AgentLoop:
                 except (TypeError, ValueError):
                     parsed_arguments = {}
 
+                if name == "list_files":
+                    parsed_arguments["path"] = parsed_arguments.get("path") or "."
+                    arguments = parsed_arguments
+
                 if name in {"list_files", "read_file"}:
                     path = parsed_arguments.get(
                         "path", "." if name == "list_files" else "<missing>"

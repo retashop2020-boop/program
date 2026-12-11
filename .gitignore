@@ -1,0 +1,30 @@
+# Python artifacts
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Local backups and archives
+backups/
+*.bak
+*.bak-*
+*.save
+*.tmp
+
+# Local secrets and environment files
+.env
+.env.*
+!.env.example
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+/ilan-workbench/

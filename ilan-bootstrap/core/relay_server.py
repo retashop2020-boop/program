@@ -1,6 +1,6 @@
 """Bounded HTTP relay from the WSL AgentLoop to Windows Ollama.
 
-The upstream is deliberately fixed to 127.0.0.1:11434. This module is a
+The upstream is deliberately fixed to 172.24.32.1:11434. This module is a
 server component only; it does not start or supervise a production Relay.
 Compatible with Python 3.10+.
 """
@@ -15,13 +15,13 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.error import HTTPError, URLError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
-UPSTREAM_URL = "http://127.0.0.1:11434"
+UPSTREAM_URL = "http://172.24.32.1:11434"
 MAX_UPSTREAM_RESPONSE_BYTES = 64 * 1024 * 1024
 INBOUND_SOCKET_TIMEOUT_SECONDS = 30
 
 
 class _NoRedirect(HTTPRedirectHandler):
-    """Do not allow a fixed loopback upstream to redirect elsewhere."""
+    """Do not allow a fixed Ollama upstream to redirect elsewhere."""
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None

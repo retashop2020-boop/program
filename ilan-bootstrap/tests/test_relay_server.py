@@ -81,7 +81,7 @@ def relay_stack(monkeypatch):
     def local_open(request, timeout):
         # Rebuild the Request rather than mutating urllib's request object.
         local_url = request.full_url.replace(
-            "http://127.0.0.1:11434",
+            "http://172.24.32.1:11434",
             "http://127.0.0.1:%d" % upstream.server_address[1],
             1,
         )
