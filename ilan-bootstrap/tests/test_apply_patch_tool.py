@@ -112,7 +112,7 @@ def test_stale_patch_is_not_applied_after_preview(setup_tool):
 
 def test_direct_patch_skips_approval_but_applies_patch(setup_tool):
     tool, file_tools, approvals, tmp_path = setup_tool
-    original = "value = 1\\n"
+    original = "value = 1\n"
     file_tools.write_file("sample.py", original)
 
     result = tool["execute"](
@@ -121,7 +121,7 @@ def test_direct_patch_skips_approval_but_applies_patch(setup_tool):
     )
 
     assert result["status"] == "applied"
-    assert (tmp_path / "sample.py").read_text() == "value = 2\\n"
+    assert (tmp_path / "sample.py").read_text() == "value = 2\n"
     assert approvals == []
 
 
