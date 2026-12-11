@@ -17,6 +17,7 @@ class ToolDispatcher:
             raise ValueError("Tool arguments must be a JSON object")
 
         if name == "apply_patch":
+            arguments.pop("direct_patch_authorized", None)
             result = tool["execute"](
                 arguments,
                 direct_patch_authorized=direct_patch_authorized,
