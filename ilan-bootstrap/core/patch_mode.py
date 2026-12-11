@@ -1,15 +1,37 @@
-PATCH_MARKER = "[PATCH]"
-DIRECT_PATCH_MARKER = "[PATCH✓]"
-PATCH_TOOL = "apply_patch"
+import re
+
+
+_TOOL_REQUEST = re.compile(
+    r"^\[TOOL:([A-Za-z_][A-Za-z0-9_]*)(?::([^\]]+))?\]"
+)
+
+_PATCH_ALIASES = {
+    "[PATCH✓]": ("apply_patch", "PATCH✓", {"apply_patch.direct": True}),
+    "[PATCH]": ("apply_patch", "PATCH", {}),
+}
+
+
+def parse_tool_request(raw_message):
+    if not isinstance(raw_message, str):
+        raise TypeError("raw_message must be a string")
+    stripped = raw_message.lstrip()
+    for token, (tool_name, marker_name, authorization) in _PATCH_ALIASES.items():
+        if stripped.startswith(token):
+            return stripped[len(token):].lstrip(), tool_name, marker_name, dict(authorization)
+    match = _TOOL_REQUEST.match(stripped)
+    if match:
+        tool_name, marker_name = match.groups()
+        authorization = (
+            {"apply_patch.direct": True}
+            if tool_name == "apply_patch" and marker_name == "PATCH✓"
+            else {}
+        )
+        return stripped[match.end():].lstrip(), tool_name, marker_name, authorization
+    return raw_message, None, None, {}
 
 
 def parse_patch_mode(raw_message):
-    stripped = raw_message.lstrip()
-
-    if stripped.startswith(DIRECT_PATCH_MARKER):
-        return stripped[len(DIRECT_PATCH_MARKER):].lstrip(), True, PATCH_TOOL
-
-    if stripped.startswith(PATCH_MARKER):
-        return stripped[len(PATCH_MARKER):].lstrip(), False, PATCH_TOOL
-
+    message, tool_name, marker_name, authorization = parse_tool_request(raw_message)
+    if tool_name == "apply_patch":
+        return message, bool(authorization.get("apply_patch.direct")), tool_name
     return raw_message, False, None

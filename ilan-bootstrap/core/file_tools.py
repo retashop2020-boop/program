@@ -397,18 +397,15 @@ class FileTools:
     def preview_patch(self, patch: dict) -> dict:
         return self.apply_patch(patch, preview_only=True)
 
-    def read_file(self, path: str) -> dict:
+    def read_file(self, path: str, *, include_hash: bool = False) -> dict:
+        if type(include_hash) is not bool:
+            raise TypeError("include_hash must be a bool")
         content_bytes = self._read_file_bytes(path)
-
         try:
             content = content_bytes.decode("utf-8", errors="strict")
         except UnicodeDecodeError as exc:
-            raise FileToolsError(
-                "File is not valid UTF-8 text"
-            ) from exc
-
-        return {
-            "path": path,
-            "content": content,
-            "sha256": hashlib.sha256(content_bytes).hexdigest(),
-        }
+            raise FileToolsError("File is not valid UTF-8 text") from exc
+        result = {"path": path, "content": content}
+        if include_hash:
+            result["sha256"] = hashlib.sha256(content_bytes).hexdigest()
+        return result

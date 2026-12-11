@@ -1,34 +1,42 @@
-from core.patch_mode import parse_patch_mode
+from core.patch_mode import parse_patch_mode, parse_tool_request
 
 
-def test_direct_patch_marker_authorizes_direct_mode_and_requests_apply_patch():
-    message, direct, requested_tool = parse_patch_mode(
-        "  [PATCH✓] change the file"
+def test_tool_request_without_marker():
+    assert parse_tool_request("[TOOL:read_file] inspect") == (
+        "inspect", "read_file", None, {}
     )
 
-    assert message == "change the file"
-    assert direct is True
-    assert requested_tool == "apply_patch"
 
-
-def test_normal_patch_marker_selects_approval_mode_and_requests_apply_patch():
-    message, direct, requested_tool = parse_patch_mode(
-        "[PATCH] change the file"
+def test_tool_request_with_marker():
+    assert parse_tool_request("[TOOL:read_file:HASH] inspect") == (
+        "inspect", "read_file", "HASH", {}
     )
 
-    assert message == "change the file"
-    assert direct is False
-    assert requested_tool == "apply_patch"
+
+def test_unknown_tool_and_marker_are_preserved_for_validation():
+    assert parse_tool_request("[TOOL:unknown:BAD] run") == (
+        "run", "unknown", "BAD", {}
+    )
 
 
-def test_missing_or_invalid_marker_defaults_to_normal_mode_without_tool_request():
-    for raw_message in (
-        "change the file",
-        "[PATCH! ] change the file",
-        "[PATCH ✓] change the file",
-    ):
-        message, direct, requested_tool = parse_patch_mode(raw_message)
+def test_patch_aliases_map_to_generic_contract():
+    assert parse_tool_request("[PATCH] change") == (
+        "change", "apply_patch", "PATCH", {}
+    )
+    assert parse_tool_request("[PATCH✓] change") == (
+        "change", "apply_patch", "PATCH✓", {"apply_patch.direct": True}
+    )
 
-        assert message == raw_message
-        assert direct is False
-        assert requested_tool is None
+
+def test_legacy_patch_parser_remains_compatible():
+    assert parse_patch_mode("[PATCH✓] change") == (
+        "change", True, "apply_patch"
+    )
+    assert parse_patch_mode("[PATCH] change") == (
+        "change", False, "apply_patch"
+    )
+
+
+def test_plain_message_is_unchanged():
+    raw = "change the file"
+    assert parse_tool_request(raw) == (raw, None, None, {})

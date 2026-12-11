@@ -160,22 +160,19 @@ def test_patch_can_be_applied_after_preview(file_tools, tmp_path):
     assert result["bytes_written"] == len("value = 2\n".encode("utf-8"))
 
 
-def test_read_file_returns_content_and_sha256(file_tools, tmp_path):
+def test_read_file_default_returns_content_without_hash(file_tools):
     content = "Hello Ilan"
     file_tools.write_file("sample.txt", content)
-    result = file_tools.read_file("sample.txt")
-    data = (tmp_path / "sample.txt").read_bytes()
-    assert result == {
+    assert file_tools.read_file("sample.txt") == {
         "path": "sample.txt",
         "content": content,
-        "sha256": hashlib.sha256(data).hexdigest(),
     }
 
 
-def test_read_file_hash_matches_utf8_bytes(file_tools, tmp_path):
+def test_read_file_hash_matches_utf8_bytes_when_requested(file_tools, tmp_path):
     content = "سلام ایلان؛ آزمون متن فارسی"
     file_tools.write_file("persian.txt", content)
-    result = file_tools.read_file("persian.txt")
+    result = file_tools.read_file("persian.txt", include_hash=True)
     data = (tmp_path / "persian.txt").read_bytes()
     assert result["content"] == data.decode("utf-8")
     assert result["sha256"] == hashlib.sha256(data).hexdigest()
