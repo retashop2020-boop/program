@@ -1,7 +1,9 @@
 
 import json
 import os
+import re
 import socket
+import sys
 import time
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
@@ -60,6 +62,62 @@ class OllamaAgentClient:
 
         if self.timeout <= 0:
             raise ValueError("Ollama timeout must be positive")
+
+    @staticmethod
+    def _redact_diagnostic_data(value):
+        if isinstance(value, dict):
+            redacted = {}
+            for key, item in value.items():
+                if re.search(
+                    r"token|secret|password|api[_-]?key|authorization",
+                    str(key),
+                    re.IGNORECASE,
+                ):
+                    redacted[key] = "[REDACTED]"
+                else:
+                    redacted[key] = OllamaAgentClient._redact_diagnostic_data(item)
+            return redacted
+
+        if isinstance(value, list):
+            return [
+                OllamaAgentClient._redact_diagnostic_data(item)
+                for item in value
+            ]
+
+        if isinstance(value, str):
+            try:
+                parsed = json.loads(value)
+            except json.JSONDecodeError:
+                redacted = re.sub(
+                    r"(?i)\b(bearer\s+)[^\s,;]+",
+                    r"\1[REDACTED]",
+                    value,
+                )
+                redacted = re.sub(
+                    r"(?i)\b(api[_-]?key|access[_-]?token|refresh[_-]?token|password|secret|x-relay-token)(\s*[:=]\s*)[^\s,;]+",
+                    r"\1\2[REDACTED]",
+                    redacted,
+                )
+                return re.sub(
+                    r"\bsk-[A-Za-z0-9_-]{16,}\b",
+                    "[REDACTED]",
+                    redacted,
+                )
+            return OllamaAgentClient._redact_diagnostic_data(parsed)
+
+        return value
+
+    def _log_diagnostic(self, label, value):
+        if os.environ.get("ILAN_OLLAMA_DIAGNOSTICS") != "1":
+            return
+
+        safe_value = self._redact_diagnostic_data(value)
+        print(
+            f"\n[Ollama diagnostics] {label}\n"
+            + json.dumps(safe_value, ensure_ascii=False, indent=2),
+            file=sys.stderr,
+            flush=True,
+        )
 
     @staticmethod
     def _parse_arguments(arguments):
@@ -231,6 +289,8 @@ class OllamaAgentClient:
         elif self.thinking_mode == "off":
             payload["think"] = False
 
+        self._log_diagnostic("request_payload", payload)
+
         url = self.base_url + self.API_PATH
 
         headers = {
@@ -255,6 +315,7 @@ class OllamaAgentClient:
             with urlopen(request, timeout=self.timeout) as response:
                 raw_response = response.read().decode("utf-8")
 
+            self._log_diagnostic("raw_response", raw_response)
             result = json.loads(raw_response)
 
         except HTTPError as exc:

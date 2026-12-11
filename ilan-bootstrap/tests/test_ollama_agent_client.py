@@ -300,3 +300,66 @@ def test_tool_call_response_uses_tool_calls_finish_reason(monkeypatch):
     assert choice["message"]["tool_calls"][0]["function"]["name"] == (
         "list_files"
     )
+
+
+def test_opt_in_diagnostics_log_payload_and_raw_response_with_redaction(
+    monkeypatch, capsys
+):
+    monkeypatch.setenv("ILAN_OLLAMA_DIAGNOSTICS", "1")
+
+    def fake_urlopen(request, timeout):
+        return FakeHTTPResponse({
+            "model": "gpt-oss-20b-local:latest",
+            "message": {
+                "role": "assistant",
+                "content": "",
+                "tool_calls": [{
+                    "function": {
+                        "name": "apply_patch",
+                        "arguments": {
+                            "path": "sample.py",
+                            "password": "response-secret",
+                        },
+                    }
+                }],
+            },
+            "done": True,
+        })
+
+    monkeypatch.setattr(client_module, "urlopen", fake_urlopen)
+    client = make_client()
+
+    client.chat(
+        [{"role": "user", "content": "password=request-secret"}],
+        tools=[{
+            "type": "function",
+            "function": {
+                "name": "apply_patch",
+                "parameters": {"type": "object"},
+            },
+        }],
+    )
+
+    diagnostic_output = capsys.readouterr().err
+    assert "request_payload" in diagnostic_output
+    assert "raw_response" in diagnostic_output
+    assert '"name": "apply_patch"' in diagnostic_output
+    assert "[REDACTED]" in diagnostic_output
+    assert "request-secret" not in diagnostic_output
+    assert "response-secret" not in diagnostic_output
+
+
+def test_diagnostics_are_disabled_by_default(monkeypatch, capsys):
+    monkeypatch.delenv("ILAN_OLLAMA_DIAGNOSTICS", raising=False)
+
+    def fake_urlopen(request, timeout):
+        return FakeHTTPResponse({
+            "model": "gpt-oss-20b-local:latest",
+            "message": {"role": "assistant", "content": "Done"},
+            "done": True,
+        })
+
+    monkeypatch.setattr(client_module, "urlopen", fake_urlopen)
+    make_client().chat([{"role": "user", "content": "Hello"}])
+
+    assert "[Ollama diagnostics]" not in capsys.readouterr().err
