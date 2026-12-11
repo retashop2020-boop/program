@@ -182,7 +182,7 @@ def test_direct_patch_authorization_is_passed_only_for_patch_tool():
                     "id": "call-1",
                     "function": {
                         "name": "apply_patch",
-                        "arguments": '{"path":"x.py","direct_patch_authorized":true}',
+                        "arguments": '{"path":"x.py"}',
                     },
                 },
                 {
@@ -217,7 +217,7 @@ def test_patch_authorization_defaults_to_normal_mode():
                 "id": "call-1",
                 "function": {
                     "name": "apply_patch",
-                    "arguments": '{}',
+                    "arguments": '{"direct_patch_authorized":true}',
                 },
             }],
         }),
@@ -226,4 +226,6 @@ def test_patch_authorization_defaults_to_normal_mode():
 
     AgentLoop(model, FakeRegistry(), dispatcher).run("Change file")
 
-    assert dispatcher.calls == [("apply_patch", {}, False)]
+    assert dispatcher.calls == [
+        ("apply_patch", {"direct_patch_authorized": True}, False)
+    ]
