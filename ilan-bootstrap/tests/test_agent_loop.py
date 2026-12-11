@@ -229,3 +229,109 @@ def test_patch_authorization_defaults_to_normal_mode():
     assert dispatcher.calls == [
         ("apply_patch", {"direct_patch_authorized": True}, False)
     ]
+
+
+def test_requested_tool_is_executed_when_model_selects_it():
+    model = FakeModel([
+        make_response({
+            "role": "assistant",
+            "content": None,
+            "tool_calls": [{
+                "id": "call-1",
+                "function": {
+                    "name": "apply_patch",
+                    "arguments": "{}",
+                },
+            }],
+        }),
+    ])
+    dispatcher = FakeDispatcher()
+    agent = AgentLoop(model, FakeRegistry(), dispatcher)
+
+    agent.run("Change file", requested_tool="apply_patch")
+
+    assert len(model.calls) == 1
+    assert len(model.calls[0]["tools"]) == 1
+    assert dispatcher.calls == [("apply_patch", {}, False)]
+    assert "explicitly requested the apply_patch tool" in model.calls[0]["messages"][1]["content"]
+
+
+def test_wrong_tool_selection_is_logged_and_never_executed(capsys):
+    model = FakeModel([
+        make_response({
+            "role": "assistant",
+            "content": None,
+            "tool_calls": [{
+                "id": "call-1",
+                "function": {
+                    "name": "fake_tool",
+                    "arguments": "{}",
+                },
+            }],
+        }),
+    ])
+    dispatcher = FakeDispatcher()
+    agent = AgentLoop(model, FakeRegistry(), dispatcher)
+
+    result = agent.run("Change file", requested_tool="apply_patch")
+
+    captured = capsys.readouterr()
+    assert "tool_selection_mismatch" in captured.err
+    assert "requested=apply_patch selected=fake_tool executed=none" in captured.err
+    assert "model selected 'fake_tool'" in result
+    assert dispatcher.calls == []
+    assert len(model.calls) == 1
+
+
+def test_text_only_response_to_explicit_tool_request_is_logged_and_rejected(capsys):
+    model = FakeModel([
+        make_response({
+            "role": "assistant",
+            "content": "I cannot select that tool.",
+        }),
+    ])
+    dispatcher = FakeDispatcher()
+    agent = AgentLoop(model, FakeRegistry(), dispatcher)
+
+    result = agent.run("Change file", requested_tool="apply_patch")
+
+    captured = capsys.readouterr()
+    assert "tool_selection_mismatch" in captured.err
+    assert "requested=apply_patch selected=none executed=none" in captured.err
+    assert "I cannot select that tool." in result
+    assert dispatcher.calls == []
+    assert len(model.calls) == 1
+
+
+def test_multiple_tool_calls_for_explicit_request_are_all_rejected(capsys):
+    model = FakeModel([
+        make_response({
+            "role": "assistant",
+            "content": None,
+            "tool_calls": [
+                {
+                    "id": "call-1",
+                    "function": {
+                        "name": "apply_patch",
+                        "arguments": "{}",
+                    },
+                },
+                {
+                    "id": "call-2",
+                    "function": {
+                        "name": "fake_tool",
+                        "arguments": "{}",
+                    },
+                },
+            ],
+        }),
+    ])
+    dispatcher = FakeDispatcher()
+    agent = AgentLoop(model, FakeRegistry(), dispatcher)
+
+    agent.run("Change file", requested_tool="apply_patch")
+
+    captured = capsys.readouterr()
+    assert "selected=apply_patch,fake_tool executed=none" in captured.err
+    assert dispatcher.calls == []
+    assert len(model.calls) == 1
