@@ -148,11 +148,7 @@ class AgentLoop:
             )
             return f"Tool request rejected: invalid arguments ({type(exc).__name__})."
 
-        if name == "list_files":
-            parsed_arguments["path"] = parsed_arguments.get("path") or "."
-        path = parsed_arguments.get(
-            "path", "." if name == "list_files" else "<missing>"
-        )
+        path = parsed_arguments.get("path", "<missing>")
         marker_label = requested_marker if requested_tool else None
         self._log(
             request_id,

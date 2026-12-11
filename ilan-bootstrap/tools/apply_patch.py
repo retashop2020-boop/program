@@ -1,5 +1,7 @@
 def register_apply_patch(registry, file_tools, approval_callback):
     def execute_patch(arguments, *, direct_patch_authorized=False):
+        arguments = dict(arguments)
+        arguments.pop("direct_patch_authorized", None)
         if direct_patch_authorized:
             result = file_tools.apply_patch(arguments)
         else:

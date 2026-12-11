@@ -14,7 +14,6 @@ class ToolDispatcher:
         if not isinstance(arguments, dict):
             raise ValueError("Tool arguments must be a JSON object")
         arguments = dict(arguments)
-        arguments.pop("direct_patch_authorized", None)
         if marker is None:
             result = tool["execute"](arguments)
         else:

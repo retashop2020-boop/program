@@ -20,6 +20,6 @@ def register_list_files(registry, file_tools):
             "additionalProperties": False,
         },
         execute=lambda arguments: file_tools.list_files(
-            arguments.get("path", ".")
+            arguments.get("path") or "."
         ),
     )
