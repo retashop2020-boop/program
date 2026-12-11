@@ -152,6 +152,13 @@ class AgentLoop:
         marker_label = requested_marker if requested_tool else None
         self._log(
             request_id,
+            "tool_selection_validated "
+            f"requested={requested_tool or 'none'} marker={marker_label or 'default'} "
+            f"selected={name} validation=passed "
+            f"authorization={'present' if authorization else 'none'}",
+        )
+        self._log(
+            request_id,
             f"tool_started name={name} marker={marker_label or 'default'} path={path}",
         )
         try:
