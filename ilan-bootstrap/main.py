@@ -47,7 +47,7 @@ def read_user_message(input_adapter, message_processor):
         return None, False, None
 
     if raw_message.strip().lower() in {"exit", "quit"}:
-        return None, False
+        return None, False, None
 
     raw_message, direct_patch_authorized, requested_tool = parse_patch_mode(raw_message)
     return message_processor.process(raw_message), direct_patch_authorized, requested_tool
