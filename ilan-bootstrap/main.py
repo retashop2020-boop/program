@@ -49,8 +49,8 @@ def read_user_message(input_adapter, message_processor):
     if raw_message.strip().lower() in {"exit", "quit"}:
         return None, False
 
-    raw_message, direct_patch_authorized = parse_patch_mode(raw_message)
-    return message_processor.process(raw_message), direct_patch_authorized
+    raw_message, direct_patch_authorized, requested_tool = parse_patch_mode(raw_message)
+    return message_processor.process(raw_message), direct_patch_authorized, requested_tool
 
 
 def main():
@@ -165,7 +165,7 @@ def main():
 
         while True:
             try:
-                user_message, direct_patch_authorized = read_user_message(
+                user_message, direct_patch_authorized, requested_tool = read_user_message(
                     input_adapter, message_processor
                 )
 
@@ -185,6 +185,7 @@ def main():
                 answer = agent.run(
                     user_message,
                     direct_patch_authorized=direct_patch_authorized,
+                    requested_tool=requested_tool,
                 )
                 print(f"\nIlan: {answer}\n")
             except (OpenRouterError, GeminiError, OllamaError, ConnectionError, TimeoutError) as exc:
