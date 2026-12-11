@@ -9,7 +9,7 @@ class AgentLoop:
         model_client,
         tool_registry,
         tool_dispatcher,
-        system_prompt="You are Ilan, an AI agent working inside an authorized workspace.",
+        system_prompt="You are an AI agent working inside an authorized workspace.",
     ):
         self.model_client = model_client
         self.tool_registry = tool_registry
@@ -23,14 +23,30 @@ class AgentLoop:
             flush=True,
         )
 
-    def run(self, user_message, *, direct_patch_authorized=False):
+    def run(
+        self,
+        user_message,
+        *,
+        direct_patch_authorized=False,
+        requested_tool=None,
+    ):
         request_id = uuid.uuid4().hex[:8]
         self._log(request_id, "request_started")
 
         messages = [
             {"role": "system", "content": self.system_prompt},
-            {"role": "user", "content": user_message},
         ]
+        if requested_tool:
+            messages.append({
+                "role": "system",
+                "content": (
+                    f"The user explicitly requested the {requested_tool} tool. "
+                    "Call exactly this tool once. Do not call another tool and do "
+                    "not replace the tool call with a text-only answer. The "
+                    "application will verify your selection."
+                ),
+            })
+        messages.append({"role": "user", "content": user_message})
 
         self._log(request_id, "model_call_started")
 
@@ -64,6 +80,33 @@ class AgentLoop:
 
         content = assistant_message.get("content") or ""
         tool_calls = assistant_message.get("tool_calls") or []
+
+        if requested_tool:
+            selected_names = [
+                (call.get("function") or {}).get("name")
+                for call in tool_calls
+            ]
+            if len(tool_calls) != 1 or selected_names != [requested_tool]:
+                selected = ",".join(
+                    name if isinstance(name, str) else "<invalid>"
+                    for name in selected_names
+                ) or "none"
+                self._log(
+                    request_id,
+                    "WARNING tool_selection_mismatch "
+                    f"requested={requested_tool} selected={selected} "
+                    "executed=none",
+                )
+                self._log(
+                    request_id,
+                    f"request_completed model_calls=1 tool_calls=0 "
+                    "status=tool_selection_failed",
+                )
+                return (
+                    f"Tool request failed: requested '{requested_tool}', "
+                    f"model selected '{selected}'. No tools were executed. "
+                    f"Model response: {content or '<empty>'}"
+                )
 
         report = []
 
