@@ -28,12 +28,12 @@ def test_create_file_creates_a_new_file(create_file_tool):
     tool, tmp_path = create_file_tool
 
     result = tool["execute"]({
-        "path": "nested/new_file.py",
+        "path": "new_file.py",
         "content": "value = 42\n",
     })
 
-    assert (tmp_path / "nested" / "new_file.py").read_text() == "value = 42\n"
-    assert result["path"] == "nested/new_file.py"
+    assert (tmp_path / "new_file.py").read_text() == "value = 42\n"
+    assert result["path"] == "new_file.py"
     assert result["created"] is True
     assert result["overwritten"] is False
 

@@ -1,9 +1,7 @@
 import os
-
 from adapters.cli_input import CliInputAdapter
 from core.message_processor import MessageProcessor
 from pathlib import Path
-
 from agent.loop import AgentLoop
 from core.docker_executor import DockerTestExecutor
 from core.authorization import AuthorizationManager
@@ -21,7 +19,7 @@ from tools.list_files import register_list_files
 from tools.registry import ToolRegistry
 from tools.run_tests import register_run_tests
 from tools.apply_patch import register_apply_patch
-
+from tools.create_file import register_create_file
 
 
 
@@ -93,6 +91,7 @@ def main():
         register_list_files(tool_registry, file_tools)
         register_apply_patch(tool_registry, file_tools, request_patch_approval)
         register_run_tests(tool_registry, test_service, workspace, profile_registry)
+        register_create_file(tool_registry, file_tools)
 
         dispatcher = ToolDispatcher(tool_registry)
 
@@ -123,7 +122,8 @@ def main():
                 "Help with analysis, architecture design, and technical work. "
                 "Use the available tools when useful. "
                 "You may read files, list files, run the registered pytest profile, "
-                "and propose file changes using the apply_patch tool. "
+                "create new files using the create_file tool, "
+                "and modify existing files using the apply_patch tool. "
                 "When asked to inspect a file and suggest an improvement, "
                 "analyze the actual file contents and identify a specific, "
                 "small, justified improvement yourself. "
