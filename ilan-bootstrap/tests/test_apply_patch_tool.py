@@ -83,3 +83,43 @@ def test_model_arguments_cannot_enable_direct_patch_mode(setup_tool):
     result = ToolDispatcher(registry).execute("apply_patch", arguments)
     assert result["status"] == "applied"
     assert len(approvals) == 1
+
+
+def test_rejected_preview_does_not_modify_file(setup_tool):
+    registry, file_tools, approvals, tmp_path = setup_tool
+    original = "value = 1\\n"
+    file_tools.write_file("sample.py", original)
+
+    rejected_registry = ToolRegistry()
+    register_apply_patch(
+        rejected_registry,
+        file_tools,
+        lambda preview: approvals.append(preview) or False,
+    )
+    result = ToolDispatcher(rejected_registry).execute(
+        "apply_patch", make_patch(original)
+    )
+    assert result["status"] == "rejected"
+    assert (tmp_path / "sample.py").read_text() == original
+    assert len(approvals) == 1
+
+
+def test_stale_patch_is_not_applied_after_approval_callback(setup_tool):
+    registry, file_tools, approvals, tmp_path = setup_tool
+    original = "value = 1\\n"
+    file_tools.write_file("sample.py", original)
+
+    stale_registry = ToolRegistry()
+
+    def change_file_during_approval(preview):
+        approvals.append(preview)
+        file_tools.write_file("sample.py", "value = 3\\n", overwrite=True)
+        return True
+
+    register_apply_patch(stale_registry, file_tools, change_file_during_approval)
+    with pytest.raises(Exception):
+        ToolDispatcher(stale_registry).execute(
+            "apply_patch", make_patch(original)
+        )
+    assert (tmp_path / "sample.py").read_text() == "value = 3\\n"
+    assert len(approvals) == 1
