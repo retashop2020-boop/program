@@ -154,6 +154,9 @@ def main():
             for item in tool_registry.definitions()
         ]
         print(f"Available tools: {', '.join(available_tools)}")
+        print("Patch modes:")
+        print("  [PATCH]   Preview diff and require separate approval")
+        print("  [PATCH✓]  Apply directly with explicit user authorization")
 
         print("Type 'exit' to stop.\n")
 
