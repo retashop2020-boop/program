@@ -5,6 +5,7 @@ import pytest
 from core.file_tools import FileTools, PatchStaleError
 from core.workspace import WorkspaceBoundary
 from tools.apply_patch import register_apply_patch
+from tools.dispatcher import ToolDispatcher
 from tools.registry import ToolRegistry
 
 
@@ -122,3 +123,27 @@ def test_direct_patch_skips_approval_but_applies_patch(setup_tool):
     assert result["status"] == "applied"
     assert (tmp_path / "sample.py").read_text() == "value = 2\\n"
     assert approvals == []
+
+
+
+def test_model_arguments_cannot_enable_direct_patch_mode(setup_tool):
+    _, file_tools, approvals, tmp_path = setup_tool
+    original = "value = 1\\n"
+    file_tools.write_file("sample.py", original)
+
+    registry = ToolRegistry()
+
+    def reject(preview):
+        approvals.append(preview)
+        return False
+
+    register_apply_patch(registry, file_tools, reject)
+    dispatcher = ToolDispatcher(registry)
+    arguments = make_patch(original)
+    arguments["direct_patch_authorized"] = True
+
+    result = dispatcher.execute("apply_patch", arguments)
+
+    assert result["status"] == "rejected"
+    assert (tmp_path / "sample.py").read_text() == original
+    assert len(approvals) == 1

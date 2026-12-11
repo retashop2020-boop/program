@@ -202,7 +202,7 @@ def test_direct_patch_authorization_is_passed_only_for_patch_tool():
 
     assert dispatcher.calls[0] == (
         "apply_patch",
-        {"path": "x.py", "direct_patch_authorized": True},
+        {"path": "x.py"},
         True,
     )
     assert dispatcher.calls[1] == ("fake_tool", {}, False)
