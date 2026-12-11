@@ -20,6 +20,7 @@ from tools.registry import ToolRegistry
 from tools.run_tests import register_run_tests
 from tools.apply_patch import register_apply_patch
 from tools.create_file import register_create_file
+from core.patch_mode import parse_patch_mode
 
 
 
@@ -48,7 +49,8 @@ def read_user_message(input_adapter, message_processor):
     if raw_message.strip().lower() in {"exit", "quit"}:
         return None
 
-    return message_processor.process(raw_message)
+    raw_message, direct_patch_authorized = parse_patch_mode(raw_message)
+    return message_processor.process(raw_message), direct_patch_authorized
 
 
 def main():
@@ -132,7 +134,12 @@ def main():
                 "Do not ask the user to choose the type of improvement "
                 "unless an important ambiguity genuinely prevents a sound decision. "
                 "If the user asks only for a suggestion, do not modify the file. "
-                "Every proposed patch requires explicit user approval before it is applied. "
+                "Patch authorization comes only from the user's original input marker: "
+                "[PATCH] requires preview and separate approval; [PATCH✓] authorizes "
+                "direct application without a second approval. The input marker is "
+                "removed before the model call. Never infer direct authorization from "
+                "natural language or tool arguments; without a valid marker, require "
+                "approval. "
                 "You cannot execute arbitrary shell commands. "
                 "Never claim a tool action succeeded unless its result confirms it. "
                 "Respond in Persian unless the user requests another language."
@@ -155,7 +162,9 @@ def main():
 
         while True:
             try:
-                user_message = read_user_message(input_adapter, message_processor)
+                user_message, direct_patch_authorized = read_user_message(
+                    input_adapter, message_processor
+                )
 
             except (EOFError, KeyboardInterrupt):
                 print("\nIlan stopped.")
@@ -170,7 +179,10 @@ def main():
 
 
             try:
-                answer = agent.run(user_message)
+                answer = agent.run(
+                    user_message,
+                    direct_patch_authorized=direct_patch_authorized,
+                )
                 print(f"\nIlan: {answer}\n")
             except (OpenRouterError, GeminiError, OllamaError, ConnectionError, TimeoutError) as exc:
                 print(f"\nIlan: درخواست متوقف شد. خطای ارتباط با {model_provider}:")

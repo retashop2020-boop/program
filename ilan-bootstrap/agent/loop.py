@@ -23,7 +23,7 @@ class AgentLoop:
             flush=True,
         )
 
-    def run(self, user_message):
+    def run(self, user_message, *, direct_patch_authorized=False):
         request_id = uuid.uuid4().hex[:8]
         self._log(request_id, "request_started")
 
@@ -109,7 +109,14 @@ class AgentLoop:
                     self._log(request_id, f"tool_started name={name}")
 
                 try:
-                    result = self.tool_dispatcher.execute(name, arguments)
+                    if name == "apply_patch":
+                        result = self.tool_dispatcher.execute(
+                            name,
+                            arguments,
+                            direct_patch_authorized=direct_patch_authorized,
+                        )
+                    else:
+                        result = self.tool_dispatcher.execute(name, arguments)
                     tool_result = {
                         "success": True,
                         "result": result,

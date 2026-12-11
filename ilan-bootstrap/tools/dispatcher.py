@@ -7,7 +7,7 @@ class ToolDispatcher:
     def __init__(self, registry):
         self.registry = registry
 
-    def execute(self, name, arguments):
+    def execute(self, name, arguments, *, direct_patch_authorized=False):
         tool = self.registry.get(name)
 
         if isinstance(arguments, str):
@@ -16,7 +16,13 @@ class ToolDispatcher:
         if not isinstance(arguments, dict):
             raise ValueError("Tool arguments must be a JSON object")
 
-        result = tool["execute"](arguments)
+        if name == "apply_patch":
+            result = tool["execute"](
+                arguments,
+                direct_patch_authorized=direct_patch_authorized,
+            )
+        else:
+            result = tool["execute"](arguments)
 
         if is_dataclass(result):
             result = asdict(result)

@@ -13,8 +13,8 @@ class FakeDispatcher:
     def __init__(self):
         self.calls = []
 
-    def execute(self, name, arguments):
-        self.calls.append((name, arguments))
+    def execute(self, name, arguments, *, direct_patch_authorized=False):
+        self.calls.append((name, arguments, direct_patch_authorized))
         return {"value": "tool_result"}
 
 
@@ -85,6 +85,7 @@ def test_tool_call_executes_without_second_model_call():
     assert len(model.calls) == 1
     assert len(dispatcher.calls) == 1
     assert dispatcher.calls[0][0] == "fake_tool"
+    assert dispatcher.calls[0][2] is False
     assert len(model.responses) == 1
 
 
@@ -166,6 +167,63 @@ def test_list_files_normalizes_missing_and_empty_path():
     AgentLoop(model, FakeRegistry(), dispatcher).run("List workspace files")
 
     assert dispatcher.calls == [
-        ("list_files", {"path": "."}),
-        ("list_files", {"path": "."}),
+        ("list_files", {"path": "."}, False),
+        ("list_files", {"path": "."}, False),
     ]
+
+
+def test_direct_patch_authorization_is_passed_only_for_patch_tool():
+    model = FakeModel([
+        make_response({
+            "role": "assistant",
+            "content": None,
+            "tool_calls": [
+                {
+                    "id": "call-1",
+                    "function": {
+                        "name": "apply_patch",
+                        "arguments": '{"path":"x.py","direct_patch_authorized":true}',
+                    },
+                },
+                {
+                    "id": "call-2",
+                    "function": {
+                        "name": "fake_tool",
+                        "arguments": '{}',
+                    },
+                },
+            ],
+        }),
+    ])
+    dispatcher = FakeDispatcher()
+    agent = AgentLoop(model, FakeRegistry(), dispatcher)
+
+    agent.run("Change file", direct_patch_authorized=True)
+
+    assert dispatcher.calls[0] == (
+        "apply_patch",
+        {"path": "x.py", "direct_patch_authorized": True},
+        True,
+    )
+    assert dispatcher.calls[1] == ("fake_tool", {}, False)
+
+
+def test_patch_authorization_defaults_to_normal_mode():
+    model = FakeModel([
+        make_response({
+            "role": "assistant",
+            "content": None,
+            "tool_calls": [{
+                "id": "call-1",
+                "function": {
+                    "name": "apply_patch",
+                    "arguments": '{}',
+                },
+            }],
+        }),
+    ])
+    dispatcher = FakeDispatcher()
+
+    AgentLoop(model, FakeRegistry(), dispatcher).run("Change file")
+
+    assert dispatcher.calls == [("apply_patch", {}, False)]

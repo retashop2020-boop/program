@@ -1,17 +1,19 @@
 def register_apply_patch(registry, file_tools, approval_callback):
-    def execute_patch(arguments):
-        preview = file_tools.preview_patch(arguments)
+    def execute_patch(arguments, *, direct_patch_authorized=False):
+        if direct_patch_authorized:
+            result = file_tools.apply_patch(arguments)
+        else:
+            preview = file_tools.preview_patch(arguments)
+            approved = approval_callback(preview)
 
-        approved = approval_callback(preview)
+            if not approved:
+                return {
+                    "status": "rejected",
+                    "path": preview["path"],
+                    "diff": preview["diff"],
+                }
 
-        if not approved:
-            return {
-                "status": "rejected",
-                "path": preview["path"],
-                "diff": preview["diff"],
-            }
-
-        result = file_tools.apply_patch(arguments)
+            result = file_tools.apply_patch(arguments)
         result["status"] = "applied"
         return result
 
@@ -19,8 +21,10 @@ def register_apply_patch(registry, file_tools, approval_callback):
         name="apply_patch",
         description=(
             "Propose exact text changes to an existing workspace file. "
-            "A preview diff will be shown to the user and explicit approval "
-            "is required before any change is applied. "
+            "Authorization mode is supplied by trusted input handling, never by "
+            "tool arguments. Normally show a preview diff and require explicit "
+            "approval. Apply directly only when the user's original request carries "
+            "the [PATCH✓] authorization marker. "
             "Never claim the patch was applied unless status is 'applied'."
         ),
         parameters={
