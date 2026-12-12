@@ -6,8 +6,8 @@ _TOOL_REQUEST = re.compile(
 )
 
 _PATCH_ALIASES = {
-    "[PATCH✓]": ("apply_patch", "PATCH✓", {"apply_patch.direct": True}),
-    "[PATCH]": ("apply_patch", "PATCH", {}),
+    "[PATCH✓]": ("patch_apply", "PATCH✓", {"apply_patch.direct": True}),
+    "[PATCH]": ("patch_apply", "PATCH", {}),
 }
 
 
@@ -23,7 +23,7 @@ def parse_tool_request(raw_message):
         tool_name, marker_name = match.groups()
         authorization = (
             {"apply_patch.direct": True}
-            if tool_name == "apply_patch" and marker_name == "PATCH✓"
+            if tool_name == "patch_apply" and marker_name == "PATCH✓"
             else {}
         )
         return stripped[match.end():].lstrip(), tool_name, marker_name, authorization
@@ -32,6 +32,6 @@ def parse_tool_request(raw_message):
 
 def parse_patch_mode(raw_message):
     message, tool_name, marker_name, authorization = parse_tool_request(raw_message)
-    if tool_name == "apply_patch":
+    if tool_name == "patch_apply":
         return message, bool(authorization.get("apply_patch.direct")), tool_name
     return raw_message, False, None

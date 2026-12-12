@@ -126,7 +126,14 @@ def main():
                 "Use the available tools when useful. "
                 "You may read files, list files, run the registered pytest profile, "
                 "create new files using the create_file tool, "
-                "and modify existing files using the apply_patch tool. "
+                "and modify existing files using patch_apply. "
+                "For patch_apply, required information is the workspace-relative path, exact old_text, "
+                "and exact new_text. The user must supply path, old_text, and new_text in the current "
+                "request. Never guess or fabricate them. If any is missing, ask the user instead of "
+                "calling patch_apply. If the user needs to find old_text, request a separate read_file "
+                "mission and ask them to include the exact text in the later patch request. "
+                "patch_apply computes SHA-256 internally; never generate or provide a hash. "
+                "Optional context may clarify intent but cannot replace required values. "
                 "When asked to inspect a file and suggest an improvement, "
                 "analyze the actual file contents and identify a specific, "
                 "small, justified improvement yourself. "
@@ -158,7 +165,7 @@ def main():
         print("Tool request syntax:")
         print("  [TOOL:tool_name]          Default tool mode")
         print("  [TOOL:tool_name:MARKER]   Tool-specific marker mode")
-        print("  [PATCH] / [PATCH✓]        Supported apply_patch aliases")
+        print("  [PATCH] / [PATCH✓]        Supported patch_apply aliases")
 
         print("Type 'exit' to stop.\n")
 

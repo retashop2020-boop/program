@@ -21,19 +21,25 @@ def test_unknown_tool_and_marker_are_preserved_for_validation():
 
 def test_patch_aliases_map_to_generic_contract():
     assert parse_tool_request("[PATCH] change") == (
-        "change", "apply_patch", "PATCH", {}
+        "change", "patch_apply", "PATCH", {}
     )
     assert parse_tool_request("[PATCH✓] change") == (
-        "change", "apply_patch", "PATCH✓", {"apply_patch.direct": True}
+        "change", "patch_apply", "PATCH✓", {"apply_patch.direct": True}
+    )
+
+
+def test_explicit_patch_apply_request_preserves_name():
+    assert parse_tool_request("[TOOL:patch_apply] change") == (
+        "change", "patch_apply", None, {}
     )
 
 
 def test_legacy_patch_parser_remains_compatible():
     assert parse_patch_mode("[PATCH✓] change") == (
-        "change", True, "apply_patch"
+        "change", True, "patch_apply"
     )
     assert parse_patch_mode("[PATCH] change") == (
-        "change", False, "apply_patch"
+        "change", False, "patch_apply"
     )
 
 

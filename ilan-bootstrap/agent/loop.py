@@ -37,6 +37,47 @@ class AgentLoop:
             f"Model response: {content or '<empty>'}"
         )
 
+    def _patch_input_failure(self, request_id, missing):
+        questions = {
+            "path": "لطفاً مسیر دقیق فایل را مشخص کن.",
+            "old_text": "لطفاً متن دقیق و فعلی‌ای را که باید جایگزین شود مشخص کن.",
+            "new_text": "لطفاً متن دقیق جایگزین را مشخص کن.",
+            "changes": "لطفاً متن دقیق فعلی و متن جایگزین را مشخص کن.",
+        }
+        self._log(
+            request_id,
+            "WARNING patch_arguments_rejected "
+            f"missing={','.join(missing)} executed=none",
+        )
+        self._log(
+            request_id,
+            "request_completed model_calls=1 tool_calls=0 status=needs_user_input",
+        )
+        return "برای ادامهٔ Patch، " + " ".join(
+            questions[item] for item in missing
+        )
+
+    def _validate_patch_arguments(self, arguments, user_message):
+        path = arguments.get("path")
+        if not isinstance(path, str) or not path.strip():
+            return ["path"]
+        changes = arguments.get("changes")
+        if not isinstance(changes, list) or not changes:
+            return ["changes"]
+        missing = []
+        if path not in user_message:
+            missing.append("path")
+        for change in changes:
+            if not isinstance(change, dict):
+                missing.extend(["old_text", "new_text"])
+                continue
+            for field in ("old_text", "new_text"):
+                value = change.get(field)
+                if not isinstance(value, str) or not value.strip() or value not in user_message:
+                    if field not in missing:
+                        missing.append(field)
+        return missing
+
     def run(self, user_message, *, requested_tool=None, requested_marker=None,
             authorization=None):
         request_id = uuid.uuid4().hex[:8]
@@ -64,7 +105,29 @@ class AgentLoop:
                 )
 
         messages = [{"role": "system", "content": self.system_prompt}]
-        if requested_tool:
+        if requested_tool == "patch_apply":
+            mode_text = (
+                f" Marker mode '{requested_marker}': {marker_definition['description']}."
+                if marker_definition is not None else " Use default mode."
+            )
+            messages.append({
+                "role": "system",
+                "content": (
+                    "The user explicitly requested patch_apply." + mode_text +
+                    " Required model arguments are path and a non-empty changes list. "
+                    "path must be explicitly supplied by the user. Each old_text must be "
+                    "exact and explicitly included in the current request by the user; "
+                    "each new_text must also be explicitly supplied by the user. Never "
+                    "invent or guess these values. The tool computes SHA-256 internally; "
+                    "never provide or fabricate a hash. If any required value is missing, "
+                    "do not call any tool: return a concise question asking for the missing "
+                    "information. A text-only clarification is valid. If the user needs "
+                    "help finding old_text, ask them to run [TOOL:read_file] separately; "
+                    "the user must then include the exact old_text in the later patch request. "
+                    "Do not call another tool in this mission."
+                ),
+            })
+        elif requested_tool:
             mode_text = (
                 f" Use marker mode '{requested_marker}': {marker_definition['description']}"
                 if marker_definition is not None else " Use the tool's default mode."
@@ -109,6 +172,12 @@ class AgentLoop:
             (call.get("function") or {}).get("name") for call in tool_calls
         ]
 
+        if requested_tool == "patch_apply" and not tool_calls:
+            self._log(
+                request_id,
+                "request_completed model_calls=1 tool_calls=0 status=needs_user_input",
+            )
+            return content or "برای اجرای Patch اطلاعات ضروری را مشخص کنید."
         if not requested_tool and tool_calls:
             return self._selection_failure(
                 request_id, None, selected_names, content
@@ -156,6 +225,11 @@ class AgentLoop:
                 f"WARNING invalid_tool_arguments name={name} executed=none",
             )
             return f"Tool request rejected: invalid arguments ({type(exc).__name__})."
+
+        if requested_tool == "patch_apply":
+            missing = self._validate_patch_arguments(parsed_arguments, user_message)
+            if missing:
+                return self._patch_input_failure(request_id, missing)
 
         path = parsed_arguments.get("path", "<missing>")
         marker_label = requested_marker if requested_tool else None
