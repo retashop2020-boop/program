@@ -3,6 +3,7 @@ from adapters.cli_input import CliInputAdapter
 from core.message_processor import MessageProcessor
 from pathlib import Path
 from agent.loop import AgentLoop
+from agent.tool_selection import ToolSelection
 from core.docker_executor import DockerTestExecutor
 from core.authorization import AuthorizationManager
 from core.file_tools import FileTools
@@ -112,10 +113,12 @@ def main():
 
         print(f"Model provider: {model_provider}")
 
+        tool_selection = ToolSelection(tool_registry)
         agent = AgentLoop(
             model_client=model_client,
             tool_registry=tool_registry,
             tool_dispatcher=dispatcher,
+            tool_selection=tool_selection,
             system_prompt=(
                 "You are Ilan, an AI agent working with the user. "
                 "The user is the project architect and decision-maker. "

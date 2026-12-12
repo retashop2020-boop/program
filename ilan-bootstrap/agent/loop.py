@@ -2,14 +2,18 @@ import json
 import sys
 import uuid
 
+from agent.tool_selection import ToolSelection
+
 
 class AgentLoop:
     def __init__(self, model_client, tool_registry, tool_dispatcher,
-                 system_prompt="You are an AI agent working inside an authorized workspace."):
+                 system_prompt="You are an AI agent working inside an authorized workspace.",
+                 tool_selection=None):
         self.model_client = model_client
         self.tool_registry = tool_registry
         self.tool_dispatcher = tool_dispatcher
         self.system_prompt = system_prompt
+        self.tool_selection = tool_selection or ToolSelection(tool_registry)
 
     def _log(self, request_id, event):
         print(f"[Ilan request={request_id}] {event}", file=sys.stderr, flush=True)
@@ -76,10 +80,11 @@ class AgentLoop:
             })
         messages.append({"role": "user", "content": user_message})
 
+        tool_definitions = self.tool_selection.definitions_for(requested_tool)
         self._log(request_id, "model_call_started")
         try:
             response = self.model_client.chat(
-                messages, tools=self.tool_registry.definitions()
+                messages, tools=tool_definitions
             )
         except Exception as exc:
             self._log(
@@ -104,6 +109,10 @@ class AgentLoop:
             (call.get("function") or {}).get("name") for call in tool_calls
         ]
 
+        if not requested_tool and tool_calls:
+            return self._selection_failure(
+                request_id, None, selected_names, content
+            )
         if requested_tool and (
             len(tool_calls) != 1 or selected_names != [requested_tool]
         ):

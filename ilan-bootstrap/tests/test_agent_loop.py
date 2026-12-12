@@ -5,10 +5,16 @@ from model.openrouter import OpenRouterError
 
 class FakeRegistry:
     def __init__(self):
-        self.tools = {"fake_tool": {"markers": {}}}
+        self.tools = {
+            "fake_tool": {"markers": {}},
+            "other_tool": {"markers": {}},
+        }
 
     def definitions(self):
-        return [{"type": "function", "function": {"name": "fake_tool"}}]
+        return [
+            {"type": "function", "function": {"name": name}}
+            for name in self.tools
+        ]
 
     def get(self, name):
         return self.tools[name]
@@ -55,13 +61,16 @@ def test_normal_response_uses_one_model_call():
     result = AgentLoop(model, FakeRegistry(), dispatcher).run("Say hello")
     assert result == "Hello"
     assert len(model.calls) == 1
+    assert model.calls[0]["tools"] == []
     assert dispatcher.calls == []
 
 
 def test_one_tool_call_executes_without_second_model_call():
     model = FakeModel([response({"role": "assistant", "tool_calls": [call()]})])
     dispatcher = FakeDispatcher()
-    result = AgentLoop(model, FakeRegistry(), dispatcher).run("Use a tool")
+    result = AgentLoop(model, FakeRegistry(), dispatcher).run(
+        "Use a tool", requested_tool="fake_tool"
+    )
     assert "tool_result" in result
     assert len(model.calls) == 1
     assert len(dispatcher.calls) == 1
@@ -73,7 +82,9 @@ def test_multiple_tool_calls_are_rejected_without_execution(capsys):
         "tool_calls": [call(), call(arguments='{"second":true}', call_id="call-2")],
     })])
     dispatcher = FakeDispatcher()
-    result = AgentLoop(model, FakeRegistry(), dispatcher).run("Use two tools")
+    result = AgentLoop(model, FakeRegistry(), dispatcher).run(
+        "Use two tools", requested_tool="fake_tool"
+    )
     assert "tool_selection_mismatch" in capsys.readouterr().err
     assert "No tools were executed" in result
     assert len(model.calls) == 1
@@ -173,5 +184,29 @@ def test_multiple_calls_for_explicit_request_are_all_rejected(capsys):
         "Use exactly one tool", requested_tool="fake_tool"
     )
     assert "tool_selection_mismatch" in capsys.readouterr().err
+    assert dispatcher.calls == []
+    assert len(model.calls) == 1
+
+
+def test_explicit_request_only_exposes_requested_tool():
+    model = FakeModel([response({"role": "assistant", "tool_calls": [call()]})])
+    dispatcher = FakeDispatcher()
+    AgentLoop(model, FakeRegistry(), dispatcher).run(
+        "Use fake_tool", requested_tool="fake_tool"
+    )
+    names = [
+        item["function"]["name"] for item in model.calls[0]["tools"]
+    ]
+    assert names == ["fake_tool"]
+    assert len(dispatcher.calls) == 1
+
+
+def test_model_tool_call_without_explicit_request_is_rejected(capsys):
+    model = FakeModel([response({"role": "assistant", "tool_calls": [call()]})])
+    dispatcher = FakeDispatcher()
+    result = AgentLoop(model, FakeRegistry(), dispatcher).run("Please help")
+    assert model.calls[0]["tools"] == []
+    assert "tool_selection_mismatch" in capsys.readouterr().err
+    assert "No tools were executed" in result
     assert dispatcher.calls == []
     assert len(model.calls) == 1
