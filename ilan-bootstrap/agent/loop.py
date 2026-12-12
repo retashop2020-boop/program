@@ -22,75 +22,64 @@ class AgentLoop:
         selected_text = ",".join(
             item if isinstance(item, str) else "<invalid>" for item in selected
         ) or "none"
-        self._log(
-            request_id,
-            "WARNING tool_selection_mismatch "
-            f"requested={requested or 'any'} selected={selected_text} executed=none",
-        )
-        self._log(
-            request_id,
-            "request_completed model_calls=1 tool_calls=0 status=tool_selection_failed",
-        )
-        return (
-            f"Tool request failed: requested '{requested or 'one tool'}', "
-            f"model selected '{selected_text}'. No tools were executed. "
-            f"Model response: {content or '<empty>'}"
-        )
+        self._log(request_id, "WARNING tool_selection_mismatch "
+                  f"requested={requested or 'any'} selected={selected_text} executed=none")
+        self._log(request_id, "request_completed model_calls=1 tool_calls=0 status=tool_selection_failed")
+        return (f"Tool request failed: requested '{requested or 'one tool'}', "
+                f"model selected '{selected_text}'. No tools were executed. "
+                f"Model response: {content or '<empty>'}")
 
     def run(self, user_message, *, requested_tool=None, requested_marker=None,
             authorization=None):
         request_id = uuid.uuid4().hex[:8]
         authorization = authorization or {}
         self._log(request_id, "request_started")
-
         marker_definition = None
         if requested_tool:
             try:
                 self.tool_registry.get(requested_tool)
                 if requested_marker is not None:
-                    marker_definition = self.tool_registry.get_marker(
-                        requested_tool, requested_marker
-                    )
+                    marker_definition = self.tool_registry.get_marker(requested_tool, requested_marker)
             except (KeyError, ValueError) as exc:
-                self._log(
-                    request_id,
-                    "WARNING invalid_tool_request "
-                    f"requested={requested_tool} marker={requested_marker} "
-                    f"executed=none reason={type(exc).__name__}",
-                )
-                return (
-                    f"Tool request rejected: unknown tool or marker "
-                    f"'{requested_tool}:{requested_marker}'. No tools were executed."
-                )
+                self._log(request_id, "WARNING invalid_tool_request "
+                          f"requested={requested_tool} marker={requested_marker} "
+                          f"executed=none reason={type(exc).__name__}")
+                return (f"Tool request rejected: unknown tool or marker "
+                        f"'{requested_tool}:{requested_marker}'. No tools were executed.")
 
         messages = [{"role": "system", "content": self.system_prompt}]
-        if requested_tool:
-            mode_text = (
-                f" Use marker mode '{requested_marker}': {marker_definition['description']}"
-                if marker_definition is not None else " Use the tool's default mode."
-            )
-            messages.append({
-                "role": "system",
-                "content": (
-                    f"The user explicitly requested the {requested_tool} tool."
-                    f"{mode_text} Call exactly this tool once. Do not call another "
-                    "tool or replace the call with a text-only answer. The application "
-                    "will verify your selection."
-                ),
-            })
+        if requested_tool == "patch_apply":
+            mode_text = (f" Marker mode '{requested_marker}': {marker_definition['description']}."
+                         if marker_definition is not None else " Use default mode.")
+            messages.append({"role": "system", "content":
+                "The user explicitly requested patch_apply." + mode_text +
+                " Required model arguments are path and a non-empty changes list. "
+                "path must be explicitly supplied by the user. Each old_text must be "
+                "exact and explicitly included in the current request by the user; "
+                "each new_text must also be explicitly supplied by the user. Never "
+                "invent or guess these values. The tool computes SHA-256 internally; "
+                "never provide or fabricate a hash. If any required value is missing, "
+                "do not call any tool: return a concise question asking for the missing "
+                "information. A text-only clarification is valid. If the user needs "
+                "help finding old_text, ask them to run [TOOL:read_file] separately; "
+                "the user must then include the exact old_text in the later patch request. "
+                "Do not call another tool in this mission."})
+        elif requested_tool:
+            mode_text = (f" Use marker mode '{requested_marker}': {marker_definition['description']}"
+                         if marker_definition is not None else " Use the tool's default mode.")
+            messages.append({"role": "system", "content":
+                f"The user explicitly requested the {requested_tool} tool."
+                f"{mode_text} Call exactly this tool once. Do not call another "
+                "tool or replace the call with a text-only answer. The application "
+                "will verify your selection."})
         messages.append({"role": "user", "content": user_message})
 
         tool_definitions = self.tool_selection.definitions_for(requested_tool)
         self._log(request_id, "model_call_started")
         try:
-            response = self.model_client.chat(
-                messages, tools=tool_definitions
-            )
+            response = self.model_client.chat(messages, tools=tool_definitions)
         except Exception as exc:
-            self._log(
-                request_id,
-                f"model_call_failed error={type(exc).__name__}: {exc}",
-            )
+            self._log(request_id, f"model_call_failed error={type(exc).__name__}: {exc}")
             self._log(request_id, "request_stopped")
             raise
 
@@ -101,33 +90,21 @@ class AgentLoop:
         assistant_message = choices[0].get("message") or {}
         content = assistant_message.get("content") or ""
         tool_calls = assistant_message.get("tool_calls") or []
-        self._log(
-            request_id,
-            f"model_call_succeeded finish_reason={choices[0].get('finish_reason')}",
-        )
-        selected_names = [
-            (call.get("function") or {}).get("name") for call in tool_calls
-        ]
+        self._log(request_id, f"model_call_succeeded finish_reason={choices[0].get('finish_reason')}")
+        selected_names = [(call.get("function") or {}).get("name") for call in tool_calls]
 
         if not requested_tool and tool_calls:
-            return self._selection_failure(
-                request_id, None, selected_names, content
-            )
-        if requested_tool and (
-            len(tool_calls) != 1 or selected_names != [requested_tool]
-        ):
-            return self._selection_failure(
-                request_id, requested_tool, selected_names, content
-            )
+            return self._selection_failure(request_id, None, selected_names, content)
+        if requested_tool == "patch_apply" and not tool_calls:
+            self._log(request_id, "request_completed model_calls=1 tool_calls=0 status=needs_user_input")
+            return content or "برای اجرای Patch اطلاعات ضروری را مشخص کنید."
+        if requested_tool and (len(tool_calls) != 1 or selected_names != [requested_tool]):
+            return self._selection_failure(request_id, requested_tool, selected_names, content)
         if len(tool_calls) > 1:
-            return self._selection_failure(
-                request_id, requested_tool, selected_names, content
-            )
+            return self._selection_failure(request_id, requested_tool, selected_names, content)
         if not tool_calls:
             if requested_tool:
-                return self._selection_failure(
-                    request_id, requested_tool, [], content
-                )
+                return self._selection_failure(request_id, requested_tool, [], content)
             self._log(request_id, "request_completed model_calls=1 tool_calls=0")
             return content or "Model returned an empty response."
 
@@ -135,65 +112,38 @@ class AgentLoop:
         name = function.get("name")
         arguments = function.get("arguments", "{}")
         if not isinstance(name, str):
-            return self._selection_failure(
-                request_id, requested_tool, ["<invalid>"], content
-            )
+            return self._selection_failure(request_id, requested_tool, ["<invalid>"], content)
         try:
             self.tool_registry.get(name)
         except KeyError:
-            return self._selection_failure(
-                request_id, requested_tool, [name], content
-            )
+            return self._selection_failure(request_id, requested_tool, [name], content)
         try:
-            parsed_arguments = (
-                json.loads(arguments) if isinstance(arguments, str) else arguments
-            )
+            parsed_arguments = json.loads(arguments) if isinstance(arguments, str) else arguments
             if not isinstance(parsed_arguments, dict):
                 raise ValueError("Tool arguments must be a JSON object")
         except (TypeError, ValueError) as exc:
-            self._log(
-                request_id,
-                f"WARNING invalid_tool_arguments name={name} executed=none",
-            )
+            self._log(request_id, f"WARNING invalid_tool_arguments name={name} executed=none")
             return f"Tool request rejected: invalid arguments ({type(exc).__name__})."
 
         path = parsed_arguments.get("path", "<missing>")
         marker_label = requested_marker if requested_tool else None
-        self._log(
-            request_id,
-            "tool_selection_validated "
-            f"requested={requested_tool or 'none'} marker={marker_label or 'default'} "
-            f"selected={name} validation=passed "
-            f"authorization={'present' if authorization else 'none'}",
-        )
-        self._log(
-            request_id,
-            f"tool_started name={name} marker={marker_label or 'default'} path={path}",
-        )
+        self._log(request_id, "tool_selection_validated "
+                  f"requested={requested_tool or 'none'} marker={marker_label or 'default'} "
+                  f"selected={name} validation=passed authorization={'present' if authorization else 'none'}")
+        self._log(request_id, f"tool_started name={name} marker={marker_label or 'default'} path={path}")
         try:
-            result = self.tool_dispatcher.execute(
-                name,
-                parsed_arguments,
-                marker=marker_label,
-                authorization=authorization,
-            )
+            result = self.tool_dispatcher.execute(name, parsed_arguments,
+                marker=marker_label, authorization=authorization)
             tool_result = {"success": True, "result": result}
             self._log(request_id, f"tool_succeeded name={name}")
         except Exception as exc:
-            tool_result = {
-                "success": False, "error": type(exc).__name__, "message": str(exc),
-            }
-            self._log(
-                request_id,
-                f"tool_failed name={name} error={type(exc).__name__}: {exc}",
-            )
+            tool_result = {"success": False, "error": type(exc).__name__, "message": str(exc)}
+            self._log(request_id, f"tool_failed name={name} error={type(exc).__name__}: {exc}")
         report = []
         if content:
             report.append(f"Model response:\n{content}")
-        report.append(
-            "Tool execution results:\n"
-            f"- Tool: {name} | Marker: {marker_label or 'default'}\n"
-            f"{json.dumps(tool_result, ensure_ascii=False, default=str)}"
-        )
+        report.append("Tool execution results:\n"
+                      f"- Tool: {name} | Marker: {marker_label or 'default'}\n"
+                      f"{json.dumps(tool_result, ensure_ascii=False, default=str)}")
         self._log(request_id, "request_completed model_calls=1 tool_calls=1")
         return "\n\n".join(report)

@@ -8,6 +8,7 @@ class FakeRegistry:
         self.tools = {
             "fake_tool": {"markers": {}},
             "other_tool": {"markers": {}},
+            "patch_apply": {"markers": {}},
         }
 
     def definitions(self):
@@ -132,6 +133,15 @@ def test_text_only_answer_for_explicit_request_is_rejected(capsys):
     )
     assert "tool_selection_mismatch" in capsys.readouterr().err
     assert "No tool" in result
+    assert dispatcher.calls == []
+
+
+def test_patch_apply_can_ask_for_missing_required_information():
+    model = FakeModel([response({"role": "assistant", "content": "لطفاً متن قدیمی را مشخص کن."})])
+    dispatcher = FakeDispatcher()
+    result = AgentLoop(model, FakeRegistry(), dispatcher).run("Change a file", requested_tool="patch_apply")
+    assert result == "لطفاً متن قدیمی را مشخص کن."
+    assert len(model.calls) == 1
     assert dispatcher.calls == []
 
 

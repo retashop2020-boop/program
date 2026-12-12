@@ -1,18 +1,26 @@
 def register_apply_patch(registry, file_tools, approval_callback):
+    def build_patch(arguments):
+        path = arguments["path"]
+        snapshot = file_tools.read_file(path, include_hash=True)
+        return {
+            "path": path,
+            "expected_sha256": snapshot["sha256"],
+            "changes": arguments["changes"],
+        }
+
     def execute_patch(arguments, *, direct_patch_authorized=False):
-        arguments = dict(arguments)
-        arguments.pop("direct_patch_authorized", None)
+        patch = build_patch(arguments)
         if direct_patch_authorized:
-            result = file_tools.apply_patch(arguments)
+            result = file_tools.apply_patch(patch)
         else:
-            preview = file_tools.preview_patch(arguments)
+            preview = file_tools.preview_patch(patch)
             if not approval_callback(preview):
                 return {
                     "status": "rejected",
                     "path": preview["path"],
                     "diff": preview["diff"],
                 }
-            result = file_tools.apply_patch(arguments)
+            result = file_tools.apply_patch(patch)
         result["status"] = "applied"
         return result
 
@@ -27,9 +35,12 @@ def register_apply_patch(registry, file_tools, approval_callback):
         return execute_patch(arguments, direct_patch_authorized=True)
 
     registry.register(
-        name="apply_patch",
+        name="patch_apply",
         description=(
             "Propose exact text changes to an existing workspace file. "
+            "Required arguments are path and a non-empty changes list containing "
+            "exact old_text and new_text strings. Do not invent missing values. "
+            "The tool computes and validates the file SHA-256 internally. "
             "Default mode and PATCH show a preview and require separate approval. "
             "PATCH✓ selects direct application only when trusted input handling "
             "separately supplies direct-apply authorization."
@@ -37,10 +48,14 @@ def register_apply_patch(registry, file_tools, approval_callback):
         parameters={
             "type": "object",
             "properties": {
-                "path": {"type": "string"},
-                "expected_sha256": {"type": "string"},
+                "path": {
+                    "type": "string",
+                    "description": "Workspace-relative file path explicitly supplied by the user",
+                },
                 "changes": {
                     "type": "array",
+                    "description": "Non-empty exact replacements; old_text must come from the user or a prior read_file result, and new_text must be supplied by the user",
+                    "minItems": 1,
                     "items": {
                         "type": "object",
                         "properties": {
@@ -52,7 +67,7 @@ def register_apply_patch(registry, file_tools, approval_callback):
                     },
                 },
             },
-            "required": ["path", "expected_sha256", "changes"],
+            "required": ["path", "changes"],
             "additionalProperties": False,
         },
         execute=execute_preview,
