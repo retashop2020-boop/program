@@ -315,7 +315,7 @@ def test_opt_in_diagnostics_log_payload_and_raw_response_with_redaction(
                 "content": "",
                 "tool_calls": [{
                     "function": {
-                        "name": "apply_patch",
+                        "name": "patch_apply",
                         "arguments": {
                             "path": "sample.py",
                             "password": "response-secret",
@@ -334,7 +334,7 @@ def test_opt_in_diagnostics_log_payload_and_raw_response_with_redaction(
         tools=[{
             "type": "function",
             "function": {
-                "name": "apply_patch",
+                "name": "patch_apply",
                 "parameters": {"type": "object"},
             },
         }],
@@ -343,7 +343,7 @@ def test_opt_in_diagnostics_log_payload_and_raw_response_with_redaction(
     diagnostic_output = capsys.readouterr().err
     assert "request_payload" in diagnostic_output
     assert "raw_response" in diagnostic_output
-    assert '"name": "apply_patch"' in diagnostic_output
+    assert '"name": "patch_apply"' in diagnostic_output
     assert "[REDACTED]" in diagnostic_output
     assert "request-secret" not in diagnostic_output
     assert "response-secret" not in diagnostic_output
