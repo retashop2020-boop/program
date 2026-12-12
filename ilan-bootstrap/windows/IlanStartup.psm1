@@ -75,6 +75,8 @@ function Get-IlanRelayProcess {
     return $null
 }
 function Test-IlanRelayAuthentication {
+    param([int]$TimeoutSec = 5)
+
     Initialize-IlanTokenEnvironment | Out-Null
 
     $uri = "http://$($script:IlanConfig.RelayAddress):$($script:IlanConfig.RelayPort)/api/chat"
@@ -91,7 +93,7 @@ function Test-IlanRelayAuthentication {
             -Headers $headers `
             -ContentType "text/plain" `
             -Body "{}" `
-            -TimeoutSec 5 `
+            -TimeoutSec $TimeoutSec `
             -UseBasicParsing `
             -ErrorAction Stop | Out-Null
 
@@ -321,7 +323,7 @@ function Start-IlanRelay {
     $authDeadline = (Get-Date).AddSeconds(5)
 
     do {
-        $auth = Test-IlanRelayAuthentication
+        $auth = Test-IlanRelayAuthentication -TimeoutSec 1
 
         if ($auth.Authenticated) {
             break
