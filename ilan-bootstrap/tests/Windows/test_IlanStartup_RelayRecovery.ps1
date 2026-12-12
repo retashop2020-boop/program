@@ -1,5 +1,5 @@
 $ErrorActionPreference = "Stop"
-$modulePath = Join-Path $PSScriptRoot "..\windows\IlanStartup.psm1"
+$modulePath = Join-Path $PSScriptRoot "..\..\windows\IlanStartup.psm1"
 Import-Module $modulePath -Force
 $module = Get-Module IlanStartup
 
