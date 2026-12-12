@@ -29,6 +29,41 @@ class AgentLoop:
                 f"model selected '{selected_text}'. No tools were executed. "
                 f"Model response: {content or '<empty>'}")
 
+    def _patch_input_failure(self, request_id, missing):
+        questions = {
+            "path": "لطفاً مسیر دقیق فایل را مشخص کن.",
+            "old_text": "لطفاً متن دقیق و فعلی‌ای را که باید جایگزین شود مشخص کن.",
+            "new_text": "لطفاً متن دقیق جایگزین را مشخص کن.",
+            "changes": "لطفاً متن دقیق فعلی و متن جایگزین را مشخص کن.",
+        }
+        self._log(request_id, "WARNING patch_arguments_rejected "
+                  f"missing={','.join(missing)} executed=none")
+        self._log(request_id, "request_completed model_calls=1 tool_calls=0 status=needs_user_input")
+        return "برای ادامهٔ Patch، " + " ".join(
+            questions[item] for item in missing
+        )
+
+    def _validate_patch_arguments(self, arguments, user_message):
+        path = arguments.get("path")
+        if not isinstance(path, str) or not path.strip():
+            return ["path"]
+        changes = arguments.get("changes")
+        if not isinstance(changes, list) or not changes:
+            return ["changes"]
+        missing = []
+        if path not in user_message:
+            missing.append("path")
+        for change in changes:
+            if not isinstance(change, dict):
+                missing.extend(["old_text", "new_text"])
+                continue
+            for field in ("old_text", "new_text"):
+                value = change.get(field)
+                if not isinstance(value, str) or not value.strip() or value not in user_message:
+                    if field not in missing:
+                        missing.append(field)
+        return missing
+
     def run(self, user_message, *, requested_tool=None, requested_marker=None,
             authorization=None):
         request_id = uuid.uuid4().hex[:8]
@@ -124,6 +159,11 @@ class AgentLoop:
         except (TypeError, ValueError) as exc:
             self._log(request_id, f"WARNING invalid_tool_arguments name={name} executed=none")
             return f"Tool request rejected: invalid arguments ({type(exc).__name__})."
+
+        if requested_tool == "patch_apply":
+            missing = self._validate_patch_arguments(parsed_arguments, user_message)
+            if missing:
+                return self._patch_input_failure(request_id, missing)
 
         path = parsed_arguments.get("path", "<missing>")
         marker_label = requested_marker if requested_tool else None
