@@ -37,7 +37,6 @@ class AgentLoop:
             f"Model response: {content or '<empty>'}"
         )
 
-
     def _patch_input_failure(self, request_id, missing):
         questions = {
             "path": "لطفاً مسیر دقیق فایل را مشخص کن.",
