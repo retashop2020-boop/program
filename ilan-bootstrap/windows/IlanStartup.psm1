@@ -317,14 +317,41 @@ function Start-IlanRelay {
         }
     }
 
-    $auth = Test-IlanRelayAuthentication
+    $auth = $null
+    $authDeadline = (Get-Date).AddSeconds(5)
+
+    do {
+        $auth = Test-IlanRelayAuthentication
+
+        if ($auth.Authenticated) {
+            break
+        }
+
+        if ($auth.Status -in @("TOKEN_INVALID", "TOKEN_NOT_CONFIGURED")) {
+            break
+        }
+
+        if ((Get-Date) -lt $authDeadline) {
+            Start-Sleep -Milliseconds 250
+        }
+    } while ((Get-Date) -lt $authDeadline)
+
+    $authStatus = if ($auth.Authenticated) {
+        "STARTED"
+    }
+    elseif ($auth.Status -in @("TOKEN_INVALID", "TOKEN_NOT_CONFIGURED")) {
+        "AUTH_FAILED"
+    }
+    else {
+        "CONNECTION_FAILED"
+    }
 
     return [PSCustomObject]@{
         Started = $true
         Available = ($auth.Reachable -and $auth.Authenticated)
         Authenticated = $auth.Authenticated
         ProcessId = $relay.ProcessId
-        Status = $(if ($auth.Authenticated) { "STARTED" } else { "AUTH_FAILED" })
+        Status = $authStatus
     }
 }
 function Stop-IlanRelay {
@@ -369,7 +396,7 @@ function Stop-IlanRelay {
             Stopped = $false
             ProcessId = $processId
             Status = "STOP_EVENT_NOT_FOUND"
-            RemainingListenerProcessId = $null
+            RemainingListenerProcessId = $processId
         }
     }
 
