@@ -172,6 +172,12 @@ class AgentLoop:
             (call.get("function") or {}).get("name") for call in tool_calls
         ]
 
+        if requested_tool == "patch_apply" and not tool_calls:
+            self._log(
+                request_id,
+                "request_completed model_calls=1 tool_calls=0 status=needs_user_input",
+            )
+            return content or "برای اجرای Patch اطلاعات ضروری را مشخص کنید."
         if not requested_tool and tool_calls:
             return self._selection_failure(
                 request_id, None, selected_names, content
@@ -186,12 +192,6 @@ class AgentLoop:
             return self._selection_failure(
                 request_id, requested_tool, selected_names, content
             )
-        if requested_tool == "patch_apply" and not tool_calls:
-            self._log(
-                request_id,
-                "request_completed model_calls=1 tool_calls=0 status=needs_user_input",
-            )
-            return content or "برای اجرای Patch اطلاعات ضروری را مشخص کنید."
         if not tool_calls:
             if requested_tool:
                 return self._selection_failure(
