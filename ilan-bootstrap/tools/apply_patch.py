@@ -54,7 +54,7 @@ def register_apply_patch(registry, file_tools, approval_callback):
                 },
                 "changes": {
                     "type": "array",
-                    "description": "Non-empty exact replacements; old_text must come from the user or a prior read_file result, and new_text must be supplied by the user",
+                    "description": "Non-empty exact replacements; old_text and new_text must be supplied explicitly in the current request",
                     "minItems": 1,
                     "items": {
                         "type": "object",
