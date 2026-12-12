@@ -145,6 +145,48 @@ def test_patch_apply_can_ask_for_missing_required_information():
     assert dispatcher.calls == []
 
 
+def test_patch_apply_rejects_empty_old_text_before_dispatch(capsys):
+    model = FakeModel([response({"role": "assistant", "tool_calls": [
+        call("patch_apply", '{"path":"patch-mode-test.txt","changes":[{"old_text":"","new_text":"after"}]}')
+    ]})])
+    dispatcher = FakeDispatcher()
+    result = AgentLoop(model, FakeRegistry(), dispatcher).run(
+        "در فایل patch-mode-test.txt مقدار را به after تغییر بده.",
+        requested_tool="patch_apply",
+    )
+    assert "متن دقیق و فعلی" in result
+    assert "patch_arguments_rejected" in capsys.readouterr().err
+    assert len(model.calls) == 1
+    assert dispatcher.calls == []
+
+
+def test_patch_apply_rejects_invented_old_text_before_dispatch(capsys):
+    model = FakeModel([response({"role": "assistant", "tool_calls": [
+        call("patch_apply", '{"path":"patch-mode-test.txt","changes":[{"old_text":"invented","new_text":"after"}]}')
+    ]})])
+    dispatcher = FakeDispatcher()
+    result = AgentLoop(model, FakeRegistry(), dispatcher).run(
+        "در فایل patch-mode-test.txt مقدار را به after تغییر بده.",
+        requested_tool="patch_apply",
+    )
+    assert "متن دقیق و فعلی" in result
+    assert "patch_arguments_rejected" in capsys.readouterr().err
+    assert dispatcher.calls == []
+
+
+def test_patch_apply_dispatches_when_exact_values_are_in_user_request():
+    model = FakeModel([response({"role": "assistant", "tool_calls": [
+        call("patch_apply", '{"path":"patch-mode-test.txt","changes":[{"old_text":"before","new_text":"after"}]}')
+    ]})])
+    dispatcher = FakeDispatcher()
+    AgentLoop(model, FakeRegistry(), dispatcher).run(
+        "در فایل patch-mode-test.txt مقدار before را دقیقاً به after تغییر بده.",
+        requested_tool="patch_apply",
+    )
+    assert len(model.calls) == 1
+    assert len(dispatcher.calls) == 1
+
+
 def test_unknown_marker_is_rejected_before_model_call(capsys):
     model = FakeModel([])
     dispatcher = FakeDispatcher()
