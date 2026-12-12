@@ -327,7 +327,7 @@ function Start-IlanRelay {
             break
         }
 
-        if ($auth.Status -in @("TOKEN_INVALID", "TOKEN_NOT_CONFIGURED")) {
+        if ($auth.Reachable) {
             break
         }
 
@@ -339,7 +339,7 @@ function Start-IlanRelay {
     $authStatus = if ($auth.Authenticated) {
         "STARTED"
     }
-    elseif ($auth.Status -in @("TOKEN_INVALID", "TOKEN_NOT_CONFIGURED")) {
+    elseif ($auth.Reachable) {
         "AUTH_FAILED"
     }
     else {
