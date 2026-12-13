@@ -1,5 +1,5 @@
 $ErrorActionPreference = "Stop"
-$orchestratorPath = Join-Path $PSScriptRoot "..\windows\IlanOrchestrator.ps1"
+$orchestratorPath = Join-Path $PSScriptRoot "..\..\windows\IlanOrchestrator.ps1"
 $script:calls = [System.Collections.Generic.List[string]]::new()
 $oldLocalAppData = $env:LOCALAPPDATA
 $testRoot = Join-Path ([System.IO.Path]::GetTempPath()) ("IlanOrchestratorTest-" + [guid]::NewGuid().ToString("N"))
