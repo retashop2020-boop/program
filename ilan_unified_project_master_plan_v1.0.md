@@ -1,7 +1,7 @@
 # نقشهٔ راه یکپارچهٔ پروژهٔ Igor–Ilan
 
-**نسخه:** 3.15  
-**تاریخ:** ۱۲ دسامبر ۲۰۲۶  
+**نسخه:** 3.16  
+**تاریخ:** ۱۳ دسامبر ۲۰۲۶  
 **وضعیت:** مرجع یکپارچهٔ پروژه؛ ترکیب نقشهٔ اجرایی میزکار ایلان و یادداشت اکتشافی هسته و حافظهٔ Igor  
 **مالک پروژه و تصمیم‌گیر نهایی:** کاربر  
 **مسئول طراحی و نظارت فنی:** ایگور (ChatGPT)  
@@ -25,7 +25,7 @@
 
 ## وضعیت اجرایی جاری ــ مرجع شروع سریع گفتگوهای بعدی
 
-### آخرین وضعیت یکپارچه ــ ۱۲ دسامبر ۲۰۲۶
+### آخرین وضعیت یکپارچه ــ ۱۳ دسامبر ۲۰۲۶
 
 - **Cold Start:** پس از تغییر تأخیر Task Scheduler از `PT30S` به `PT2M`، یک آزمون واقعی پس از Restart با `LastTaskResult=0` ثبت شد؛ Ollama و Relay آماده، ۸ مدل موجود، مدل هدف حاضر و Relay با `TOKEN_VALID` احراز هویت شد. این شاهد یک اجرای موفق را ثابت می‌کند، نه تضمین همهٔ Restartها.
 - **Inference:** مقصد ثابت upstream در `core/relay_server.py` از `127.0.0.1:11434` به `172.24.32.1:11434` تغییر کرد؛ Fixture تست نیز هماهنگ شد. تست Relay با `20 passed` و درخواست واقعی از مسیر Relay تا مدل با پاسخ دقیق `ILAN_INFERENCE_OK` موفق بود.
@@ -3946,3 +3946,37 @@ PR شمارهٔ ۶ ادغام شده و Commit تکمیلی تست نیز روی
 - `IlanOrchestrator.ps1` تغییر نکرده و اتصال/هماهنگ‌سازی Entry Point پس از اعتبارسنجی Startup Core باقی است.
 - فایل‌های `IlanStartup.psm1` و `IlanOrchestrator.ps1` در مسیر فعلی `ilan-bootstrap/windows/` باقی می‌مانند؛ انتقال یا جابه‌جایی فایل‌ها انجام نشده است.
 - گام بعدی: بازبینی Pull Request، سپس با تأیید کاربر آزمون عملی کنترل‌شدهٔ Startup Core و در ادامه اتصال آن به Orchestrator؛ پس از تأیید نهایی، همگام‌سازی نسخهٔ پذیرفته‌شده با فایل نصب‌شدهٔ ویندوز.
+
+
+## ۱۷.۵۳. نصب نسخهٔ بازیابی Relay و آزمون عملی Orchestrator در Task Scheduler — ۱۳ دسامبر ۲۰۲۶
+
+### تغییر انجام‌شده روی Windows
+
+پس از موفقیت تست‌های مستقل PowerShell و بررسی اختلاف نسخه‌ها، فایل نصب‌شدهٔ
+`%LOCALAPPDATA%\\Ilan\\core\\IlanStartup.psm1`
+با نسخهٔ مخزن در شاخهٔ `fix/windows-startup-relay-recovery` جایگزین شد.
+
+- پیش از جایگزینی، نسخهٔ قبلی با پسوند `.bak-YYYYMMDD-HHMMSS` پشتیبان‌گیری شد.
+- مقایسهٔ SHA-256 فایل مخزن و فایل نصب‌شده پس از کپی نتیجهٔ `True` داد.
+- Parser فایل نصب‌شده `ParseErrors=0` گزارش کرد.
+- بارگذاری ماژول با `Import-Module -Force` موفق بود و چهار تابع `Start-IlanOllama`، `Start-IlanRelay`، `Test-IlanRelayAuthentication` و `Initialize-IlanTokenEnvironment` شناسایی شدند.
+- فایل نصب‌شدهٔ `IlanOrchestrator.ps1` و تنظیمات Task Scheduler تغییر نکردند.
+
+### آزمون سلامت و اجرای واقعی
+
+پس از بارگذاری ماژول نصب‌شده، خروجی توابع به‌صورت مستقل بررسی شد:
+
+- `Get-IlanConfiguration` تنظیمات مورد انتظار را برگرداند: Relay روی `172.24.32.1:18765`، Ollama روی پورت `11434`، توزیع WSL برابر `Ubuntu` و مسیر پروژهٔ مورد انتظار.
+- `Test-IlanOllama`: `Available=True` و `ModelCount=8`.
+- `Test-IlanRelayAuthentication`: `Reachable=True`، `Authenticated=True` و `Status=TOKEN_VALID`.
+- اجرای دستی Task موجود با `Start-ScheduledTask -TaskName "Ilan Infrastructure Orchestrator"` در ساعت ۱۲:۲۹:۵۹ روز ۱۳ دسامبر ۲۰۲۶ انجام شد.
+- نتیجهٔ ثبت‌شدهٔ Task: `LastTaskResult=0` و `NumberOfMissedRuns=0`.
+- پس از اجرای Task، آزمون سلامت مجدد همان نتایج را تأیید کرد: `OLLAMA=True MODELS=8 RELAY=True AUTH=True STATUS=TOKEN_VALID`.
+
+### نتیجه و مرز شواهد
+
+نسخهٔ جدید Startup Module روی Windows نصب و از نظر نحوی و بارگذاری معتبر شد. مسیر فعلی Ollama و احراز هویت Relay سالم بود و Orchestrator از طریق Task Scheduler با نتیجهٔ موفق اجرا شد.
+
+این آزمون، اجرای موفق **دستی Task Scheduler** را ثابت می‌کند؛ به‌تنهایی اثبات‌کنندهٔ اجرای خودکار Trigger ورود کاربر پس از هر Login یا Cold Start از وضعیت خاموش نیست. آن سناریو همچنان نیازمند آزمون مستقل است.
+
+هیچ فرایند Ollama یا Relay متوقف نشد؛ نمونهٔ دوم Ollama روی `127.0.0.1:11434` نیز دست‌کاری نشد. تنظیمات Task Scheduler، Orchestrator نصب‌شده و فایل‌های برنامه تغییر نکردند. نسخهٔ پشتیبان ماژول قبلی حفظ شد.
