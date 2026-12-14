@@ -1,0 +1,108 @@
+from __future__ import annotations
+
+import json
+import logging
+import os
+import time
+from pathlib import Path
+from urllib.parse import urlencode
+from urllib.request import urlopen
+
+from .event_queue import EventQueue
+
+LOG = logging.getLogger("telegram_reply_watcher")
+API_ROOT = "https://api.telegram.org"
+
+
+class TelegramReplyPoller:
+    def __init__(
+        self,
+        token: str,
+        queue: EventQueue,
+        chat_id: str,
+        target_bot_id: int,
+        poll_timeout: int = 25,
+    ):
+        if not token:
+            raise ValueError("Telegram bot token is required")
+        self.token = token
+        self.queue = queue
+        self.chat_id = str(chat_id)
+        self.target_bot_id = int(target_bot_id)
+        self.poll_timeout = poll_timeout
+
+    def _get_updates(self, offset: int) -> list[dict]:
+        query = urlencode({
+            "offset": offset,
+            "timeout": self.poll_timeout,
+            "allowed_updates": json.dumps(["message"]),
+        })
+        url = f"{API_ROOT}/bot{self.token}/getUpdates?{query}"
+        with urlopen(url, timeout=self.poll_timeout + 10) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+        if not payload.get("ok"):
+            raise RuntimeError(payload.get("description", "Telegram API error"))
+        return payload.get("result", [])
+
+    def process_updates(self, updates: list[dict]) -> int:
+        events = []
+        for update in updates:
+            message = update.get("message") or {}
+            chat = message.get("chat") or {}
+            parent = message.get("reply_to_message") or {}
+            parent_sender = parent.get("from") or {}
+            if (
+                str(chat.get("id")) != self.chat_id
+                or int(parent_sender.get("id", 0)) != self.target_bot_id
+            ):
+                continue
+
+            sender = message.get("from") or {}
+            events.append({
+                "schema_version": 1,
+                "event": "telegram_reply",
+                "chat_id": str(chat["id"]),
+                "message_id": str(message["message_id"]),
+                "original_message_id": str(parent["message_id"]),
+                "sender_id": str(sender["id"]) if sender.get("id") else None,
+            })
+
+        return self.queue.commit_poll_batch(updates, events)
+
+    def poll_once(self) -> int:
+        updates = self._get_updates(self.queue.get_update_offset())
+        return self.process_updates(updates)
+
+    def run_forever(self, retry_delay: float = 5.0):
+        while True:
+            try:
+                self.poll_once()
+            except Exception:
+                LOG.exception("Telegram polling failed; retrying")
+                time.sleep(retry_delay)
+
+
+def main():
+    token = os.environ.get("TELEGRAM_REPLY_WATCHER_BOT_TOKEN")
+    chat_id = os.environ.get("TELEGRAM_REPLY_WATCHER_CHAT_ID")
+    target_bot_id = os.environ.get("TELEGRAM_REPLY_WATCHER_TARGET_BOT_ID")
+    if not all((token, chat_id, target_bot_id)):
+        raise SystemExit(
+            "Set TELEGRAM_REPLY_WATCHER_BOT_TOKEN, "
+            "TELEGRAM_REPLY_WATCHER_CHAT_ID and "
+            "TELEGRAM_REPLY_WATCHER_TARGET_BOT_ID."
+        )
+
+    if os.name == "nt" and os.environ.get("LOCALAPPDATA"):
+        data_dir = Path(os.environ["LOCALAPPDATA"]) / "Ilan" / "TelegramReplyWatcher"
+    else:
+        data_dir = Path.home() / ".local" / "share" / "ilan" / "telegram-reply-watcher"
+
+    queue = EventQueue(data_dir / "events.sqlite3")
+    poller = TelegramReplyPoller(token, queue, chat_id, int(target_bot_id))
+    poller.run_forever()
+
+
+if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO)
+    main()
