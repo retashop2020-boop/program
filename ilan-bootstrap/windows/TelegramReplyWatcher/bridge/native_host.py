@@ -10,8 +10,8 @@ from typing import Any
 if __package__:
     from .event_queue import EventQueue
 else:
-    sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-    from windows.TelegramReplyWatcher.bridge.event_queue import EventQueue
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from event_queue import EventQueue
 
 HOST_NAME = "com.ilan.telegram_reply_watcher"
 MAX_MESSAGE_BYTES = 1024 * 1024
