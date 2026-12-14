@@ -77,8 +77,8 @@ class TelegramReplyPoller:
         while True:
             try:
                 self.poll_once()
-            except Exception:
-                LOG.error("Telegram polling failed (%s); retrying", type(__import__("sys").exc_info()[1]).__name__)
+            except Exception as exc:
+                LOG.error("Telegram polling failed (%s); retrying", type(exc).__name__)
                 time.sleep(retry_delay)
 
 
