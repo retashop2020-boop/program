@@ -25,10 +25,10 @@ $Manifest = @{
     description = "Ilan Telegram Reply Watcher queue bridge"
     path = $PythonPath
     type = "stdio"
-    allowed_extensions = @("chatgpt-same-chat-send-test@example.local")
+    allowed_extensions = @("ilan-telegram-reply-watcher@example.local")
     args = @($HostScript)
 }
-$Manifest | ConvertTo-Json -Depth 4 | Set-Content -Encoding utf8 $ManifestPath
+[System.IO.File]::WriteAllText($ManifestPath, ($Manifest | ConvertTo-Json -Depth 4), (New-Object System.Text.UTF8Encoding($false)))
 
 $RegistryPath = "HKCU:\Software\Mozilla\NativeMessagingHosts\com.ilan.telegram_reply_watcher"
 New-Item -Path $RegistryPath -Force | Out-Null
