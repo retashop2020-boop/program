@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ilan Reply Watcher</title>
+  <style>
+    body { font: 14px sans-serif; min-width: 260px; padding: 12px; }
+    button { width: 100%; padding: 9px; margin: 8px 0; }
+    p { margin: 7px 0; }
+    #state { font-weight: 600; }
+  </style>
+</head>
+<body>
+  <p id="state">Checking…</p>
+  <p id="native">Native host: checking…</p>
+  <p id="chat">ChatGPT conversation: checking…</p>
+  <p id="delivery">Delivery: idle</p>
+  <button id="toggle" type="button">Enable</button>
+  <script src="popup.js"></script>
+</body>
+</html>
