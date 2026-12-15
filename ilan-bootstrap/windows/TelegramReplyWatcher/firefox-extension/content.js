@@ -74,7 +74,7 @@ async function insertAndSend(text) {
   await new Promise(resolve => setTimeout(resolve, 350));
 
   // Wait for ChatGPT to enable Send after it has processed the inserted text.
-  for (let attempt = 0; attempt < 180; attempt += 1) {
+  for (let attempt = 0; attempt < 48; attempt += 1) {
     if (!editor.isConnected) return { sent: false, reason: "composer-detached-before-send" };
     if (readText() !== text) return { sent: false, reason: "composer-text-changed-before-send" };
     const sendButton = isSendReady();
