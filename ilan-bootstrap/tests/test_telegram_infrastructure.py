@@ -18,14 +18,93 @@ def make_event(message_id="10", text="hello"):
 
 def test_event_round_trip_and_validation():
     event, payload = make_event()
+    assert payload["schema_version"] == 2
     assert TelegramEvent.from_dict(payload) == event
-    payload["schema_version"] = 2
+    payload["schema_version"] = 99
     try:
         TelegramEvent.from_dict(payload)
     except ValueError:
         pass
     else:
         raise AssertionError("unsupported schema accepted")
+
+
+def test_legacy_v1_payload_remains_readable():
+    event = TelegramEvent(chat_id="-100123", message_id="10", text="hello")
+    payload = {
+        "event_id": event.event_id,
+        "schema_version": 1,
+        "event": "telegram_message",
+        "chat_id": "-100123",
+        "message_id": "10",
+        "sender_id": None,
+        "reply_to_message_id": None,
+        "text": "hello",
+    }
+    assert TelegramEvent.from_dict(payload) == event
+
+
+def test_from_update_extracts_bot_message_and_thread_metadata():
+    update = {
+        "update_id": 501,
+        "message": {
+            "message_id": 42,
+            "message_thread_id": 17,
+            "from": {"id": 9226165876, "is_bot": True},
+            "chat": {"id": -1004416890064, "type": "supergroup"},
+            "reply_to_message": {"message_id": 40},
+            "text": "Run the test suite",
+        },
+    }
+    event = TelegramEvent.from_update(update, allowed_sender_id=9226165876)
+    assert event is not None
+    assert event.to_dict() == {
+        "event_id": "-1004416890064:42",
+        "schema_version": 2,
+        "event": "telegram_message",
+        "update_id": 501,
+        "update_type": "message",
+        "chat_id": "-1004416890064",
+        "chat_type": "supergroup",
+        "message_id": "42",
+        "sender_id": "9226165876",
+        "sender_chat_id": None,
+        "message_thread_id": "17",
+        "reply_to_message_id": "40",
+        "text": "Run the test suite",
+    }
+
+
+def test_from_update_filters_other_senders_and_non_text_updates():
+    base = {
+        "update_id": 502,
+        "message": {
+            "message_id": 43,
+            "from": {"id": 172924761},
+            "chat": {"id": -1004416890064, "type": "supergroup"},
+            "text": "human message",
+        },
+    }
+    assert TelegramEvent.from_update(base, 9226165876) is None
+    assert TelegramEvent.from_update(
+        {"update_id": 503, "message": {"message_id": 44}}, 9226165876
+    ) is None
+    assert TelegramEvent.from_update(
+        {"update_id": 504, "channel_post": {"text": "not in v1 scope"}}, 9226165876
+    ) is None
+
+
+def test_from_update_rejects_messages_without_text():
+    update = {
+        "update_id": 505,
+        "message": {
+            "message_id": 45,
+            "from": {"id": 9226165876},
+            "chat": {"id": -1004416890064, "type": "supergroup"},
+            "photo": [{"file_id": "abc"}],
+        },
+    }
+    assert TelegramEvent.from_update(update, 9226165876) is None
 
 
 def test_enqueue_deduplicates_by_chat_and_message(tmp_path):
