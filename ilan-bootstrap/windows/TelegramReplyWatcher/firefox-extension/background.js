@@ -4,10 +4,28 @@ let nativePort = null;
 let pollTimer = null;
 let busy = false;
 let lastDelivery = "idle";
+let bridgeRunning = false;
 
 async function getEnabled() {
   const state = await browser.storage.local.get({ enabled: false });
   return state.enabled === true;
+}
+
+async function getBridgeEnabled() {
+  const state = await browser.storage.local.get({ bridgeEnabled: false });
+  return state.bridgeEnabled === true;
+}
+
+async function ensureBridgePreference() {
+  if (!nativePort || !(await getBridgeEnabled())) return;
+  try {
+    const result = await sendNative({ command: "bridge_start" });
+    bridgeRunning = result.ok === true && result.running === true;
+    publishStatus();
+  } catch (_) {
+    bridgeRunning = false;
+    publishStatus({ lastDelivery: "bridge-start-error" });
+  }
 }
 
 function publishStatus(extra = {}) {
@@ -26,11 +44,13 @@ function connectNative() {
     nativePort = browser.runtime.connectNative(HOST);
     nativePort.onDisconnect.addListener(() => {
       nativePort = null;
+      bridgeRunning = false;
       busy = false;
       publishStatus({ lastDelivery: "native-disconnected" });
       schedulePoll(3000);
     });
     publishStatus();
+    ensureBridgePreference();
     schedulePoll(250);
   } catch (_) {
     nativePort = null;
@@ -161,8 +181,27 @@ browser.runtime.onMessage.addListener(async message => {
     return {
       enabled: await getEnabled(),
       nativeConnected: !!nativePort,
+      bridgeRunning,
+      bridgeEnabled: await getBridgeEnabled(),
       lastDelivery
     };
+  }
+  if (message && message.type === "set-bridge-enabled") {
+    const enabled = message.enabled === true;
+    await browser.storage.local.set({ bridgeEnabled: enabled });
+    if (!nativePort) connectNative();
+    try {
+      if (!nativePort) throw new Error("Native host disconnected");
+      const result = await sendNative({ command: enabled ? "bridge_start" : "bridge_stop" });
+      if (!result.ok) throw new Error(result.error || "Bridge command failed");
+      bridgeRunning = result.running === true;
+      publishStatus({ lastDelivery: enabled ? "bridge-started" : "bridge-stopped" });
+      return { ok: true, bridgeRunning };
+    } catch (error) {
+      if (!enabled) bridgeRunning = false;
+      publishStatus({ lastDelivery: "bridge-control-error" });
+      return { ok: false, error: error.message };
+    }
   }
   if (message && message.type === "set-watcher-enabled") {
     await browser.storage.local.set({ enabled: message.enabled === true });
