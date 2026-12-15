@@ -1,5 +1,6 @@
 param(
     [string]$PythonPath = "",
+    [string]$ProjectRoot = "",
     [string]$ChatId = "-1004416890064",
     [string]$TargetBotId = "9226165876"
 )
@@ -15,6 +16,12 @@ if (-not $PythonPath) {
 }
 if (-not (Test-Path $PythonPath)) {
     throw "Python executable not found: $PythonPath"
+}
+if (-not $ProjectRoot) {
+    $ProjectRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\\..")).Path
+}
+if (-not (Test-Path $ProjectRoot)) {
+    throw "Project root not found: $ProjectRoot"
 }
 
 $Encrypted = Get-Content -Raw -Path $SecretPath
