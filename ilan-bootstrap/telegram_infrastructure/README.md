@@ -1,0 +1,12 @@
+# Telegram infrastructure
+
+This package is transport-independent infrastructure for handing inbound Telegram messages to Ilan. It does not poll Telegram, send Telegram messages, start the agent, or create a parallel model client.
+
+- \`TelegramEvent\` is the normalized handoff contract. It carries message text and stable Telegram identifiers.
+- \`TelegramEventQueue\` persists events in SQLite, deduplicates by event ID, and uses \`BEGIN IMMEDIATE\` plus lease tokens to make claims atomic across workers.
+- \`TelegramEventWorker\` processes one event per call and acknowledges only after the handler returns.
+- \`IlanMessageHandler\` adapts the existing \`AgentLoop.run(text)\` interface. The caller injects the existing agent; no model or Relay client is created here.
+
+Processing is intentionally **at least once**, not exactly once. Once a worker marks an event as \`processing\`, a crash or uncertain handler outcome is moved to \`interrupted\` for manual review rather than silently rerunning a model call. An operator must explicitly call \`requeue_interrupted(event_id)\` to retry it. This avoids automatic duplicate inference at the cost of manual recovery.
+
+The SQLite database may contain private message text. Keep it in a user-scoped local data directory, outside Git, and do not log event payloads. Telegram polling, token management, and the decision to enable this worker remain separate integration steps. This package does not send any Telegram messages.
