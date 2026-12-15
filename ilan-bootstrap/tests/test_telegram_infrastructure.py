@@ -5,6 +5,7 @@ from telegram_infrastructure import (
     TelegramEvent,
     TelegramEventQueue,
     TelegramEventWorker,
+    TelegramUpdateAdapter,
 )
 
 
@@ -203,3 +204,53 @@ def test_poll_batch_persists_events_and_offset_atomically(tmp_path):
 def test_empty_poll_batch_keeps_offset(tmp_path):
     queue = TelegramEventQueue(tmp_path / "queue.sqlite3")
     assert queue.commit_poll_batch([], []) == 0
+
+
+def test_adapter_accepts_only_configured_chat_and_igor_sender():
+    adapter = TelegramUpdateAdapter(
+        allowed_sender_id=9226165876,
+        allowed_chat_id=-1004416890064,
+    )
+    update = {
+        "update_id": 601,
+        "message": {
+            "message_id": 51,
+            "from": {"id": 9226165876, "is_bot": True},
+            "chat": {"id": -1004416890064, "type": "supergroup"},
+            "message_thread_id": 17,
+            "text": "Please run the tests",
+        },
+    }
+    event = adapter.adapt(update)
+    assert event is not None
+    assert event.sender_id == "9226165876"
+    assert event.chat_id == "-1004416890064"
+    assert event.message_thread_id == "17"
+    assert event.update_id == 601
+
+
+def test_adapter_rejects_other_chat_and_other_sender():
+    adapter = TelegramUpdateAdapter(
+        allowed_sender_id=9226165876,
+        allowed_chat_id=-1004416890064,
+    )
+    wrong_chat = {
+        "update_id": 602,
+        "message": {
+            "message_id": 52,
+            "from": {"id": 9226165876},
+            "chat": {"id": -100999, "type": "supergroup"},
+            "text": "wrong chat",
+        },
+    }
+    wrong_sender = {
+        "update_id": 603,
+        "message": {
+            "message_id": 53,
+            "from": {"id": 172924761},
+            "chat": {"id": -1004416890064, "type": "supergroup"},
+            "text": "human message",
+        },
+    }
+    assert adapter.adapt(wrong_chat) is None
+    assert adapter.adapt(wrong_sender) is None
