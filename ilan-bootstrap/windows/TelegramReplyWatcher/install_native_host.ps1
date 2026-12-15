@@ -4,7 +4,7 @@ param(
 
 $ErrorActionPreference = "Stop"
 $BridgeDir = Join-Path $PSScriptRoot "bridge"
-$ProjectRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
+$ProjectRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).ProviderPath
 $BridgeScript = Join-Path $PSScriptRoot "run_bridge.ps1"
 $AppDir = Join-Path $env:LOCALAPPDATA "Ilan\TelegramReplyWatcher\native-host"
 New-Item -ItemType Directory -Force -Path $AppDir | Out-Null
