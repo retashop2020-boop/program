@@ -14,6 +14,29 @@ LOG = logging.getLogger("telegram_reply_watcher")
 API_ROOT = "https://api.telegram.org"
 
 
+def acquire_singleton_lock(lock_path: Path):
+    """Hold an OS file lock for the lifetime of the polling process."""
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    handle = lock_path.open("a+b")
+    try:
+        if os.name == "nt":
+            import msvcrt
+            handle.seek(0)
+            if handle.read(1) == b"":
+                handle.seek(0)
+                handle.write(b"0")
+                handle.flush()
+            handle.seek(0)
+            msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except (OSError, BlockingIOError):
+        handle.close()
+        raise SystemExit("Telegram Reply Watcher Bridge is already running.")
+    return handle
+
+
 class TelegramReplyPoller:
     def __init__(
         self,
@@ -98,9 +121,13 @@ def main():
     else:
         data_dir = Path.home() / ".local" / "share" / "ilan" / "telegram-reply-watcher"
 
+    lock_handle = acquire_singleton_lock(data_dir / "bridge.lock")
     queue = EventQueue(data_dir / "events.sqlite3")
     poller = TelegramReplyPoller(token, queue, chat_id, int(target_bot_id))
-    poller.run_forever()
+    try:
+        poller.run_forever()
+    finally:
+        lock_handle.close()
 
 
 if __name__ == "__main__":
