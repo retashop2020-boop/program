@@ -2,7 +2,7 @@ const EDITOR = '[contenteditable="true"][role="textbox"][aria-label="Ask ChatGPT
 const SEND_BUTTON = 'button[type="submit"][aria-label="Send"]';
 
 function isConversationReady() {
-  return /\/c\/[A-Za-z0-9_-]+/.test(location.pathname)
+  return /\\/c\\/[A-Za-z0-9_-]+/.test(location.pathname)
     && !!document.querySelector(EDITOR);
 }
 
@@ -15,12 +15,12 @@ function makeTrigger(payload) {
     `original_message_id=${payload.original_message_id}`
   ];
   if (payload.sender_id) fields.push(`sender_id=${payload.sender_id}`);
-  return fields.join("\n");
+  return fields.join("\\n");
 }
 
 async function insertAndSend(text) {
   const editor = document.querySelector(EDITOR);
-  if (!editor) return false;
+  if (!editor) return { sent: false, reason: "composer-not-found" };
 
   const readText = () => (editor.innerText || editor.textContent || "").trim();
   const isSendReady = () => {
@@ -33,62 +33,67 @@ async function insertAndSend(text) {
   };
 
   let currentText = readText();
-  if (currentText && currentText !== text) return false;
+  if (currentText && currentText !== text) {
+    return { sent: false, reason: "composer-occupied" };
+  }
 
-  // If a prior attempt already inserted this trigger, resume it rather
-  // than rejecting it as a non-empty composer or inserting it twice.
   if (!currentText) {
-    // The previous assistant response may still be generating. Wait for
-    // ChatGPT's actual Send control before touching the composer.
     let ready = null;
     for (let attempt = 0; attempt < 180; attempt += 1) {
-      if (!editor.isConnected || readText()) return false;
+      if (!editor.isConnected) return { sent: false, reason: "composer-detached" };
+      if (readText()) return { sent: false, reason: "composer-became-occupied" };
       ready = isSendReady();
       if (ready) break;
       await new Promise(resolve => setTimeout(resolve, 250));
     }
-    if (!ready) return false;
+    if (!ready) return { sent: false, reason: "send-control-not-ready-before-insert" };
 
     editor.focus();
-    if (document.activeElement !== editor) return false;
+    if (document.activeElement !== editor) {
+      return { sent: false, reason: "composer-focus-failed" };
+    }
 
     let inputEventSeen = false;
     const observeInput = () => {
       inputEventSeen = true;
     };
     editor.addEventListener("input", observeInput);
-    const commandResult = document.execCommand("insertText", false, text);
+    let commandResult = false;
+    try {
+      commandResult = document.execCommand("insertText", false, text);
+    } catch (_) {
+      editor.removeEventListener("input", observeInput);
+      return { sent: false, reason: "insert-command-threw" };
+    }
     currentText = readText();
     editor.removeEventListener("input", observeInput);
 
-    if (!commandResult || currentText !== text || !inputEventSeen) return false;
+    if (!commandResult) return { sent: false, reason: "insert-command-rejected" };
+    if (currentText !== text) return { sent: false, reason: "inserted-text-mismatch" };
+    if (!inputEventSeen) return { sent: false, reason: "input-event-not-observed" };
   }
 
-  // Keep the proven POC delay after the natural input event.
   await new Promise(resolve => setTimeout(resolve, 350));
 
-  // If ChatGPT is temporarily busy, retain this exact trigger and wait.
-  // A retry can resume it without inserting a duplicate.
   for (let attempt = 0; attempt < 180; attempt += 1) {
-    if (!editor.isConnected || readText() !== text) return false;
+    if (!editor.isConnected) return { sent: false, reason: "composer-detached-before-send" };
+    if (readText() !== text) return { sent: false, reason: "composer-text-changed-before-send" };
     const sendButton = isSendReady();
     if (sendButton) {
       sendButton.click();
-      return true;
+      return { sent: true };
     }
     await new Promise(resolve => setTimeout(resolve, 250));
   }
 
-  return false;
+  return { sent: false, reason: "send-control-timeout" };
 }
 
 browser.runtime.onMessage.addListener(async message => {
   if (!message || message.type !== "deliver-trigger") return undefined;
   const state = await browser.storage.local.get({ enabled: false });
   if (!state.enabled) return { sent: false, reason: "disabled" };
-  if (!isConversationReady()) return { sent: false, reason: "conversation-not-ready" };
+  if (!isConversationReady()) return { sent: false, reason: "conversation-or-composer-not-ready" };
 
-  const trigger = makeTrigger(message.payload);
-  const sent = await insertAndSend(trigger);
-  return { sent, reason: sent ? undefined : "editor-not-ready" };
+  return insertAndSend(makeTrigger(message.payload));
 });
