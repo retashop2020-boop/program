@@ -28,7 +28,7 @@ async function insertAndSend(text) {
 
   const readText = () => (editor.innerText || editor.textContent || "").trim();
   const isSendReady = () => {
-    const button = composer && composer.querySelector(SEND_BUTTON);
+    const button = composer.querySelector(SEND_BUTTON);
     return button &&
       !button.disabled &&
       button.getAttribute("aria-disabled") !== "true"
@@ -41,17 +41,10 @@ async function insertAndSend(text) {
     return { sent: false, reason: "composer-occupied" };
   }
 
+  // Match the proven POC: focus and insert first. Do not require the Send
+  // button to exist or be enabled before ChatGPT has received the input.
   if (!currentText) {
-    let ready = null;
-    for (let attempt = 0; attempt < 180; attempt += 1) {
-      if (!editor.isConnected) return { sent: false, reason: "composer-detached" };
-      if (readText()) return { sent: false, reason: "composer-became-occupied" };
-      ready = isSendReady();
-      if (ready) break;
-      await new Promise(resolve => setTimeout(resolve, 250));
-    }
-    if (!ready) return { sent: false, reason: "send-control-not-ready-before-insert" };
-
+    if (!editor.isConnected) return { sent: false, reason: "composer-detached" };
     editor.focus();
     if (document.activeElement !== editor) {
       return { sent: false, reason: "composer-focus-failed" };
@@ -77,8 +70,10 @@ async function insertAndSend(text) {
     if (!inputEventSeen) return { sent: false, reason: "input-event-not-observed" };
   }
 
+  // Preserve the exact delay from the working Firefox POC.
   await new Promise(resolve => setTimeout(resolve, 350));
 
+  // Wait for ChatGPT to enable Send after it has processed the inserted text.
   for (let attempt = 0; attempt < 180; attempt += 1) {
     if (!editor.isConnected) return { sent: false, reason: "composer-detached-before-send" };
     if (readText() !== text) return { sent: false, reason: "composer-text-changed-before-send" };
