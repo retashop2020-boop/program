@@ -5,7 +5,7 @@ $SecretDir = Join-Path $env:LOCALAPPDATA "Ilan\TelegramReplyWatcher"
 $SecretPath = Join-Path $SecretDir "bot-token.dpapi"
 New-Item -ItemType Directory -Force -Path $SecretDir | Out-Null
 
-$SecureToken = Read-Host "Enter TowerForChatBot token" -AsSecureString
+$SecureToken = Read-Host "Enter TowerForIgorBot token" -AsSecureString
 if ($SecureToken.Length -lt 1) {
     throw "Token cannot be empty."
 }
