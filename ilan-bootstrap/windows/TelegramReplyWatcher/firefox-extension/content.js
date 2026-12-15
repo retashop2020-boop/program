@@ -52,7 +52,9 @@ async function insertAndSend(text) {
     return false;
   }
 
-  send.click();
+  const form = editor.closest("form");
+  if (!form) return false;
+  form.requestSubmit(send);
   return true;
 }
 
