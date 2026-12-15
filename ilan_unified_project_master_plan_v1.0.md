@@ -4350,3 +4350,9 @@ Trigger با نشانگر نسخه و رویداد و شناسه‌های زیر
 5. ChatGPT Delivery تا تأیید جداگانهٔ کاربر خاموش بماند؛ هیچ پیام تازه‌ای به تلگرام ارسال نشود مگر با اجازهٔ صریح کاربر.
 
 **وضعیت در زمان ثبت:** Native Host متصل است؛ اجرای پایدار Bridge/Poller هنوز اثبات نشده؛ تشخیص خطای شروع با ثبت لاگ به شاخه اضافه شده و منتظر آزمون محلی است.
+
+
+### Telegram Reply Watcher — Native Host launch follow-up (2026-12-15)
+- Direct execution of `run_bridge.ps1` succeeds with both normal PowerShell and `-NonInteractive`; it reaches `Launching Telegram poller` and waits in the Telegram `getUpdates` request until manually interrupted. This rules out the script, Python path, project root, and `-NonInteractive` as the immediate launch blockers.
+- Native Host launch log records the request but receives no launcher output; the recorded PowerShell PID is already gone when checked. ChatGPT Delivery remains disabled.
+- Commit `e5fe7e0` changes the Native Host child creation flags to `CREATE_NO_WINDOW` only. The PowerShell window remains hidden through `-WindowStyle Hidden`; the previous combination of `DETACHED_PROCESS`, `CREATE_NEW_PROCESS_GROUP`, and `CREATE_NO_WINDOW` is removed to avoid possible detached-process/stdio inheritance issues. Runtime verification is pending after pull and Native Host reinstall.
