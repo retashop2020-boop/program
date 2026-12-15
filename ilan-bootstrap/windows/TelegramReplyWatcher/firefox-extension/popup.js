@@ -4,6 +4,7 @@ const bridgePanel = document.getElementById("bridge-panel");
 const chatgptPanel = document.getElementById("chatgpt-panel");
 const bridgeState = document.getElementById("bridge-state");
 const native = document.getElementById("native");
+const queue = document.getElementById("queue");
 const bridgeToggle = document.getElementById("bridge-toggle");
 const watcherState = document.getElementById("watcher-state");
 const chat = document.getElementById("chat");
@@ -33,6 +34,7 @@ async function refresh() {
 
   bridgeState.textContent = `Tower intake: ${status.bridgeRunning ? "running" : "stopped"}`;
   native.textContent = `Native host: ${status.nativeConnected ? "connected" : "disconnected"}`;
+  queue.textContent = `Queued events: ${status.queued === null ? "unavailable" : status.queued}`;
   bridgeToggle.textContent = status.bridgeEnabled ? "Stop Bridge" : "Start Bridge";
   watcherState.textContent = `Trigger delivery: ${status.enabled ? "enabled" : "disabled"}`;
   chat.textContent = `ChatGPT conversation: ${ready ? "active" : "not ready"}`;
