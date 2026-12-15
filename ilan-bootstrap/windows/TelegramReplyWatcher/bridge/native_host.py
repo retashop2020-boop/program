@@ -103,7 +103,9 @@ class BridgeController:
             "-ExecutionPolicy", "Bypass", "-File", config["bridge_script"],
             "-PythonPath", config["python_path"], "-ProjectRoot", config["project_root"],
         ]
-        flags = 0x00000008 | 0x00000200 | 0x08000000
+        # Keep the child attached to normal Windows process semantics; PowerShell is hidden via -WindowStyle.
+        # DETACHED_PROCESS + CREATE_NEW_PROCESS_GROUP can interfere with inherited stdio on some hosts.
+        flags = subprocess.CREATE_NO_WINDOW
         log_dir = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "Ilan" / "TelegramReplyWatcher"
         log_dir.mkdir(parents=True, exist_ok=True)
         log_path = log_dir / "bridge.log"
