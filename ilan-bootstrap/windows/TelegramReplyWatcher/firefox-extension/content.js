@@ -1,9 +1,12 @@
-const EDITOR = '[contenteditable="true"][role="textbox"][aria-label="Ask ChatGPT"]';
-const SEND_BUTTON = 'button[type="submit"][aria-label="Send"]';
+const COMPOSER = '[data-chatgpt-composer]';
+const EDITOR = '[contenteditable="true"]';
+const SEND_BUTTON = 'button[aria-label="Send"]';
 
 function isConversationReady() {
+  const composer = document.querySelector(COMPOSER);
   return new RegExp("/c/[A-Za-z0-9_-]+").test(location.pathname)
-    && !!document.querySelector(EDITOR);
+    && !!composer
+    && !!composer.querySelector(EDITOR);
 }
 
 function makeTrigger(payload) {
@@ -19,12 +22,13 @@ function makeTrigger(payload) {
 }
 
 async function insertAndSend(text) {
-  const editor = document.querySelector(EDITOR);
+  const composer = document.querySelector(COMPOSER);
+  const editor = composer && composer.querySelector(EDITOR);
   if (!editor) return { sent: false, reason: "composer-not-found" };
 
   const readText = () => (editor.innerText || editor.textContent || "").trim();
   const isSendReady = () => {
-    const button = document.querySelector(SEND_BUTTON);
+    const button = composer && composer.querySelector(SEND_BUTTON);
     return button &&
       !button.disabled &&
       button.getAttribute("aria-disabled") !== "true"
