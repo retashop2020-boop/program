@@ -5,6 +5,7 @@ let pollTimer = null;
 let busy = false;
 let lastDelivery = "idle";
 let bridgeRunning = false;
+let nativeCommandChain = Promise.resolve();
 
 async function getEnabled() {
   const state = await browser.storage.local.get({ enabled: false });
@@ -60,7 +61,7 @@ function connectNative() {
 }
 
 function sendNative(message) {
-  return new Promise((resolve, reject) => {
+  const execute = () => new Promise((resolve, reject) => {
     if (!nativePort) return reject(new Error("Native host disconnected"));
     const port = nativePort;
     const onMessage = response => {
@@ -75,6 +76,9 @@ function sendNative(message) {
       reject(error);
     }
   });
+  const result = nativeCommandChain.then(execute, execute);
+  nativeCommandChain = result.catch(() => {});
+  return result;
 }
 
 function schedulePoll(delay = 1200) {
