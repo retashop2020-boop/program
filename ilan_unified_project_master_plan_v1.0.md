@@ -4356,3 +4356,49 @@ Trigger با نشانگر نسخه و رویداد و شناسه‌های زیر
 - Direct execution of `run_bridge.ps1` succeeds with both normal PowerShell and `-NonInteractive`; it reaches `Launching Telegram poller` and waits in the Telegram `getUpdates` request until manually interrupted. This rules out the script, Python path, project root, and `-NonInteractive` as the immediate launch blockers.
 - Native Host launch log records the request but receives no launcher output; the recorded PowerShell PID is already gone when checked. ChatGPT Delivery remains disabled.
 - Commit `e5fe7e0` changes the Native Host child creation flags to `CREATE_NO_WINDOW` only. The PowerShell window remains hidden through `-WindowStyle Hidden`; the previous combination of `DETACHED_PROCESS`, `CREATE_NEW_PROCESS_GROUP`, and `CREATE_NO_WINDOW` is removed to avoid possible detached-process/stdio inheritance issues. Runtime verification is pending after pull and Native Host reinstall.
+
+
+### Telegram Reply Watcher — اثبات اجرای Bridge و رفع انتخاب Composer مخفی (2026-12-15)
+
+این بخش وضعیت‌های قدیمی‌تر همین روز را که اجرای پایدار Bridge یا تحویل Trigger را هنوز اثبات‌نشده ثبت کرده‌اند، با شواهد جدید تکمیل و در موارد لازم جایگزین می‌کند.
+
+#### اجرای مستقل Windows Bridge اثبات شد
+
+- پس از Commitهای `e5fe7e0` و `8d6cf02`، کاربر Bridge را از افزونه Start کرد.
+- Popup افزونه وضعیت `Tower intake: running` و `Native host: connected` را نشان داد.
+- فایل `bridge.pid` مقدار `24196` را ثبت کرد. بررسی پردازش‌ها، PowerShell با PID `24196` و Python Poller با PID `7960` را نشان داد؛ بنابراین این بار اجرای مستقل و زندهٔ Bridge/Poller صرفاً از روی PID file استنباط نشده، بلکه با مشاهدهٔ پردازش‌ها تأیید شده است.
+- لاگ Bridge نیز شروع Launcher، مسیر اسکریپت، مسیر Python و پیام `Launching Telegram poller` را ثبت کرد.
+- این Bridge همچنان یک فرایند مستقل Windows است و به اجرای Ilan، `main.py`، Orchestrator یا Startup Core وابسته نیست.
+
+#### دریافت و ماندگاری Reply در SQLite اثبات شد
+
+- در گروه آزمایشی `IgorInterview`، پیام Igor با شناسهٔ `244` ارسال شده بود و کاربر مستقیماً به همان پیام Reply داد.
+- Poller پیام Reply با شناسهٔ `245` و فرستندهٔ `172924761` را دریافت کرد.
+- رکورد مشاهده‌شده در پایگاه دادهٔ محلی `%LOCALAPPDATA%\\Ilan\\TelegramReplyWatcher\\events.sqlite3`:
+  - event id: `9`
+  - event key: `-1004416890064:245`
+  - original_message_id: `244`
+  - status: `pending`
+- این مدرک دریافت Update و ذخیرهٔ پایدار رویداد در صف محلی را ثابت می‌کند؛ به‌تنهایی به معنی تحویل موفق Trigger به ChatGPT یا خواندن متن Reply توسط Composio نیست.
+- رویداد ۲۴۵ در صف باقی می‌ماند و نباید برای پاک‌کردن وضعیت آزمایش حذف یا دست‌کاری شود.
+
+#### عیب‌یابی تحویل Trigger به ChatGPT
+
+- کاربر گزینهٔ Trigger delivery را فعال کرد. Popup وضعیت `Trigger delivery: enabled` و `ChatGPT conversation: active` را نشان داد، اما نتیجهٔ تحویل `composer-focus-failed` بود.
+- بررسی DOM نشان داد صفحه دو عنصر `contenteditable="true"` با برچسب `Ask ChatGPT` دارد:
+  1. عنصر اول مخفی و خارج از Layout با ابعاد صفر؛
+  2. عنصر دوم قابل‌مشاهده و دارای ابعاد واقعی در محل Composer فعال.
+- علت مستقیم خطا این بود که Content Script با انتخاب نخستین عنصر، Composer مخفی را هدف می‌گرفت و سپس Focus را ناموفق تشخیص می‌داد. این مشکل به فعال‌بودن Trigger، دریافت Telegram یا اتصال Native Host مربوط نبود.
+- Commit `87ee00e` در شاخهٔ `feature/telegram-reply-watcher` تابع انتخاب Composer را اصلاح کرد: اکنون بین Composerها و Editorهایشان جست‌وجو می‌شود و فقط عنصری انتخاب می‌شود که متصل به DOM، دارای Client Rect و دارای عرض و ارتفاع غیرصفر باشد. `isConversationReady` و `insertAndSend` از همین انتخاب مشترک استفاده می‌کنند.
+- منطق ساخت Trigger، درج متن، تأخیر POC، انتظار برای فعال‌شدن Send و کلیک ارسال در این اصلاح تغییر نکرده است؛ هدف فقط انتخاب Editor قابل‌مشاهده بوده است.
+- Commit روی GitHub ثبت شده، اما تا زمان ثبت این یادداشت هنوز Pull، Reload افزونه و آزمون موفق پس از اصلاح از سوی کاربر گزارش نشده است. بنابراین موفقیت نهایی تحویل Trigger هنوز تأیید نشده است.
+
+#### وضعیت فعلی و ادامهٔ کار
+
+1. دریافت Commit `87ee00e` با `git pull --ff-only` و Reload افزونه در Firefox.
+2. بررسی نتیجهٔ Trigger برای رویداد موجود ۲۴۵؛ معیار موفقیت باید درج متن Trigger صحیح در مکالمهٔ فعال و گزارش تحویل موفق باشد.
+3. پس از تأیید درج، بررسی کلیک Send و دریافت واقعی Trigger در مکالمه؛ سپس بررسی اینکه رویداد فقط پس از ACK معتبر از صف خارج شود.
+4. تا وقتی تحویل و ACK تأیید نشده‌اند، رویداد ۲۴۵ باید در SQLite حفظ شود و نباید با پاک‌کردن صف یا ارسال دستی پیام جایگزین شود.
+5. پس از موفقیت یک رویداد، آزمون رویدادهای متوالی، عدم تکرار، بازیابی پس از Restart Firefox و در نهایت خواندن Reply اصلی از Composio با شناسه‌های رویداد انجام شود.
+
+**محدودیت اقدام:** هیچ پیام آزمایشی تازه‌ای به گروه تلگرام ارسال نشود مگر با اجازهٔ صریح کاربر. فعال‌کردن Trigger delivery مجوز ارسال پیام جدید به تلگرام نیست.
