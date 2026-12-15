@@ -39,6 +39,12 @@ class TelegramEventQueue:
                 )
             """)
             db.execute("""
+                CREATE TABLE IF NOT EXISTS telegram_state (
+                    key TEXT PRIMARY KEY,
+                    value TEXT NOT NULL
+                )
+            """)
+            db.execute("""
                 CREATE INDEX IF NOT EXISTS idx_telegram_events_claim
                 ON telegram_events(status, lease_until, id)
             """)
@@ -52,6 +58,51 @@ class TelegramEventQueue:
                 (event_id, json.dumps(event, ensure_ascii=False), time.time()),
             )
             return result.rowcount == 1
+
+    def get_update_offset(self) -> int:
+        with self._connect() as db:
+            row = db.execute(
+                "SELECT value FROM telegram_state WHERE key='update_offset'"
+            ).fetchone()
+            return int(row["value"]) if row else 0
+
+    def commit_poll_batch(
+        self, updates: list[dict[str, Any]], events: list[dict[str, Any]]
+    ) -> int:
+        """Atomically persist matching events and advance Telegram's update offset."""
+        if not updates:
+            return self.get_update_offset()
+        next_offset = max(int(update["update_id"]) for update in updates) + 1
+        db = self._connect()
+        try:
+            db.execute("BEGIN IMMEDIATE")
+            for event in events:
+                db.execute(
+                    """INSERT OR IGNORE INTO telegram_events
+                       (event_id, payload, created_at) VALUES (?, ?, ?)""",
+                    (
+                        str(event["event_id"]),
+                        json.dumps(event, ensure_ascii=False),
+                        time.time(),
+                    ),
+                )
+            current = db.execute(
+                "SELECT value FROM telegram_state WHERE key='update_offset'"
+            ).fetchone()
+            current_offset = int(current["value"]) if current else 0
+            committed_offset = max(current_offset, next_offset)
+            db.execute(
+                """INSERT INTO telegram_state(key, value) VALUES ('update_offset', ?)
+                   ON CONFLICT(key) DO UPDATE SET value=excluded.value""",
+                (str(committed_offset),),
+            )
+            db.commit()
+            return committed_offset
+        except Exception:
+            db.rollback()
+            raise
+        finally:
+            db.close()
 
     def lease_next(self, lease_seconds: int = 120) -> dict[str, Any] | None:
         if lease_seconds <= 0:
@@ -110,7 +161,7 @@ class TelegramEventQueue:
             return result.rowcount == 1
 
     def recover_interrupted(self) -> int:
-        """Mark abandoned processing items for manual review; never replay silently."""
+        """Mark abandoned processing items for manual review; call only after workers stop."""
         with self._connect() as db:
             result = db.execute(
                 "UPDATE telegram_events SET status='interrupted', lease_until=NULL WHERE status='processing'"
