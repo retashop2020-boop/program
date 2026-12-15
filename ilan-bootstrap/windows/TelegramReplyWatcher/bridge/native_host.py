@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import os
 import struct
+import subprocess
 import sys
 from pathlib import Path
 from typing import Any
@@ -15,6 +16,9 @@ else:
 
 HOST_NAME = "com.ilan.telegram_reply_watcher"
 MAX_MESSAGE_BYTES = 1024 * 1024
+APP_DIR = Path(__file__).resolve().parent
+CONFIG_PATH = APP_DIR / "config.json"
+PID_PATH = APP_DIR / "bridge.pid"
 
 
 def read_exact(stream, size: int) -> bytes | None:
@@ -61,9 +65,71 @@ def default_database_path() -> Path:
     return Path.home() / ".local" / "share" / "ilan" / "telegram-reply-watcher" / "events.sqlite3"
 
 
+class BridgeController:
+    def _config(self) -> dict[str, str]:
+        if not CONFIG_PATH.exists():
+            raise RuntimeError("Native host configuration missing; reinstall the host")
+        return json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+
+    @staticmethod
+    def _pid_running(pid: int) -> bool:
+        try:
+            result = subprocess.run(
+                ["tasklist.exe", "/FI", f"PID eq {pid}", "/FO", "CSV", "/NH"],
+                capture_output=True, text=True, timeout=5,
+            )
+            return result.returncode == 0 and f'"{pid}"' in result.stdout
+        except (OSError, subprocess.SubprocessError):
+            return False
+
+    def status(self) -> dict[str, Any]:
+        try:
+            pid = int(PID_PATH.read_text(encoding="ascii").strip())
+        except (OSError, ValueError):
+            return {"running": False}
+        if self._pid_running(pid):
+            return {"running": True, "pid": pid}
+        PID_PATH.unlink(missing_ok=True)
+        return {"running": False}
+
+    def start(self) -> dict[str, Any]:
+        current = self.status()
+        if current["running"]:
+            return current
+        config = self._config()
+        powershell = str(Path(os.environ.get("WINDIR", r"C:\Windows")) / "System32" / "WindowsPowerShell" / "v1.0" / "powershell.exe")
+        command = [
+            powershell, "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden",
+            "-ExecutionPolicy", "Bypass", "-File", config["bridge_script"],
+            "-PythonPath", config["python_path"], "-ProjectRoot", config["project_root"],
+        ]
+        flags = 0x00000008 | 0x00000200 | 0x08000000
+        process = subprocess.Popen(
+            command, cwd=config["project_root"], stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            creationflags=flags, close_fds=True,
+        )
+        PID_PATH.write_text(str(process.pid), encoding="ascii")
+        return {"running": True, "pid": process.pid, "started": True}
+
+    def stop(self) -> dict[str, Any]:
+        current = self.status()
+        if not current["running"]:
+            return {"running": False, "stopped": False}
+        result = subprocess.run(
+            ["taskkill.exe", "/PID", str(current["pid"]), "/T", "/F"],
+            capture_output=True, text=True, timeout=10,
+        )
+        if result.returncode != 0:
+            raise RuntimeError("Could not stop Bridge process tree")
+        PID_PATH.unlink(missing_ok=True)
+        return {"running": False, "stopped": True}
+
+
 class NativeHost:
     def __init__(self, queue: EventQueue):
         self.queue = queue
+        self.bridge = BridgeController()
 
     def handle(self, request: dict[str, Any]) -> dict[str, Any]:
         command = request.get("command")
@@ -71,6 +137,12 @@ class NativeHost:
             return {"ok": True, "host": HOST_NAME}
         if command == "queue_status":
             return {"ok": True, "queued": self.queue.pending_count()}
+        if command == "bridge_status":
+            return {"ok": True, **self.bridge.status()}
+        if command == "bridge_start":
+            return {"ok": True, **self.bridge.start()}
+        if command == "bridge_stop":
+            return {"ok": True, **self.bridge.stop()}
         if command == "lease_next":
             event = self.queue.lease_next()
             return {"ok": True, "event": event}
