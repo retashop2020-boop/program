@@ -109,3 +109,18 @@ def test_recovery_marks_abandoned_processing_as_interrupted(tmp_path):
     assert queue.lease_next() is None
     assert queue.requeue_interrupted(item["event_id"])
     assert queue.lease_next() is not None
+
+
+def test_poll_batch_persists_events_and_offset_atomically(tmp_path):
+    queue = TelegramEventQueue(tmp_path / "queue.sqlite3")
+    _, payload = make_event()
+    updates = [{"update_id": 4}, {"update_id": 5}]
+    assert queue.commit_poll_batch(updates, [payload]) == 6
+    assert queue.commit_poll_batch(updates, [payload]) == 6
+    assert queue.get_update_offset() == 6
+    assert queue.count() == 1
+
+
+def test_empty_poll_batch_keeps_offset(tmp_path):
+    queue = TelegramEventQueue(tmp_path / "queue.sqlite3")
+    assert queue.commit_poll_batch([], []) == 0
