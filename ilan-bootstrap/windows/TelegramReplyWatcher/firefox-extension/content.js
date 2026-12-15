@@ -15,7 +15,7 @@ function makeTrigger(payload) {
     `original_message_id=${payload.original_message_id}`
   ];
   if (payload.sender_id) fields.push(`sender_id=${payload.sender_id}`);
-  return fields.join("\\n");
+  return fields.join("\n");
 }
 
 async function insertAndSend(text) {
