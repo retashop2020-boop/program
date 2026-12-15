@@ -20,52 +20,39 @@ function makeTrigger(payload) {
 
 async function insertAndSend(text) {
   const editor = document.querySelector(EDITOR);
-  if (!editor || editor.textContent.trim()) return false;
+  if (!editor || (editor.innerText || editor.textContent || "").trim()) return false;
 
   editor.focus();
-  const inserted = document.execCommand("insertText", false, text);
-  if (!inserted || editor.textContent.trim() !== text) return false;
+  if (document.activeElement !== editor) return false;
 
-  // execCommand changes the DOM, but ChatGPT's controlled composer also
-  // needs an input event before it enables the Send button.
-  editor.dispatchEvent(new InputEvent("input", {
-    bubbles: true,
-    inputType: "insertText",
-    data: text
-  }));
+  let inputEventSeen = false;
+  const observeInput = () => {
+    inputEventSeen = true;
+  };
+  editor.addEventListener("input", observeInput);
 
-  let send = null;
-  for (let attempt = 0; attempt < 20; attempt += 1) {
-    send = editor.closest("form")?.querySelector(SEND_BUTTON);
-    if (send && !send.disabled) break;
-    await new Promise(resolve => setTimeout(resolve, 50));
-  }
+  const commandResult = document.execCommand("insertText", false, text);
+  const insertedText = (editor.innerText || editor.textContent || "").trim();
+  editor.removeEventListener("input", observeInput);
 
-  if (!send || send.disabled) {
-    editor.focus();
-    document.execCommand("selectAll", false, null);
-    document.execCommand("delete", false, null);
-    editor.dispatchEvent(new InputEvent("input", {
-      bubbles: true,
-      inputType: "deleteContent"
-    }));
+  if (!commandResult || insertedText !== text || !inputEventSeen) return false;
+
+  // Match the proven Firefox POC sequence: wait 350ms, then click Send.
+  await new Promise(resolve => setTimeout(resolve, 350));
+
+  const finalText = (editor.innerText || editor.textContent || "").trim();
+  const sendButton = document.querySelector(SEND_BUTTON);
+  if (
+    !editor.isConnected ||
+    finalText !== text ||
+    !sendButton ||
+    sendButton.disabled ||
+    sendButton.getAttribute("aria-disabled") === "true"
+  ) {
     return false;
   }
 
-  const form = editor.closest("form");
-  if (!form) return false;
-
-  // Allow the ChatGPT composer to settle after enabling Send.
-  await new Promise(resolve => setTimeout(resolve, 700));
-  if (!editor.isConnected || editor.textContent.trim() !== text || send.disabled) return false;
-
-  const icon = send.querySelector("svg");
-  if (!icon) return false;
-  icon.dispatchEvent(new MouseEvent("click", {
-    bubbles: true,
-    cancelable: true,
-    view: window
-  }));
+  sendButton.click();
   return true;
 }
 
