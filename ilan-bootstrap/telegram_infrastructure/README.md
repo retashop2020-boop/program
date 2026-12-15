@@ -4,6 +4,7 @@ This package is transport-independent infrastructure for handing inbound Telegra
 
 - `TelegramEvent` schema v2 is the normalized handoff contract. It preserves `update_id`, update type, chat ID/type, message ID, sender ID, optional sender-chat/thread/reply identifiers, and text.
 - `TelegramEvent.from_update(update, allowed_sender_id)` accepts only text-bearing `message` updates whose `message.from.id` matches the configured sender. Other update types, other senders, and non-text messages return `None`.
+- `TelegramUpdateAdapter` adds the configured chat filter and returns an event only when both the chat ID and sender ID match. It has no Telegram network dependency and can be tested with plain Update dictionaries.
 - Event deduplication remains based on `chat_id:message_id`; the Telegram `update_id` is retained separately for polling offset management.
 - Schema v1 payloads remain readable so already queued local events can still be processed after the upgrade.
 - `TelegramEventQueue` persists events in SQLite, deduplicates by event ID, atomically commits poll batches with the next Telegram update offset, and uses `BEGIN IMMEDIATE` plus lease tokens to make claims safe across workers.
