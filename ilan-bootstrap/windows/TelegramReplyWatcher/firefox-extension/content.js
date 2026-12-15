@@ -31,11 +31,31 @@ function makeTrigger(payload) {
   return fields.join("\n");
 }
 
+async function waitForGenerationComplete(timeoutMs = 600000) {
+  const startedAt = Date.now();
+  while (Date.now() - startedAt < timeoutMs) {
+    const target = getVisibleComposer();
+    if (target) {
+      const stopButton = [...target.composer.querySelectorAll("button")].find(button =>
+        /stop/i.test(button.getAttribute("aria-label") || "")
+        || /stop/i.test(button.getAttribute("data-testid") || "")
+      );
+      const sendButton = target.composer.querySelector(SEND_BUTTON);
+      if (!stopButton && sendButton) return target;
+    }
+    await new Promise(resolve => setTimeout(resolve, 500));
+  }
+  return null;
+}
+
 async function insertAndSend(text) {
-  const target = getVisibleComposer();
+  // Do not place the next trigger in the composer while ChatGPT is generating
+  // the previous response. Wait for Stop to disappear and Send to return.
+  const target = await waitForGenerationComplete();
+
   const composer = target && target.composer;
   const editor = target && target.editor;
-  if (!editor) return { sent: false, reason: "composer-not-found" };
+  if (!editor) return { sent: false, reason: "generation-wait-timeout" };
 
   const readText = () => (editor.innerText || editor.textContent || "").trim();
   const isSendReady = () => {
