@@ -182,11 +182,23 @@ async function pollOnce() {
 
 browser.runtime.onMessage.addListener(async message => {
   if (message && message.type === "get-watcher-status") {
+    let queued = null;
+    if (nativePort) {
+      try {
+        const bridgeStatus = await sendNative({ command: "bridge_status" });
+        bridgeRunning = bridgeStatus.ok === true && bridgeStatus.running === true;
+        const queueStatus = await sendNative({ command: "queue_status" });
+        if (queueStatus.ok) queued = queueStatus.queued;
+      } catch (_) {
+        bridgeRunning = false;
+      }
+    }
     return {
       enabled: await getEnabled(),
       nativeConnected: !!nativePort,
       bridgeRunning,
       bridgeEnabled: await getBridgeEnabled(),
+      queued,
       lastDelivery
     };
   }
