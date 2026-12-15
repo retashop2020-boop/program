@@ -2,11 +2,21 @@ const COMPOSER = '[data-chatgpt-composer]';
 const EDITOR = '[contenteditable="true"]';
 const SEND_BUTTON = 'button[aria-label="Send"]';
 
+function getVisibleComposer() {
+  for (const composer of document.querySelectorAll(COMPOSER)) {
+    const editor = [...composer.querySelectorAll(EDITOR)].find(element => {
+      const rect = element.getBoundingClientRect();
+      return element.isConnected && element.getClientRects().length > 0
+        && rect.width > 0 && rect.height > 0;
+    });
+    if (editor) return { composer, editor };
+  }
+  return null;
+}
+
 function isConversationReady() {
-  const composer = document.querySelector(COMPOSER);
   return new RegExp("/c/[A-Za-z0-9_-]+").test(location.pathname)
-    && !!composer
-    && !!composer.querySelector(EDITOR);
+    && !!getVisibleComposer();
 }
 
 function makeTrigger(payload) {
@@ -22,8 +32,9 @@ function makeTrigger(payload) {
 }
 
 async function insertAndSend(text) {
-  const composer = document.querySelector(COMPOSER);
-  const editor = composer && composer.querySelector(EDITOR);
+  const target = getVisibleComposer();
+  const composer = target && target.composer;
+  const editor = target && target.editor;
   if (!editor) return { sent: false, reason: "composer-not-found" };
 
   const readText = () => (editor.innerText || editor.textContent || "").trim();
