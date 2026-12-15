@@ -31,21 +31,20 @@ function makeTrigger(payload) {
   return fields.join("\n");
 }
 
-async function waitForGenerationComplete(timeoutMs = 600000) {
-  const startedAt = Date.now();
-  while (Date.now() - startedAt < timeoutMs) {
+async function waitForGenerationComplete() {
+  while (true) {
     const target = getVisibleComposer();
     if (target) {
-      const stopButton = [...target.composer.querySelectorAll("button")].find(button =>
-        /stop/i.test(button.getAttribute("aria-label") || "")
-        || /stop/i.test(button.getAttribute("data-testid") || "")
+      const voiceButton = [...target.composer.querySelectorAll("button")].find(button =>
+        button.getAttribute("aria-label") === "Start Voice"
       );
-      const sendButton = target.composer.querySelector(SEND_BUTTON);
-      if (!stopButton && sendButton) return target;
+      if (voiceButton && !voiceButton.disabled
+        && voiceButton.getAttribute("aria-disabled") !== "true") {
+        return target;
+      }
     }
-    await new Promise(resolve => setTimeout(resolve, 500));
+    await new Promise(resolve => setTimeout(resolve, 1000));
   }
-  return null;
 }
 
 async function insertAndSend(text) {
@@ -55,7 +54,7 @@ async function insertAndSend(text) {
 
   const composer = target && target.composer;
   const editor = target && target.editor;
-  if (!editor) return { sent: false, reason: "generation-wait-timeout" };
+  if (!editor) return { sent: false, reason: "composer-not-ready-after-generation" };
 
   const readText = () => (editor.innerText || editor.textContent || "").trim();
   const isSendReady = () => {
