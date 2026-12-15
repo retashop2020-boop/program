@@ -104,11 +104,22 @@ class BridgeController:
             "-PythonPath", config["python_path"], "-ProjectRoot", config["project_root"],
         ]
         flags = 0x00000008 | 0x00000200 | 0x08000000
-        process = subprocess.Popen(
-            command, cwd=config["project_root"], stdin=subprocess.DEVNULL,
-            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-            creationflags=flags, close_fds=True,
-        )
+        log_dir = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "Ilan" / "TelegramReplyWatcher"
+        log_dir.mkdir(parents=True, exist_ok=True)
+        log_path = log_dir / "bridge.log"
+        try:
+            with log_path.open("a", encoding="utf-8", errors="replace") as log_file:
+                log_file.write("\\n--- Bridge launch requested ---\\n")
+                log_file.flush()
+                process = subprocess.Popen(
+                    command, cwd=config["project_root"], stdin=subprocess.DEVNULL,
+                    stdout=log_file, stderr=subprocess.STDOUT,
+                    creationflags=flags, close_fds=True,
+                )
+        except Exception as exc:
+            with log_path.open("a", encoding="utf-8", errors="replace") as log_file:
+                log_file.write(f"Bridge launch failed: {type(exc).__name__}: {exc}\\n")
+            raise
         PID_PATH.write_text(str(process.pid), encoding="ascii")
         return {"running": True, "pid": process.pid, "started": True}
 
