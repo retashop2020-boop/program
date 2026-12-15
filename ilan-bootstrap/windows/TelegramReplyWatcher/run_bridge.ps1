@@ -6,6 +6,10 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+Write-Output "Bridge launcher started."
+Write-Output "Bridge script: $PSCommandPath"
+Write-Output "Project root: $ProjectRoot"
+Write-Output "Python executable: $PythonPath"
 $SecretPath = Join-Path $env:LOCALAPPDATA "Ilan\TelegramReplyWatcher\bot-token.dpapi"
 if (-not (Test-Path $SecretPath)) {
     throw "Bot token not found. Run set_bot_token.ps1 first."
@@ -32,6 +36,7 @@ try {
     $env:TELEGRAM_REPLY_WATCHER_BOT_TOKEN = $Token
     $env:TELEGRAM_REPLY_WATCHER_CHAT_ID = $ChatId
     $env:TELEGRAM_REPLY_WATCHER_TARGET_BOT_ID = $TargetBotId
+    Write-Output "Launching Telegram poller."
     Push-Location $ProjectRoot
     try {
         & $PythonPath -u -m windows.TelegramReplyWatcher.bridge.telegram_poller
