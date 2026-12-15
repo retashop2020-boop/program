@@ -141,12 +141,10 @@ async function pollOnce() {
       });
       lastDelivery = "sent";
     } else {
-      await sendNative({
-        command: "nack",
-        id: result.event.id,
-        lease_token: result.event.lease_token
-      });
-      lastDelivery = (response && response.reason) || "not-ready";
+      // Keep the event leased after a failed UI dispatch. Immediate NACK
+      // caused the same trigger to be inserted again on every poll cycle.
+      // The lease expires after 60 seconds, allowing a cautious retry.
+      lastDelivery = (response && response.reason) || "retry-wait-lease-expiry";
     }
     publishStatus();
   } catch (_) {
