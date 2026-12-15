@@ -20,40 +20,66 @@ function makeTrigger(payload) {
 
 async function insertAndSend(text) {
   const editor = document.querySelector(EDITOR);
-  if (!editor || (editor.innerText || editor.textContent || "").trim()) return false;
+  if (!editor) return false;
 
-  editor.focus();
-  if (document.activeElement !== editor) return false;
-
-  let inputEventSeen = false;
-  const observeInput = () => {
-    inputEventSeen = true;
+  const readText = () => (editor.innerText || editor.textContent || "").trim();
+  const isSendReady = () => {
+    const button = document.querySelector(SEND_BUTTON);
+    return button &&
+      !button.disabled &&
+      button.getAttribute("aria-disabled") !== "true"
+      ? button
+      : null;
   };
-  editor.addEventListener("input", observeInput);
 
-  const commandResult = document.execCommand("insertText", false, text);
-  const insertedText = (editor.innerText || editor.textContent || "").trim();
-  editor.removeEventListener("input", observeInput);
+  let currentText = readText();
+  if (currentText && currentText !== text) return false;
 
-  if (!commandResult || insertedText !== text || !inputEventSeen) return false;
+  // If a prior attempt already inserted this trigger, resume it rather
+  // than rejecting it as a non-empty composer or inserting it twice.
+  if (!currentText) {
+    // The previous assistant response may still be generating. Wait for
+    // ChatGPT's actual Send control before touching the composer.
+    let ready = null;
+    for (let attempt = 0; attempt < 180; attempt += 1) {
+      if (!editor.isConnected || readText()) return false;
+      ready = isSendReady();
+      if (ready) break;
+      await new Promise(resolve => setTimeout(resolve, 250));
+    }
+    if (!ready) return false;
 
-  // Match the proven Firefox POC sequence: wait 350ms, then click Send.
-  await new Promise(resolve => setTimeout(resolve, 350));
+    editor.focus();
+    if (document.activeElement !== editor) return false;
 
-  const finalText = (editor.innerText || editor.textContent || "").trim();
-  const sendButton = document.querySelector(SEND_BUTTON);
-  if (
-    !editor.isConnected ||
-    finalText !== text ||
-    !sendButton ||
-    sendButton.disabled ||
-    sendButton.getAttribute("aria-disabled") === "true"
-  ) {
-    return false;
+    let inputEventSeen = false;
+    const observeInput = () => {
+      inputEventSeen = true;
+    };
+    editor.addEventListener("input", observeInput);
+    const commandResult = document.execCommand("insertText", false, text);
+    currentText = readText();
+    editor.removeEventListener("input", observeInput);
+
+    if (!commandResult || currentText !== text || !inputEventSeen) return false;
   }
 
-  sendButton.click();
-  return true;
+  // Keep the proven POC delay after the natural input event.
+  await new Promise(resolve => setTimeout(resolve, 350));
+
+  // If ChatGPT is temporarily busy, retain this exact trigger and wait.
+  // A retry can resume it without inserting a duplicate.
+  for (let attempt = 0; attempt < 180; attempt += 1) {
+    if (!editor.isConnected || readText() !== text) return false;
+    const sendButton = isSendReady();
+    if (sendButton) {
+      sendButton.click();
+      return true;
+    }
+    await new Promise(resolve => setTimeout(resolve, 250));
+  }
+
+  return false;
 }
 
 browser.runtime.onMessage.addListener(async message => {
