@@ -18,7 +18,7 @@ if (-not (Test-Path $PythonPath)) {
     throw "Python executable not found: $PythonPath"
 }
 if (-not $ProjectRoot) {
-    $ProjectRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\\..")).Path
+    $ProjectRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
 }
 if (-not (Test-Path $ProjectRoot)) {
     throw "Project root not found: $ProjectRoot"
@@ -32,7 +32,7 @@ try {
     $env:TELEGRAM_REPLY_WATCHER_BOT_TOKEN = $Token
     $env:TELEGRAM_REPLY_WATCHER_CHAT_ID = $ChatId
     $env:TELEGRAM_REPLY_WATCHER_TARGET_BOT_ID = $TargetBotId
-    Push-Location (Resolve-Path (Join-Path $PSScriptRoot "..\.."))
+    Push-Location $ProjectRoot
     try {
         & $PythonPath -u -m windows.TelegramReplyWatcher.bridge.telegram_poller
         if ($LASTEXITCODE -ne 0) {
