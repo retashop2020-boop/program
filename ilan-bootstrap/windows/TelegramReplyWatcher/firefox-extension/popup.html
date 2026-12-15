@@ -5,18 +5,32 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Ilan Reply Watcher</title>
   <style>
-    body { font: 14px sans-serif; min-width: 260px; padding: 12px; }
-    button { width: 100%; padding: 9px; margin: 8px 0; }
-    p { margin: 7px 0; }
-    #state { font-weight: 600; }
+    body { font: 14px sans-serif; min-width: 290px; padding: 12px; }
+    nav { display: flex; gap: 6px; margin-bottom: 12px; }
+    nav button { flex: 1; padding: 9px 5px; }
+    section[hidden] { display: none; }
+    section p { margin: 9px 0; }
+    section > button { width: 100%; padding: 10px; margin-top: 10px; }
+    .status { font-weight: 600; }
   </style>
 </head>
 <body>
-  <p id="state">Checking…</p>
-  <p id="native">Native host: checking…</p>
-  <p id="chat">ChatGPT conversation: checking…</p>
-  <p id="delivery">Delivery: idle</p>
-  <button id="toggle" type="button">Enable</button>
+  <nav aria-label="Watcher sections">
+    <button id="tab-bridge" type="button" aria-selected="true">Tower intake</button>
+    <button id="tab-chatgpt" type="button" aria-selected="false">ChatGPT delivery</button>
+  </nav>
+  <section id="bridge-panel">
+    <p class="status" id="bridge-state">Bridge: checking…</p>
+    <p id="native">Native host: checking…</p>
+    <p id="queue">Queued events: —</p>
+    <button id="bridge-toggle" type="button">Start Bridge</button>
+  </section>
+  <section id="chatgpt-panel" hidden>
+    <p class="status" id="watcher-state">Trigger delivery: checking…</p>
+    <p id="chat">ChatGPT conversation: checking…</p>
+    <p id="delivery">Delivery: idle</p>
+    <button id="watcher-toggle" type="button">Enable Trigger delivery</button>
+  </section>
   <script src="popup.js"></script>
 </body>
 </html>
