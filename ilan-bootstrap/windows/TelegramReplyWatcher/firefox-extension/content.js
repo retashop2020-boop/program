@@ -59,7 +59,13 @@ async function insertAndSend(text) {
   await new Promise(resolve => setTimeout(resolve, 700));
   if (!editor.isConnected || editor.textContent.trim() !== text || send.disabled) return false;
 
-  form.requestSubmit(send);
+  const icon = send.querySelector("svg");
+  if (!icon) return false;
+  icon.dispatchEvent(new MouseEvent("click", {
+    bubbles: true,
+    cancelable: true,
+    view: window
+  }));
   return true;
 }
 
