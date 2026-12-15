@@ -2,7 +2,7 @@ const EDITOR = '[contenteditable="true"][role="textbox"][aria-label="Ask ChatGPT
 const SEND_BUTTON = 'button[type="submit"][aria-label="Send"]';
 
 function isConversationReady() {
-  return /\\/c\\/[A-Za-z0-9_-]+/.test(location.pathname)
+  return new RegExp("/c/[A-Za-z0-9_-]+").test(location.pathname)
     && !!document.querySelector(EDITOR);
 }
 
