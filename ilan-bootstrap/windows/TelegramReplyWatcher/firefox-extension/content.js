@@ -54,6 +54,11 @@ async function insertAndSend(text) {
 
   const form = editor.closest("form");
   if (!form) return false;
+
+  // Allow the ChatGPT composer to settle after enabling Send.
+  await new Promise(resolve => setTimeout(resolve, 700));
+  if (!editor.isConnected || editor.textContent.trim() !== text || send.disabled) return false;
+
   form.requestSubmit(send);
   return true;
 }
