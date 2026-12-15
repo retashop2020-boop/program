@@ -21,16 +21,37 @@ function makeTrigger(payload) {
 async function insertAndSend(text) {
   const editor = document.querySelector(EDITOR);
   if (!editor || editor.textContent.trim()) return false;
+
   editor.focus();
   const inserted = document.execCommand("insertText", false, text);
   if (!inserted || editor.textContent.trim() !== text) return false;
 
-  const send = document.querySelector(SEND_BUTTON);
+  // execCommand changes the DOM, but ChatGPT's controlled composer also
+  // needs an input event before it enables the Send button.
+  editor.dispatchEvent(new InputEvent("input", {
+    bubbles: true,
+    inputType: "insertText",
+    data: text
+  }));
+
+  let send = null;
+  for (let attempt = 0; attempt < 20; attempt += 1) {
+    send = editor.closest("form")?.querySelector(SEND_BUTTON);
+    if (send && !send.disabled) break;
+    await new Promise(resolve => setTimeout(resolve, 50));
+  }
+
   if (!send || send.disabled) {
-    editor.textContent = "";
-    editor.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "deleteContent" }));
+    editor.focus();
+    document.execCommand("selectAll", false, null);
+    document.execCommand("delete", false, null);
+    editor.dispatchEvent(new InputEvent("input", {
+      bubbles: true,
+      inputType: "deleteContent"
+    }));
     return false;
   }
+
   send.click();
   return true;
 }
