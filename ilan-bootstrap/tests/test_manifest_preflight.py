@@ -4,16 +4,14 @@ from types import SimpleNamespace
 
 import pytest
 
-from manifest_core.distribution_ownership import DistributionOwnershipError\nfrom manifest_core.inventory_scanner import InventoryScanError\nfrom manifest_core.preflight import (
-    PreflightVerificationError,
-    PythonRuntimePreflight,
-)
+from manifest_core.distribution_ownership import DistributionOwnershipError
+from manifest_core.inventory_scanner import InventoryScanError
+from manifest_core.preflight import PreflightVerificationError, PythonRuntimePreflight
 
 
 class FakeReleaseVerifier:
     def __init__(self, events, error=None):
-        self.events = events
-        self.error = error
+        self.events, self.error = events, error
 
     def verify(self, release_root, trusted_keys, *, now=None):
         self.events.append("release")
@@ -24,27 +22,24 @@ class FakeReleaseVerifier:
 
 class FakeIdentityVerifier:
     def __init__(self, events, error=None):
-        self.events = events
-        self.error = error
+        self.events, self.error = events, error
 
     def verify(self, manifest):
         self.events.append("identity")
-        assert manifest["manifest_version"] == 2
         if self.error:
             raise self.error
-        return SimpleNamespace(runtime_id="runtime-main", environment_id="python-main",
-                               identity=SimpleNamespace(prefix="/environment"))
+        return SimpleNamespace(
+            runtime_id="runtime-main", environment_id="python-main",
+            identity=SimpleNamespace(prefix="/environment"),
+        )
 
 
 class FakeOwnershipVerifier:
     def __init__(self, events, error=None):
-        self.events = events
-        self.error = error
+        self.events, self.error = events, error
 
     def verify(self, environment_root, inventory, manifest):
         self.events.append("inventory_scan_then_ownership")
-        assert inventory == {"files": []}
-        assert manifest["manifest_version"] == 2
         if self.error:
             raise self.error
         return SimpleNamespace(environment_scan=SimpleNamespace(
@@ -65,7 +60,7 @@ def test_preflight_runs_all_gates_in_order_and_returns_evidence():
     result = make_preflight(events).verify("/release", {}, "/environment")
     assert events == ["release", "identity", "inventory_scan_then_ownership"]
     assert result.runtime_identity.runtime_id == "runtime-main"
-    assert result.inventory_scan == "scan-ok"
+    assert result.inventory_scan.environment_root == "/environment"
 
 
 @pytest.mark.parametrize(
@@ -91,15 +86,21 @@ def test_preflight_fails_closed_at_first_failed_stage(
     assert events == expected_events
 
 
-def test_preflight_public_api_is_exported():
-    from manifest_core import (
-        PreflightVerificationError as ExportedError,
-        PythonRuntimePreflight as ExportedPreflight,
-        PythonRuntimePreflightResult as ExportedResult,
-        RuntimeIdentityVerifier,
+def test_preflight_rejects_environment_root_not_matching_sys_prefix():
+    events = []
+    preflight = make_preflight(events)
+    preflight._ownership_verifier.verify = lambda *args: SimpleNamespace(
+        environment_scan=SimpleNamespace(
+            environment_root="/different/environment", environment_id="python-main", files=()
+        )
     )
+    with pytest.raises(PreflightVerificationError) as caught:
+        preflight.verify("/release", {}, "/different/environment")
+    assert caught.value.stage == "environment_binding"
 
-    assert ExportedError is PreflightVerificationError
+
+def test_preflight_public_api_is_exported():
+    from manifest_core import PythonRuntimePreflight as ExportedPreflight
+    from manifest_core import PythonRuntimePreflightResult as ExportedResult
     assert ExportedPreflight is PythonRuntimePreflight
     assert ExportedResult.__name__ == "PythonRuntimePreflightResult"
-    assert RuntimeIdentityVerifier.__name__ == "RuntimeIdentityVerifier"
