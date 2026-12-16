@@ -1,6 +1,6 @@
 # نقشهٔ راه یکپارچهٔ پروژهٔ Igor–Ilan
 
-**نسخه:** 3.49  
+**نسخه:** 3.50  
 **تاریخ:** ۱۶ دسامبر ۲۰۲۶  
 **وضعیت:** مرجع یکپارچهٔ پروژه؛ ترکیب نقشهٔ اجرایی میزکار ایلان و یادداشت اکتشافی هسته و حافظهٔ Igor  
 **مالک پروژه و تصمیم‌گیر نهایی:** کاربر  
@@ -6126,3 +6126,17 @@ GitHub Actions با Python 3.10 روی Head فعلی PR شمارهٔ ۹ موفق
 - مقدار `source_commit` داخل Manifest برابر `37d98db758c6612e81bdf4b538a3cc1a145ed1e5` است؛ Commit فعلی کد Release Builder برابر `ca66884` است. این دو شناسه لزوماً به یک مخزن/نقش اشاره نمی‌کنند؛ پیش از هر انتشار نهایی باید معنای دقیق `source_commit` و رابطهٔ آن با سورس بسته مستند و تأیید شود. این تفاوت به‌تنهایی شکست Verifier نیست.
 - PR #10 در شاخهٔ `feature/manifest-v2-release-builder` همچنان Open و Draft و Merge‌نشده باقی می‌ماند. این تأیید مجوز Merge یا Rollout نیست.
 - Stagingها، کلید خصوصی و Trust، venv اصلی، Runtime فعال، `main.py`، Startup و Relay تغییر نکردند.
+
+
+### ۱۷.۸۳.۲۰. بررسی منشأ source_commit و رابطهٔ تاریخی با Builder ــ ۱۶ دسامبر ۲۰۲۶
+
+برای رفع ابهام ثبت‌شده در بخش ۱۷.۸۳.۱۹، مقدار `source_commit` در Release موجود با تاریخچهٔ Git مخزن `retashop2020-boop/program` بررسی شد:
+
+- مقدار Manifest، یعنی `37d98db758c6612e81bdf4b538a3cc1a145ed1e5`، در مخزن محلی `ilan-bootstrap` یک Commit معتبر است؛ عنوان آن `Document runtime dependency ownership in Manifest v2` و شاخهٔ مرجع مشاهده‌شده `origin/feature/manifest-v2-release-builder` است.
+- بررسی `git merge-base --is-ancestor 37d98db... ca66884` با کد خروج صفر پایان یافت؛ بنابراین Commit ثبت‌شده در Manifest جدّ Commit فعلی Builder یعنی `ca66884` است. این اختلاف زمانی با تاریخچهٔ همان شاخه سازگار است و به‌تنهایی مغایرت یا خرابی Release محسوب نمی‌شود.
+- کد `ManifestV2Builder` مقدار `source_commit` را مستقیماً از `spec["source_commit"]` به Manifest منتقل می‌کند؛ این Builder آن را از Git استخراج یا با HEAD مقایسه نمی‌کند. جست‌وجوی سورس پایتون، تنظیمات و اسکریپت‌های متنی در `/home/zardakh/ilan-lab` نیز محل دیگری برای تولید این مقدار نشان نداد.
+- **مرز نتیجه:** رابطهٔ تاریخی دو Commit اثبات شد؛ اما این بررسی به‌تنهایی ثابت نمی‌کند تمام Artifactهای Release دقیقاً از درخت سورس همان Commit ساخته شده‌اند یا قرارداد معنایی `source_commit` در فرایند بیرونی ساخت چیست. برای چنین ادعایی باید ورودی واقعی `spec` و منشأ ساخت Artifactها قابل ردیابی باشد.
+
+**تصمیم عملی:** Release موجود در Staging به‌دلیل این اختلاف بازسازی یا دوباره امضا نمی‌شود؛ نتیجهٔ موفق `ReleaseVerifierV2` همچنان معتبر و محدود به همان بسته است. وضعیت بسته همچنان `staging preview` است و هیچ ادعای نصب، Rollback، فعال‌سازی Production یا انتشار عمومی مطرح نیست.
+
+**مرز ایمنی:** فقط همین سند در شاخهٔ `feature/manifest-v2-release-builder` به‌روزرسانی می‌شود. PR #10 همچنان Open/Draft و Merge‌نشده می‌ماند؛ Release، Staging، کلید خصوصی، Trust و Runtime فعال تغییر نمی‌کنند.
