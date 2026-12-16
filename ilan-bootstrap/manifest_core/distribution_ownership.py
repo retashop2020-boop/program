@@ -150,6 +150,8 @@ class DistributionOwnershipVerifier:
                                     f"{distribution_id}: RECORD must have empty hash and size "
                                     "for its own RECORD entry"
                                 )
+                        elif not row_hash and not row_size and installed_path.endswith(".pyc"):
+                            pass
                         else:
                             if not row_hash or not row_size:
                                 raise DistributionOwnershipError(
