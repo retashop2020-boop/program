@@ -29,6 +29,10 @@ class VerifiedRuntimeBundle:
     module_artifacts: Mapping[str, str]
     resource_artifacts: Mapping[tuple[str, str], str]
     package_names: frozenset[str] = frozenset()
+    stdlib_allowlist: frozenset[str] = frozenset()
+    external_import_owners: Mapping[str, str] = field(default_factory=dict)
+    external_file_hashes: Mapping[str, tuple[str, str]] = field(default_factory=dict)
+    environment_prefix: str = ""
     _authority: object = field(default=None, repr=False, compare=False)
 
     def __post_init__(self):
@@ -146,6 +150,17 @@ class RuntimeActivationGate:
                 item["module_name"] for item in runtime["modules"]
                 if item["kind"] == "package"
             ),
+            stdlib_allowlist=frozenset(runtime["stdlib_allowlist"]),
+            external_import_owners=MappingProxyType({
+                import_name: item["dependency_id"]
+                for item in runtime["external_dependencies"]
+                for import_name in item["import_names"]
+            }),
+            external_file_hashes=MappingProxyType({
+                item.path: (item.distribution_id, item.sha256)
+                for item in preflight.inventory_scan.files
+            }),
+            environment_prefix=preflight.runtime_identity.identity.prefix,
             _authority=_BUNDLE_AUTHORITY,
         )
         return RuntimeActivationGrant(bundle, _authority=_GRANT_AUTHORITY)
