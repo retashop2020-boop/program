@@ -39,7 +39,8 @@ def make_bundle(prefix=None):
         "python_runtime": {
             "runtime_id": "runtime-test", "environment_id": "environment-test",
             "identity": identity.as_dict(),
-            "stdlib_allowlist": ["math", "json"],\n            "external_dependencies": [],
+            "stdlib_allowlist": ["math", "json"],
+            "external_dependencies": [],
             "modules": [
                 {"module_name": root, "artifact_id": "root", "kind": "package"},
                 {"module_name": root + ".pkg", "artifact_id": "package", "kind": "package"},
