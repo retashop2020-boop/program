@@ -175,5 +175,5 @@ def test_scanner_rejects_symlink_for_exact_inventory_file_outside_scan_roots(tmp
         "distribution_id": "dep-jsonschema",
         "sha256": hashlib.sha256(b"console script").hexdigest(),
     })
-    with pytest.raises(InventoryScanError, match="Cannot securely open exact Inventory file"):
+    with pytest.raises(InventoryScanError, match="Not a regular file|Cannot securely open exact Inventory file"):
         scan(root, inventory, manifest)
