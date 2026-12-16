@@ -110,3 +110,34 @@ Schema ساختار و نوع داده را کنترل می‌کند؛ قواع�
 ## 6. مرز اجرا
 
 این قرارداد در شاخهٔ مستقل طراحی نگهداری می‌شود. هیچ تغییر Manifest v1، Runtime، Finder/Loader، Builder اجرایی، Inventory Generator اجرایی، کلید، محیط مجازی یا `main.py` در این مرحله مجاز/مفروض نیست. پیاده‌سازی کد در مرحله‌ای جداگانه و پس از بازبینی قرارداد انجام می‌شود.
+
+## 7. وضعیت پیاده‌سازی Validator مستقل v2
+
+در شاخهٔ `feature/manifest-v2-contract` کد مستقل زیر اضافه شده است:
+
+- `ilan-bootstrap/manifest_core/validation_v2.py`: بارگذاری و بررسی Schemaهای v2/Inventory، رد JSON دارای کلید تکراری یا مقدار عددی غیرمجاز، اعتبارسنجی ارجاعات، یکتایی‌ها، نگاشت Module/Package/Resource، تعارض سلسله‌مراتبی Import، PEP 503، Wheel Artifact و قواعد ساختاری Inventory.
+- `ilan-bootstrap/manifest_core/manifest_dispatch.py`: انتخاب صریح Validator بر اساس `manifest_version`؛ نسخه‌های ناشناخته رد می‌شوند و هیچ Upgrade ضمنی انجام نمی‌شود.
+- `ilan-bootstrap/tests/test_manifest_v2_validation.py`: آزمون‌های مثبت و منفی برای Schema، Wheel hash، Environment، Dependency graph، PEP 503، Module/Resource، Scan Root و Inventory ownership.
+- `manifest_core/__init__.py`: APIهای جدید v2 را Export می‌کند؛ پیاده‌سازی v1 در `validation.py` تغییر نکرده است.
+
+APIهای اصلی:
+- `validate_manifest_v2(manifest)`
+- `parse_manifest_v2_json(raw)`
+- `validate_python_runtime_inventory_v1(inventory, manifest=None)`
+- `parse_python_runtime_inventory_v1_json(raw)`
+- `validate_manifest_and_inventory_v2(manifest, inventory)`
+- `validate_manifest_by_version(manifest)`
+
+### پوشش فعلی و محدودیت‌ها
+
+Validator فعلی داده‌های Manifest و Inventory را بررسی می‌کند؛ اما اسکن واقعی فایل‌سیستم یا اعتبارسنجی Release v2 را انجام نمی‌دهد. موارد زیر عمداً به مرحلهٔ Release Verifier v2 / Inventory Scanner / Runtime موکول‌اند:
+
+- مقایسهٔ بایت‌های واقعی Wheel و Inventory Artifact با Hashهای Manifest؛ در این مرحله فقط تطابق Hash اعلام‌شدهٔ Wheel با Hash Artifact record بررسی می‌شود.
+- کشف فایل اضافه، مفقود، تغییرکرده، symlink یا فایل غیر-Regular در Environment واقعی.
+- اثبات اینکه هر فایل نصب‌شدهٔ واقعی در Scan Root مالک معتبر دارد.
+- تطبیق Python implementation/version/cache_tag/platform/SOABI با Interpreter در حال اجرا.
+- بررسی امضا، Trust و مجموعهٔ کامل فایل‌های Release برای Manifest v2؛ ReleaseVerifier فعلی فقط مسیر v1 را می‌پذیرد.
+- فعال‌سازی یا جلوگیری اجرایی از فعال‌سازی Finder/Loader.
+
+بنابراین قبولی این Validator به‌تنهایی مجوز اجرای Python Runtime یا اثبات تمامیت Release نیست. تا زمان تکمیل Release Verifier v2 و Inventory Scanner، مصرف Manifest v2 در مسیر Runtime ممنوع باقی می‌ماند.
+
