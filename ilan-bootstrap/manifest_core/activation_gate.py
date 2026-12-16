@@ -4,9 +4,10 @@ from dataclasses import dataclass
 from types import MappingProxyType
 from typing import Mapping
 
+from .distribution_ownership import DistributionOwnershipResult
 from .preflight import PythonRuntimePreflightResult
 from .release_verifier_v2 import VerifiedReleaseV2
-from .runtime_identity import RuntimeIdentityVerifier
+from .runtime_identity import RuntimeIdentityVerification, RuntimeIdentityVerifier
 
 
 class RuntimeActivationError(RuntimeError):
@@ -47,12 +48,19 @@ class VerifiedRuntimeBundle:
         return self.read_artifact(artifact_id)
 
 
+_GRANT_AUTHORITY = object()
+
+
 class RuntimeActivationGrant:
     """Single-use handoff from successful Preflight to a future Finder/Loader."""
 
     __slots__ = ("_bundle", "_claimed")
 
-    def __init__(self, bundle: VerifiedRuntimeBundle):
+    def __init__(self, bundle: VerifiedRuntimeBundle, *, _authority=None):
+        if _authority is not _GRANT_AUTHORITY:
+            raise RuntimeActivationError(
+                "Activation grants can only be issued by RuntimeActivationGate"
+            )
         self._bundle = bundle
         self._claimed = False
 
@@ -79,8 +87,6 @@ class RuntimeActivationGate:
             raise RuntimeActivationError("Preflight Runtime Identity evidence is invalid")
         if not isinstance(preflight.distribution_ownership, DistributionOwnershipResult):
             raise RuntimeActivationError("Preflight Distribution Ownership evidence is invalid")
-        if preflight.inventory_scan is None:
-            raise RuntimeActivationError("Preflight Inventory Scan evidence is missing")
 
         try:
             current_identity = self._identity_verifier.verify(release.manifest)
@@ -94,13 +100,18 @@ class RuntimeActivationGate:
             preflight.runtime_identity.runtime_id != runtime["runtime_id"]
             or preflight.runtime_identity.environment_id != runtime["environment_id"]
         ):
-            raise RuntimeActivationError("Preflight Runtime/Environment identity does not match Manifest")
+            raise RuntimeActivationError(
+                "Preflight Runtime/Environment identity does not match Manifest"
+            )
         scan = preflight.inventory_scan
         if (
             scan.environment_root != preflight.runtime_identity.identity.prefix
             or scan.environment_id != runtime["environment_id"]
         ):
-            raise RuntimeActivationError("Preflight scan is not bound to the verified Python prefix")
+            raise RuntimeActivationError(
+                "Preflight scan is not bound to the verified Python prefix"
+            )
+
         artifacts = {
             artifact_id: bytes(artifact.content)
             for artifact_id, artifact in release.artifacts.items()
