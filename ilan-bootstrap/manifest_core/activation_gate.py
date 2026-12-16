@@ -118,4 +118,4 @@ class RuntimeActivationGate:
             module_artifacts=MappingProxyType(modules),
             resource_artifacts=MappingProxyType(resources),
         )
-        return RuntimeActivationGrant(bundle)
+        return RuntimeActivationGrant(bundle, _authority=_GRANT_AUTHORITY)
