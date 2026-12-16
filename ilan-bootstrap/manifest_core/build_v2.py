@@ -1,10 +1,10 @@
 from __future__ import annotations
 
+import hashlib
 from dataclasses import dataclass
 from typing import Any
 
 from .artifact_reader import VerifiedArtifact
-from .build import BuildManifestError
 from .canonical import canonical_hash, canonical_json
 from .fingerprints import compute_definition_hash
 from .validation_v2 import validate_manifest_and_inventory_v2
@@ -82,7 +82,7 @@ class ManifestV2Builder:
         artifact_records.append({
             "artifact_id": inventory_id,
             "path": inventory_path,
-            "sha256": __import__("hashlib").sha256(inventory_bytes).hexdigest(),
+            "sha256": hashlib.sha256(inventory_bytes).hexdigest(),
         })
         artifact_by_id = {item["artifact_id"]: item for item in artifact_records}
         if len(artifact_by_id) != len(artifact_records):
