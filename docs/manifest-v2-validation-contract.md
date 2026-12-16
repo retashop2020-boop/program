@@ -458,3 +458,20 @@ Finder فقط namespaceهای Ilan را مدیریت می‌کند؛ Standard Li
 ### 14.4. آزمون‌ها
 
 آزمون‌ها بارگذاری دقیق بایت‌های Bundle، URI منطقی، Relative Import در Package، جلوگیری از واگذاری نام اعلام‌نشده به Finder بعدی، تعارض `sys.modules`، الزام Parent Package، حذف ماژول پس از شکست اجرا و Uninstall محدود به Finder خود را بررسی می‌کنند.
+
+
+### 14.5. Gate-issued Bundle provenance
+
+برای جلوگیری از ساخت یک Bundle دست‌ساز با بایت‌های دلخواه، ساخت مستقیم `VerifiedRuntimeBundle` بدون Authority داخلی Gate رد می‌شود. `RuntimeActivationGate` تنها صادرکنندهٔ Bundle است و `VerifiedModuleLoader` فقط Bundle صادرشده از Gate را می‌پذیرد. این کنترل، مسیر معمول ساخت Bundle جعلی را می‌بندد؛ با این حال مرز امنیتی در برابر کد مخربِ از قبل اجراشده در همان Process محسوب نمی‌شود.
+
+### 14.6. نتیجهٔ CI برای Verified Finder و Loader
+
+GitHub Actions با Python 3.10 روی Commit زیر موفق شد:
+
+`36f83476187679f919a0abfd1bdb683d4a732ee0`
+
+- Workflow run: `49793608691`
+- نتیجه: **326 passed in 2.86s**
+- گزارش: https://github.com/retashop2020-boop/program/actions/runs/49793608691
+
+تست‌ها علاوه بر Import و Fallback، Gate-issued Bundle provenance و رد ساخت مستقیم Bundle را نیز بررسی می‌کنند.
