@@ -215,6 +215,14 @@ class ApprovalManager:
         decision_id = uuid.uuid4().hex
         now = _utc_now()
         with self.database.transaction() as db:
+            duplicate = db.execute(
+                """SELECT 1 FROM approval_decisions
+                   WHERE telegram_chat_id = ? AND telegram_message_id = ?""",
+                (chat_id, message_id),
+            ).fetchone()
+            if duplicate is not None:
+                raise DuplicateDecisionError("Telegram decision message was already recorded")
+
             request = db.execute(
                 "SELECT * FROM approval_requests WHERE request_id = ?",
                 (request_id,),
