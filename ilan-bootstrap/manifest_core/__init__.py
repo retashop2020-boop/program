@@ -1,7 +1,13 @@
 "Manifest trust, build, validation, and version-dispatch primitives."
 
 from .artifact_reader import ArtifactReadError, ArtifactReader, VerifiedArtifact
-from .activation_gate import (\n    RuntimeActivationError,\n    RuntimeActivationGate,\n    RuntimeActivationGrant,\n    VerifiedRuntimeBundle,\n)\nfrom .build import ArtifactCollector, BuildManifestError, BuildResult, ManifestBuilder
+from .activation_gate import (
+    RuntimeActivationError,
+    RuntimeActivationGate,
+    RuntimeActivationGrant,
+    VerifiedRuntimeBundle,
+)
+from .build import ArtifactCollector, BuildManifestError, BuildResult, ManifestBuilder
 from .canonical import canonical_hash, canonical_json
 from .distribution_ownership import (
     DistributionOwnershipError,
