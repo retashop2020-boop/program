@@ -14,6 +14,11 @@ from .fingerprints import (
 )
 from .release import ReleaseAssembler, ReleaseAssemblyError, ReleaseResult
 from .release_verifier import ReleaseVerificationError, ReleaseVerifier, VerifiedRelease
+from .release_verifier_v2 import (
+    ReleaseV2VerificationError,
+    ReleaseVerifierV2,
+    VerifiedReleaseV2,
+)
 from .signature import ManifestSignatureError, sign_manifest, verify_manifest_signature
 from .trust import (
     TrustConfigurationError,
@@ -36,6 +41,9 @@ __all__ = [
     "ReleaseResult",
     "ReleaseVerificationError",
     "ReleaseVerifier",
+    "ReleaseV2VerificationError",
+    "ReleaseVerifierV2",
+    "VerifiedReleaseV2",
     "VerifiedRelease",
     "ManifestSignatureError",
     "ManifestValidationError",
