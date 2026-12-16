@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import json
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 from jsonschema import Draft202012Validator, FormatChecker
@@ -9,7 +9,7 @@ from jsonschema import Draft202012Validator, FormatChecker
 from .canonical import canonical_json
 
 
-_SCHEMA_PATH = __import__("pathlib").Path(__file__).with_name("manifest-v1.schema.json")
+_SCHEMA_PATH = Path(__file__).with_name("manifest-v1.schema.json")
 with _SCHEMA_PATH.open("r", encoding="utf-8") as _schema_file:
     MANIFEST_V1_SCHEMA = json.load(_schema_file)
 
@@ -119,7 +119,6 @@ def validate_manifest(manifest: dict[str, Any]) -> None:
             f"Dependency graph must define each tool exactly once; missing={missing}, extra={extra}"
         )
 
-    # Ensure every tool's declared artifacts are also present in its dependency node.
     dependency_by_tool = {item["tool_name"]: item for item in manifest["dependencies"]}
     for tool in manifest["tools"]:
         declared = set(tool["artifact_ids"])
@@ -147,7 +146,7 @@ def _validate_artifact_path(value: str) -> None:
         path.is_absolute()
         or not path.parts
         or any(part in {"", ".", ".."} for part in path.parts)
-        or "\\\\" in value
+        or "\\" in value
         or ":" in path.parts[0]
         or value.startswith("//")
     ):
@@ -155,5 +154,4 @@ def _validate_artifact_path(value: str) -> None:
     if str(path) != value:
         raise ManifestValidationError(f"Artifact path is not normalized: {value}")
 
-    # Ensure the same value is representable by the agreed canonical JSON profile.
     canonical_json({"path": value})
