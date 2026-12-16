@@ -1,6 +1,6 @@
 # نقشهٔ راه یکپارچهٔ پروژهٔ Igor–Ilan
 
-**نسخه:** 3.42  
+**نسخه:** 3.43  
 **تاریخ:** ۱۶ دسامبر ۲۰۲۶  
 **وضعیت:** مرجع یکپارچهٔ پروژه؛ ترکیب نقشهٔ اجرایی میزکار ایلان و یادداشت اکتشافی هسته و حافظهٔ Igor  
 **مالک پروژه و تصمیم‌گیر نهایی:** کاربر  
@@ -5546,3 +5546,69 @@ GitHub Actions با Python 3.10 روی Commit زیر موفق شد:
 **مرز تغییرات:** Manifest v1، Release Verifier v1، Release Assembler v1، `main.py`، Runtime، Finder/Loader، کلیدها و محیط مجازی واقعی تغییر نکردند. هیچ شاخه‌ای Merge نشده است.
 
 **گام بعدی پیشنهادی:** طراحی قرارداد اتصال Preflight به Runtime/Finder/Loader، با تضمین اینکه Runtime فقط پس از دریافت PreflightResult معتبر و فقط از بایت‌های `VerifiedReleaseV2` اجازهٔ بارگذاری داشته باشد؛ پیش از هرگونه فعال‌سازی، ابتدا threat model و کنترل مسیر executable/prefix بررسی شود.
+
+
+## ۱۷.۷۹. Runtime Path Binding و قرارداد تحویل امن به Finder/Loader ــ ۱۶ دسامبر ۲۰۲۶
+
+### ۱۷.۷۹.۱. گسترش هویت Python Runtime در Manifest v2
+
+هویت Runtime اکنون هشت فیلد دارد:
+
+- مشخصات قبلی: `implementation`، `version`، `cache_tag`، `sys_platform`، `machine` و `soabi`.
+- دو مشخصهٔ افزوده‌شده: `executable` و `prefix`.
+
+`executable` مسیر Canonical و واقعی فایل اجرایی Interpreter پس از `realpath` است؛ فایل باید Regular و دارای مجوز اجرا باشد. `prefix` مسیر Canonical واقعی `sys.prefix` و باید Directory باشد. هر دو مسیر باید مطلق POSIX و بدون اجزای غیر Canonical باشند. این تغییر در قرارداد Manifest v2 انجام شده؛ Manifest v1 دست‌نخورده باقی مانده است.
+
+### ۱۷.۷۹.۲. اتصال Environment Scan به Interpreter
+
+Preflight پس از Scan و Ownership کنترل می‌کند که مسیر Environment اسکن‌شده دقیقاً برابر `sys.prefix` تأییدشده باشد و Environment ID نیز با Runtime یکی باشد. اختلاف مسیر با مرحلهٔ `environment_binding` رد می‌شود؛ بنابراین اسکن یک venv دیگر نمی‌تواند به‌جای Prefix Interpreter جاری پذیرفته شود.
+
+### ۱۷.۷۹.۳. Runtime Activation Gate و Loader Input Contract
+
+فایل‌های جدید:
+
+- `ilan-bootstrap/manifest_core/activation_gate.py`
+- `ilan-bootstrap/tests/test_manifest_activation_gate.py`
+
+APIها:
+
+- `RuntimeActivationGate.authorize(preflight_result)`
+- `RuntimeActivationGrant.claim()`
+- `VerifiedRuntimeBundle.read_module(module_name)`
+- `VerifiedRuntimeBundle.read_resource(package_name, relative_path)`
+- `VerifiedRuntimeBundle.read_artifact(artifact_id)`
+
+قواعد:
+
+1. Gate فقط `PythonRuntimePreflightResult` کامل، `VerifiedReleaseV2` و شواهد Runtime Identity و Distribution Ownership معتبر را می‌پذیرد.
+2. هویت Interpreter در لحظهٔ Handoff دوباره بررسی می‌شود؛ تغییر executable، prefix یا هر فیلد دیگر، Grant را متوقف می‌کند.
+3. Runtime ID، Environment ID و Scan Root دوباره با Manifest و Prefix پیوند داده می‌شوند.
+4. Gate یک Grant یک‌بارمصرف و Thread-safe صادر می‌کند؛ فقط یک Claim موفق است.
+5. Bundle فقط بایت‌های `VerifiedArtifact.content` را در Mappingهای immutable نگه می‌دارد. مسیر Release یا API بازکردن مجدد Artifact در اختیار Loader قرار نمی‌گیرد.
+6. Module و Resource فقط از Mappingهای صریح Manifest قابل دریافت‌اند؛ موارد اعلام‌نشده رد می‌شوند.
+
+### ۱۷.۷۹.۴. آزمون و CI
+
+آزمون‌ها هشت فیلد هویت، مسیرهای غیر Canonical، اتصال Prefix به Scan، رد Preflight ناقص، بازبینی مجدد هویت، بایت‌های Verified، نگاشت Module/Resource، Grant یک‌بارمصرف و Claim هم‌زمان را پوشش می‌دهند.
+
+GitHub Actions با Python 3.10 روی Commit زیر موفق شد:
+
+`36bfcc7b5433a4e8850c22272cd667a98163dde0`
+
+- Workflow run: `49791518839`
+- نتیجه: **318 passed in 2.02s**
+
+گزارش: https://github.com/retashop2020-boop/program/actions/runs/49791518839
+
+### ۱۷.۷۹.۵. مرز تغییر و محدودیت‌ها
+
+- این مرحله فقط قرارداد Handoff را می‌سازد؛ Finder و Loader واقعی هنوز ایجاد یا نصب نشده‌اند.
+- هیچ Module یا Resourceای Import یا اجرا نمی‌شود.
+- Gate و Bundle یک Sandbox برای کد مخرب در همان Process نیستند؛ کدی که از قبل کنترل اجرای Process را دارد، می‌تواند به اشیای Python دسترسی داشته باشد.
+- Runtime هنوز باید کنترل `sys.modules`، نام‌های رزروشده، `sys.meta_path`، `sys.path`، `sys.path_hooks`، قواعد Import و بارگذاری ترتیبی را پیاده کند.
+- Release و Environment باید در تمام بازهٔ Verify تا مصرف immutable یا تحت قفل انحصاری قابل‌اعتماد باقی بمانند؛ اسکن فعلی Snapshot اتمیک کل فایل‌سیستم ایجاد نمی‌کند.
+- مسیرهای هویت جدید برای قرارداد فعلی POSIX هستند؛ پشتیبانی Windows در این مسیر طراحی نشده است.
+
+**مرز تغییرات:** Manifest v1، Release Verifier v1، Release Assembler v1، `main.py`، Runtime فعال، Finder/Loader، کلیدها و venv واقعی تغییر نکردند. هیچ شاخه‌ای Merge نشده است.
+
+**گام بعدی پیشنهادی:** پیاده‌سازی مستقل VerifiedModuleFinder و VerifiedModuleLoader بر پایهٔ `VerifiedRuntimeBundle`؛ پیش از نصب Finder، بررسی تعارض نام‌های رزروشده و `sys.modules`، جلوگیری از Fallback برای Namespaceهای Ilan، و بارگذاری فقط از بایت‌های Bundle. نصب Finder باید یک API صریح و جداگانه باشد و در این مرحله هنوز به `main.py` یا مسیر تولید وصل نشود.
