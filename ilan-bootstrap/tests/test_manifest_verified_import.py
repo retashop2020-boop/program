@@ -220,8 +220,8 @@ def test_external_pure_python_import_uses_inventory_hashed_bytes(tmp_path):
         assert child.CHILD == 19
         assert module.__file__ == "verified-external://dep-demo/site-packages/demo_ext/__init__.py"
     finally:
-        policy.uninstall()
         finder.uninstall()
+        policy.uninstall()
         sys.modules.pop("demo_ext.child", None)
         sys.modules.pop("demo_ext", None)
 
@@ -287,3 +287,17 @@ def test_external_import_cannot_claim_stdlib_namespace():
     )
     with pytest.raises(ImportPolicyError, match="shadow interpreter"):
         VerifiedImportPolicyFinder(invalid, VerifiedModuleFinder(invalid))
+
+
+
+def test_import_policy_owns_first_meta_path_slot_and_uninstalls_fail_closed():
+    bundle, root = make_bundle()
+    finder = VerifiedModuleFinder(bundle).install()
+    policy = VerifiedImportPolicyFinder(bundle, finder).install()
+    assert sys.meta_path[0] is policy
+    with pytest.raises(ImportPolicyError, match="Uninstall VerifiedModuleFinder first"):
+        policy.uninstall()
+    finder.uninstall()
+    with pytest.raises(ImportPolicyError, match="not installed"):
+        policy.find_spec(root + ".missing")
+    policy.uninstall()
