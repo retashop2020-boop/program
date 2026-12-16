@@ -237,3 +237,54 @@ GitHub Actions با Python 3.10 روی Commit زیر موفق شد:
 
 تا تکمیل این مراحل، این Scanner یک مؤلفهٔ مستقل بررسی است و مجوز فعال‌سازی Python Runtime v2 صادر نمی‌کند.
 
+## 10. پیاده‌سازی Distribution Ownership Verifier بر پایهٔ RECORD
+
+در شاخهٔ `feature/manifest-v2-contract` مؤلفهٔ مستقل زیر اضافه شد:
+
+- `ilan-bootstrap/manifest_core/distribution_ownership.py`
+- `ilan-bootstrap/tests/test_manifest_distribution_ownership.py`
+- Export عمومی API از `manifest_core/__init__.py`
+
+API اصلی:
+
+`DistributionOwnershipVerifier.verify(environment_root, inventory, manifest)`
+
+Verifier ابتدا Manifest و Inventory را اعتبارسنجی می‌کند و سپس Python Inventory Scanner را اجرا می‌کند. پس از آن برای هر External Dependency:
+
+1. دقیقاً یک فایل `.dist-info/RECORD` متعلق به همان `distribution_id` را در Inventory الزام می‌کند.
+2. نام و نسخهٔ پوشهٔ `.dist-info` را با نام و نسخهٔ Manifest تطبیق می‌دهد.
+3. فایل `METADATA` را از Environment با خواندن امن مبتنی بر FD می‌خواند و Hash آن را دوباره با Inventory تطبیق می‌دهد.
+4. فیلدهای `Name` و `Version` در METADATA را با External Dependency تطبیق می‌دهد.
+5. RECORD را به‌عنوان UTF-8 CSV با سه ستون Path، Hash و Size تجزیه می‌کند.
+6. مسیرهای RECORD را به‌صورت POSIX و فقط به‌صورت lexical resolve می‌کند؛ مسیر مطلق، Backslash، NUL و خروج از ریشهٔ Environment رد می‌شوند.
+7. برای تمام فایل‌های غیر-RECORD، Hash از نوع SHA-256 و Size را با خروجی اسکن واقعی تطبیق می‌دهد.
+8. سطر خود RECORD باید Hash و Size خالی داشته باشد.
+9. مجموعهٔ مسیرهای RECORD باید دقیقاً با مجموعهٔ فایل‌های Inventory منتسب به همان Distribution برابر باشد؛ فایل اضافه، مفقود یا ادعای مالکیت متعارض رد می‌شود.
+10. در پایان، تمام فایل‌های Inventory باید دقیقاً از طریق یک RECORD مالکیت مستقل و قابل‌تطبیق داشته باشند.
+
+خواندن RECORD و METADATA با FD، `O_NOFOLLOW`، بررسی Regular File و سقف ۱۶ MiB انجام می‌شود. خروجی شامل نتیجهٔ Inventory Scan و فهرست Distributionهای تأییدشده است.
+
+### محدوده و محدودیت‌های آگاهانه
+
+- این پیاده‌سازی برای هر ورودی غیر-RECORD در RECORD، SHA-256 را الزام می‌کند؛ الگوریتم‌های دیگر یا Hash/Size خالی fail-closed رد می‌شوند.
+- فایل RECORD خودش باید یک سطر با Hash و Size خالی داشته باشد.
+- مسیرهای RECORD که به فایل‌های نصب‌شده در Scan Root دیگری اشاره کنند فقط در صورتی پذیرفته می‌شوند که پس از resolve امن، در Inventory موجود باشند و Scanner آن‌ها را اسکن کرده باشد.
+- فایل‌های امضای جانبی RECORD مانند `RECORD.jws` یا `RECORD.p7s` در این قرارداد اولیه پشتیبانی ویژه ندارند؛ اگر در Inventory باشند ولی در RECORD فهرست نشده باشند، تطبیق مجموعه رد می‌شود.
+- مالکیت بر اساس RECORD نصب‌شده و METADATA بررسی می‌شود؛ این کار به‌تنهایی اثبات نمی‌کند که محیط در برابر مهاجم دارای اختیار نوشتن محافظت شده است. Environment همچنان باید در طول اسکن و تا زمان مصرف immutable یا تحت قفل انحصاری قابل‌اعتماد بماند.
+- تطبیق محتوای Wheel با فایل‌های نصب‌شده در سطح استخراج کامل Wheel هنوز مرحلهٔ مستقلی است؛ این Verifier مالکیت را بر اساس RECORD نصب‌شده بررسی می‌کند و Wheel را دوباره نصب یا اجرا نمی‌کند.
+
+### آزمون و نتیجهٔ CI
+
+تست‌ها تأیید RECORD و METADATA معتبر، فایل ثبت‌نشده، Size نادرست، هویت METADATA نادرست، مسیر خارج از Environment و الگوریتم Hash غیرمجاز را پوشش می‌دهند.
+
+GitHub Actions با Python 3.10 روی Commit زیر موفق شد:
+
+`6e875df3aa1783ab8ee846c7caf2a33608f80c44`
+
+- Workflow run: `49788474430`
+- نتیجه: **285 passed in 1.75s**
+
+گزارش CI: https://github.com/retashop2020-boop/program/actions/runs/49788474430
+
+این مؤلفه همچنان مستقل است؛ Runtime Identity Verification و اتصال به Runtime/Finder/Loader هنوز انجام نشده‌اند.
+
