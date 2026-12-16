@@ -5,7 +5,7 @@ from os import PathLike
 from typing import Any
 
 from .artifact_reader import ArtifactReader, VerifiedArtifact
-from .canonical import canonical_json, canonical_hash
+from .canonical import canonical_hash, canonical_json
 from .fingerprints import compute_definition_hash
 from .validation import validate_manifest
 
@@ -65,6 +65,12 @@ class ManifestBuilder:
     def build(self, spec: dict[str, Any], collected: dict[str, VerifiedArtifact]) -> BuildResult:
         if not isinstance(spec, dict) or not isinstance(collected, dict):
             raise BuildManifestError("Build specification and collected artifacts must be objects")
+        if not all(isinstance(item, VerifiedArtifact) for item in collected.values()):
+            raise BuildManifestError("Collected artifacts must come from ArtifactCollector")
+        if any(key != item.artifact_id for key, item in collected.items()):
+            raise BuildManifestError("Collected artifact keys must match artifact IDs")
+        if len({item.path for item in collected.values()}) != len(collected):
+            raise BuildManifestError("Collected artifact paths must be unique")
 
         artifact_records = [
             {"artifact_id": item.artifact_id, "path": item.path, "sha256": item.sha256}
@@ -72,13 +78,19 @@ class ManifestBuilder:
         ]
         known_artifacts = set(collected)
         components = []
-        for item in spec.get("shared_components", []):
+        component_specs = spec.get("shared_components", [])
+        tool_specs = spec.get("tools", [])
+        dependency_specs = spec.get("dependencies", [])
+        environment_specs = spec.get("environments")
+        if not all(isinstance(items, list) for items in (component_specs, tool_specs, dependency_specs, environment_specs)):
+            raise BuildManifestError("components, tools, dependencies, and environments must be lists")
+
+        artifact_by_id = {record["artifact_id"]: record for record in artifact_records}
+        for item in component_specs:
+            if not isinstance(item, dict):
+                raise BuildManifestError("Each shared component must be an object")
             ids = item.get("artifact_ids")
             self._require_ids(ids, known_artifacts, "shared component artifact_ids")
-            component_artifacts = [
-                next(record for record in artifact_records if record["artifact_id"] == artifact_id)
-                for artifact_id in sorted(ids)
-            ]
             components.append({
                 "component_id": item["component_id"],
                 "version": item["version"],
@@ -86,21 +98,21 @@ class ManifestBuilder:
                     "fingerprint_version": 1,
                     "component_id": item["component_id"],
                     "version": item["version"],
-                    "artifacts": component_artifacts,
+                    "artifacts": [artifact_by_id[key] for key in sorted(ids)],
                 }),
             })
 
         tools = []
-        for item in spec.get("tools", []):
+        for item in tool_specs:
+            if not isinstance(item, dict):
+                raise BuildManifestError("Each tool must be an object")
             definition = item.get("definition")
             if not isinstance(definition, dict):
                 raise BuildManifestError("Each tool requires a complete definition object")
+            if definition.get("name") != item.get("name") or definition.get("version") != item.get("version"):
+                raise BuildManifestError("Tool identity/version must match its hashed definition")
             implementation_ids = item.get("artifact_ids")
             self._require_ids(implementation_ids, known_artifacts, "tool artifact_ids")
-            implementation_records = [
-                next(record for record in artifact_records if record["artifact_id"] == artifact_id)
-                for artifact_id in sorted(implementation_ids)
-            ]
             try:
                 definition_hash = compute_definition_hash(**definition)
             except (TypeError, ValueError) as exc:
@@ -111,13 +123,15 @@ class ManifestBuilder:
                 "definition_hash": definition_hash,
                 "implementation_hash": canonical_hash({
                     "implementation_version": 1,
-                    "artifacts": implementation_records,
+                    "artifacts": [artifact_by_id[key] for key in sorted(implementation_ids)],
                 }),
                 "artifact_ids": sorted(implementation_ids),
             })
 
         dependencies = []
-        for item in spec.get("dependencies", []):
+        for item in dependency_specs:
+            if not isinstance(item, dict):
+                raise BuildManifestError("Each dependency node must be an object")
             dependencies.append({
                 "tool_name": item["tool_name"],
                 "artifact_ids": sorted(item["artifact_ids"]),
@@ -134,7 +148,7 @@ class ManifestBuilder:
             "artifacts": artifact_records,
             "shared_components": sorted(components, key=lambda item: item["component_id"]),
             "tools": sorted(tools, key=lambda item: item["name"]),
-            "environments": sorted(spec["environments"], key=lambda item: item["environment_id"]),
+            "environments": sorted(environment_specs, key=lambda item: item["environment_id"]),
             "dependencies": sorted(dependencies, key=lambda item: item["tool_name"]),
         }
         try:
@@ -150,8 +164,12 @@ class ManifestBuilder:
 
     @staticmethod
     def _require_ids(values: Any, known: set[str], label: str) -> None:
-        if not isinstance(values, list) or len(values) != len(set(values)):
-            raise BuildManifestError(f"{label} must be a unique list")
+        if (
+            not isinstance(values, list)
+            or any(not isinstance(value, str) or not value for value in values)
+            or len(values) != len(set(values))
+        ):
+            raise BuildManifestError(f"{label} must be a unique list of non-empty strings")
         missing = set(values) - known
         if missing:
             raise BuildManifestError(f"{label} references uncollected artifacts: {sorted(missing)}")
