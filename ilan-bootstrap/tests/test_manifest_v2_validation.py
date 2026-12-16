@@ -222,7 +222,7 @@ def test_inventory_rejects_duplicate_paths_and_noncanonical_paths():
     inventory["files"][0]["path"] = "../escape"
     with pytest.raises(PythonRuntimeInventoryValidationError) as exc:
         validate_python_runtime_inventory_v1(inventory)
-    assert exc.value.code == "INV-003"
+    assert exc.value.code == "SCH-002"
 
 
 def test_manifest_version_dispatch_keeps_v1_and_v2_separate():
