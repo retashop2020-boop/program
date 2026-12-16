@@ -1,7 +1,7 @@
 # نقشهٔ راه یکپارچهٔ پروژهٔ Igor–Ilan
 
-**نسخه:** 3.52  
-**تاریخ:** ۱۶ دسامبر ۲۰۲۶  
+**نسخه:** 3.53  
+**تاریخ:** ۱۷ دسامبر ۲۰۲۶  
 **وضعیت:** مرجع یکپارچهٔ پروژه؛ ترکیب نقشهٔ اجرایی میزکار ایلان و یادداشت اکتشافی هسته و حافظهٔ Igor  
 **مالک پروژه و تصمیم‌گیر نهایی:** کاربر  
 **مسئول طراحی و نظارت فنی:** ایگور (ChatGPT)  
@@ -6178,3 +6178,31 @@ GitHub Actions با Python 3.10 روی Head فعلی PR شمارهٔ ۹ موفق
 
 - Run: https://github.com/retashop2020-boop/program/actions/runs/49889353815
 - PR: https://github.com/retashop2020-boop/program/pull/10
+
+
+### ۱۷.۸۳.۲۳. محدودسازی استثنای Bytecode Cache و تکمیل CI ــ ۱۷ دسامبر ۲۰۲۶
+
+بازبینی مجدد Manifest v2 یک استثنای بیش‌ازحد گسترده در بررسی PEP 376 RECORD را مشخص کرد: شرط مبتنی بر پسوند `.pyc` هر فایل بایت‌کد را با hash و size خالی می‌پذیرفت، در حالی که استثنا باید فقط Cache تولیدشده در مسیر `__pycache__` را پوشش دهد.
+
+**اصلاح ثبت‌شده روی شاخهٔ PR #10:**
+- Commit `9e800bb75464114f4b5aec07464617a8e592ce04`: استفاده از helper موجود `_is_unrecorded_bytecode_cache` در `distribution_ownership.py` به‌جای بررسی صرف پسوند `.pyc`.
+- Commit `b4afa88b37aaaf5c1720564acba53a2e5f359b63`: افزودن تست منفی برای فایل `__init__.pyc` خارج از `__pycache__` با hash و size خالی در RECORD.
+- Commit `37578471db72f23c72549c6b55054795b4bb007c`: اصلاح newline در CSV تست؛ اجرای نخست CI به‌درستی این خطای تست را آشکار کرد و پس از اصلاح، تست منفی به خطای مورد انتظار «lacks hash or size» رسید.
+
+**شواهد CI روی Head نهایی:**
+- Workflow: `Ilan Bootstrap Tests`
+- اجرای Push: Run `49906823703`، نتیجهٔ **Success**.
+- اجرای Pull Request: Run `49906835568`، نتیجهٔ **Success**.
+- Job `pytest` در اجرای PR کامل شد؛ خروجی واقعی: **333 passed in 1.51s**.
+- هر دو اجرا دقیقاً روی Head برابر با `37578471db72f23c72549c6b55054795b4bb007c` انجام شدند.
+- تست مثبت Bytecode ثبت‌شده در `__pycache__`، تست منفی Bytecode خارج از Cache، و کل مجموعهٔ تست‌ها در همین اجرای کامل پوشش داده شدند.
+
+**وضعیت بازبینی و مرز انتشار:**
+- فهرست تغییرات PR #10 شامل ۱۷ فایل مرتبط با Manifest v2، Inventory، Release، تست‌ها، مستند Staging و همین Master Plan است.
+- GitHub در زمان بررسی PR را Open، Draft، Mergeable و Merge‌نشده گزارش کرد؛ هیچ Review رسمی ثبت نشده است.
+- CI سبز و Mergeable بودن PR جایگزین بازبینی انسانی نهایی یا مجوز Merge نیست.
+- هیچ Release یا Staging بازسازی/امضا نشد؛ کلید خصوصی، Trust، venv اصلی و Runtime فعال دست‌نخورده ماندند.
+
+- PR: https://github.com/retashop2020-boop/program/pull/10
+- Push CI: https://github.com/retashop2020-boop/program/actions/runs/49906823703
+- Pull Request CI: https://github.com/retashop2020-boop/program/actions/runs/49906835568
