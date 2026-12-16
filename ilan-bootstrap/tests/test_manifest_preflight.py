@@ -32,7 +32,8 @@ class FakeIdentityVerifier:
         assert manifest["manifest_version"] == 2
         if self.error:
             raise self.error
-        return "identity-ok"
+        return SimpleNamespace(runtime_id="runtime-main", environment_id="python-main",
+                               identity=SimpleNamespace(prefix="/environment"))
 
 
 class FakeOwnershipVerifier:
@@ -46,7 +47,9 @@ class FakeOwnershipVerifier:
         assert manifest["manifest_version"] == 2
         if self.error:
             raise self.error
-        return SimpleNamespace(environment_scan="scan-ok")
+        return SimpleNamespace(environment_scan=SimpleNamespace(
+            environment_root="/environment", environment_id="python-main", files=()
+        ))
 
 
 def make_preflight(events, release_error=None, identity_error=None, ownership_error=None):
@@ -61,7 +64,7 @@ def test_preflight_runs_all_gates_in_order_and_returns_evidence():
     events = []
     result = make_preflight(events).verify("/release", {}, "/environment")
     assert events == ["release", "identity", "inventory_scan_then_ownership"]
-    assert result.runtime_identity == "identity-ok"
+    assert result.runtime_identity.runtime_id == "runtime-main"
     assert result.inventory_scan == "scan-ok"
 
 
@@ -71,8 +74,9 @@ def test_preflight_runs_all_gates_in_order_and_returns_evidence():
         ("release", RuntimeError("bad release"), None, None, ["release"]),
         ("runtime_identity", None, RuntimeError("wrong interpreter"), None,
          ["release", "identity"]),
-        ("inventory_scan_or_distribution_ownership", None, None,
-         RuntimeError("environment mismatch"),
+        ("inventory_scan", None, None, InventoryScanError("environment mismatch"),
+         ["release", "identity", "inventory_scan_then_ownership"]),
+        ("distribution_ownership", None, None, DistributionOwnershipError("RECORD mismatch"),
          ["release", "identity", "inventory_scan_then_ownership"]),
     ],
 )
