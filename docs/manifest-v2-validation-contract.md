@@ -335,3 +335,39 @@ GitHub Actions با Python 3.10 روی Commit زیر موفق شد:
 
 تا زمانی که Release Verification، Runtime Identity Verification، Inventory Scan و Distribution Ownership Verification در ترتیب مورد توافق به‌صورت یکپارچه و تحت کنترل تغییرناپذیری Environment اجرا نشده‌اند، این مرحله مجوز فعال‌سازی Runtime v2 نیست.
 
+
+
+## 12. پیاده‌سازی مستقل Python Runtime Preflight Orchestrator
+
+در شاخهٔ `feature/manifest-v2-contract` مؤلفهٔ یکپارچه‌ساز مستقل اضافه شد:
+
+- `ilan-bootstrap/manifest_core/preflight.py`: کلاس‌های `PythonRuntimePreflight`، `PythonRuntimePreflightResult` و `PreflightVerificationError`.
+- `ilan-bootstrap/tests/test_manifest_preflight.py`: آزمون ترتیب مراحل و توقف در نخستین شکست.
+- `manifest_core/__init__.py`: Export عمومی APIهای Runtime Identity و Preflight.
+
+API اصلی:
+
+`PythonRuntimePreflight.verify(release_root, trusted_keys, environment_root, now=None)`
+
+ترتیب کنترل‌ها:
+
+1. **Release Verification:** اجرای `ReleaseVerifierV2`؛ Manifest، امضا، Trust، مجموعهٔ فایل‌ها، Artifactها و Inventory باید معتبر باشند. فقط خروجی `VerifiedReleaseV2` مبنای مراحل بعدی است.
+2. **Runtime Identity:** اجرای `RuntimeIdentityVerifier` روی Manifest تأییدشده؛ هویت Interpreter جاری باید با هر شش مشخصهٔ Manifest برابر باشد.
+3. **Inventory Scan:** `DistributionOwnershipVerifier` ابتدا `PythonInventoryScanner` را روی Environment اجرا می‌کند؛ فایل مفقود/اضافه/تغییرکرده، Symlink و ورودی غیر-Regular باعث رد می‌شود.
+4. **Distribution Ownership:** پس از موفقیت Scan، همان Verifier، RECORD و METADATA هر Distribution را با Inventory و Manifest تطبیق می‌دهد و مالکیت یکتای همهٔ فایل‌ها را الزام می‌کند.
+
+Scanner درون Distribution Ownership Verifier اجرا می‌شود؛ بنابراین اسکن دوباره و غیرضروری انجام نمی‌شود. نتیجهٔ Preflight، Release تأییدشده، هویت Runtime، نتیجهٔ Inventory Scan و مالکیت Distributionها را کنار هم نگه می‌دارد.
+
+### Fail-Closed و مرز فعال‌سازی
+
+- هر مرحله در نخستین خطا متوقف می‌شود؛ مراحل بعدی اجرا نمی‌شوند.
+- `PreflightVerificationError.stage` مرحلهٔ شکست‌خورده را مشخص می‌کند.
+- خروجی فقط در صورت موفقیت تمام مراحل ساخته می‌شود.
+- این Orchestrator هیچ Runtime، Finder یا Loader را فعال نمی‌کند؛ هیچ ماژول Ilan را Import نمی‌کند و هیچ فایل یا تنظیم Environment را تغییر نمی‌دهد.
+- این نتیجه مجوز اجرای کد محسوب نمی‌شود؛ مصرف‌کنندهٔ آینده همچنان باید فقط از بایت‌های `VerifiedReleaseV2` استفاده کند و Environment/Release را در طول Verify و مصرف immutable یا تحت قفل انحصاری قابل‌اعتماد نگه دارد.
+
+### آزمون‌ها
+
+تست‌ها ترتیب دقیق مراحل و Fail-Closed را در شکست Release، Runtime Identity و مرحلهٔ Inventory/Ownership بررسی می‌کنند. آزمون‌ها از وابستگی‌های تزریقی استفاده می‌کنند تا بدون ساخت Release امضاشده یا تغییر Environment واقعی، رفتار Orchestrator را جداگانه بسنجند.
+
+نتیجهٔ CI برای این Commit پس از اجرای GitHub Actions ثبت خواهد شد؛ تا دریافت نتیجه، موفقیت کل مجموعهٔ تست‌ها ادعا نمی‌شود.
