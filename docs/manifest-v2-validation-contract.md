@@ -1,0 +1,112 @@
+# Manifest v2 و Python Runtime Inventory v1 — قرارداد اعتبارسنجی
+
+**وضعیت:** قرارداد طراحی مصوب؛ مستقل از Manifest v1.  
+**دامنه:** Schema، قواعد معنایی، کاتالوگ خطا و ماتریس آزمون. این سند به‌تنهایی پیاده‌سازی Validator/Builder/Runtime محسوب نمی‌شود.
+
+## 1. تصمیم Wheel Artifact
+
+هر عضو `python_runtime.external_dependencies` باید `wheel_artifact_id` داشته باشد. این شناسه به Artifact واقعی Wheel در Release اشاره می‌کند و `wheel_sha256` باید دقیقاً با SHA-256 محتوای همان Artifact برابر باشد. Wheel Artifact و Inventory Artifact دو نقش متفاوت دارند:
+
+- Wheel: منشأ و هویت بستهٔ ورودی Build.
+- Inventory: وضعیت دقیق فایل‌های نصب‌شده در Environment.
+
+هر دو باید Artifactهای Release باشند و Hash آن‌ها زیر پوشش امضای Manifest قرار گیرد.
+
+## 2. قواعد معنایی
+
+Schema ساختار و نوع داده را کنترل می‌کند؛ قواعد زیر پس از Schema و پیش از پذیرش Manifest/Runtime اجرا می‌شوند.
+
+| کد | قاعده |
+|---|---|
+| SEM-001 | شناسه‌ها در هر فضای نام مربوط یکتا هستند؛ Artifact pathها نیز یکتا هستند. |
+| SEM-002 | `python_runtime.environment_id` باید به Environment با `kind=python` ارجاع دهد. |
+| SEM-003 | هر Manifest v2 دقیقاً یک Python Runtime دارد. |
+| SEM-004 | نام Module/Package تکراری یا دارای تعارض سلسله‌مراتبی ممنوع است. |
+| SEM-005 | مسیر Artifact مربوط به Module باید با نام منطقی Module و پسوند `.py` منطبق باشد. |
+| SEM-006 | مسیر Artifact مربوط به Package باید با مسیر Package و `__init__.py` منطبق باشد. |
+| SEM-007 | Namespace Package، فایل `.pyc` و Native Extension در این نسخه ممنوع‌اند. |
+| SEM-008 | هر Resource باید به Package تعریف‌شده و Artifact موجود ارجاع دهد؛ مسیر باید Canonical و داخل محدودهٔ Package باشد. |
+| SEM-009 | نام Distribution پس از PEP 503 normalization یکتا است. |
+| SEM-010 | هر `external_dependency_id` در Dependency Node باید به Dependency تعریف‌شده اشاره کند. |
+| SEM-011 | External Dependencyهای لازم Runtime باید در Inventory متناظر پوشش داده شوند. |
+| SEM-012 | هر فایل Inventory باید در دقیقاً یک `scan_root` قرار گیرد. |
+| SEM-013 | `scan_roots` نباید هم‌پوشانی یا رابطهٔ والد/فرزند داشته باشند. |
+| SEM-014 | هر فایل فقط یک مالک Distribution دارد؛ مالکیت تکراری یا مبهم رد می‌شود. |
+| SEM-015 | هیچ فایل اضافه و بدون مالک در محدودهٔ Scan باقی نمی‌ماند. |
+| SEM-016 | Inventory Artifact باید موجود باشد و Hash آن با محتوای واقعی Artifact برابر باشد. |
+| SEM-017 | `environment_id` داخل Inventory باید با Python Runtime برابر باشد. |
+| SEM-018 | Wheel Artifact باید موجود باشد و Hash آن با `wheel_sha256` برابر باشد. |
+| SEM-019 | هر Dependency باید دقیقاً به Wheel Artifact و Inventory Artifact مورد انتظار همان Release متصل باشد. |
+| SEM-020 | مسیرها باید POSIX و Canonical باشند؛ مسیر مطلق، traversal، separator نامعتبر، symlink و فایل غیر-Regular رد می‌شوند. |
+| SEM-021 | هیچ Artifact path با فایل‌های کنترلی Release مانند `manifest.json` یا `manifest.sig` تعارض ندارد. |
+| SEM-022 | نام Importها بین Ilan، Standard Library و External Distributionها نباید مالکیت مبهم یا متداخل داشته باشد. |
+| SEM-023 | هر Tool فقط به External Dependencyهایی دسترسی دارد که در Dependency Node خودش صریحاً ثبت شده‌اند. |
+| SEM-024 | Inventory باید تمام فایل‌های نصب‌شدهٔ متعلق به Distribution را پوشش دهد، شامل داده، باینری و Metadata. |
+
+## 3. کاتالوگ خطاهای Validator
+
+| کد | سطح | معنی / اقدام |
+|---|---|---|
+| SCH-001 | reject | ساختار Manifest با JSON Schema v2 سازگار نیست. |
+| SCH-002 | reject | ساختار Inventory با JSON Schema v1 سازگار نیست. |
+| REF-001 | reject | شناسهٔ Artifact/Environment/Dependency ارجاع‌شده وجود ندارد. |
+| DUP-001 | reject | شناسه، نام منطقی، مسیر یا مالکیت تکراری است. |
+| PYR-001 | reject | Environment یا هویت Python با Runtime تعریف‌شده تطبیق ندارد. |
+| PYR-002 | reject | بیش از یک Python Runtime یا Runtime ناقص تعریف شده است. |
+| MOD-001 | reject | نگاشت Module/Package ناسازگار، مبهم یا خارج از Artifactهای مجاز است. |
+| MOD-002 | reject | Package فاقد `__init__.py` است یا نوع فایل پشتیبانی نمی‌شود. |
+| RES-001 | reject | Resource به Package/Artifact معتبر ارجاع نمی‌دهد یا مسیر آن ناامن است. |
+| DEP-001 | reject | Distribution تکراری یا نام/نسخهٔ نامعتبر است. |
+| DEP-002 | reject | Wheel Artifact وجود ندارد یا Hash آن با `wheel_sha256` برابر نیست. |
+| DEP-003 | reject | Tool به Dependency اعلام‌نشده دسترسی دارد یا ارجاع Dependency نامعتبر است. |
+| INV-001 | reject | Inventory Artifact مفقود، نامعتبر یا دارای Hash نادرست است. |
+| INV-002 | reject | فایل نصب‌شده مفقود، تغییرکرده یا اضافه است. |
+| INV-003 | reject | فایل/مسیر symlink، غیر-Regular، خارج از Scan Root یا غیر Canonical است. |
+| INV-004 | reject | Scan Rootها هم‌پوشان‌اند یا مالکیت فایل مبهم است. |
+| IMP-001 | reject | Import name بین منابع مختلف مالکیت متداخل دارد. |
+| REL-001 | reject | مجموعهٔ فایل‌های Release با Artifactهای Manifest تطبیق ندارد. |
+
+**قاعدهٔ عمومی:** تمام خطاهای بالا در اعتبارسنجی Release/Runtime حالت Fail Closed دارند. پیام خطا باید کد، شناسهٔ مرتبط و مسیر منطقی را ثبت کند؛ از افشای Secret یا محتوای حساس جلوگیری شود.
+
+## 4. ماتریس آزمون
+
+| شناسه | نوع | ورودی/دستکاری | نتیجهٔ مورد انتظار |
+|---|---|---|---|
+| T-SCH-01 | مثبت | Manifest v2 کامل با یک Runtime | پذیرش Schema |
+| T-SCH-02 | منفی | حذف `wheel_artifact_id` | SCH-001 |
+| T-SCH-03 | منفی | فیلد ناشناخته در شیء Strict | SCH-001 |
+| T-REF-01 | منفی | Artifact ID ناشناخته | REF-001 |
+| T-PYR-01 | مثبت | Environment از نوع Python و هویت منطبق | پذیرش |
+| T-PYR-02 | منفی | Environment از نوع Docker برای Runtime | PYR-001 |
+| T-MOD-01 | مثبت | Module و Package صریح با Artifactهای متناظر | پذیرش |
+| T-MOD-02 | منفی | Package بدون `__init__.py` | MOD-002 |
+| T-MOD-03 | منفی | Namespace Package یا Native Extension | MOD-002 |
+| T-RES-01 | منفی | Resource با traversal یا Package ناشناخته | RES-001 |
+| T-DEP-01 | مثبت | Wheel Artifact با Hash دقیق | پذیرش |
+| T-DEP-02 | منفی | Wheel Artifact با Hash متفاوت | DEP-002 |
+| T-DEP-03 | منفی | Distribution تکراری پس از PEP 503 | DEP-001 |
+| T-INV-01 | مثبت | Inventory کامل و بدون هم‌پوشانی | پذیرش |
+| T-INV-02 | منفی | فایل نصب‌شدهٔ مفقود یا تغییرکرده | INV-002 |
+| T-INV-03 | منفی | فایل اضافه داخل Scan Root | INV-002 |
+| T-INV-04 | منفی | Symlink یا فایل غیر-Regular | INV-003 |
+| T-INV-05 | منفی | Scan Root والد/فرزند | INV-004 |
+| T-INV-06 | منفی | فایل با دو مالک Distribution | INV-004 |
+| T-IMP-01 | منفی | Import name متداخل بین دو Distribution | IMP-001 |
+| T-REL-01 | منفی | Artifact اضافه/مفقود در Release | REL-001 |
+| T-RT-01 | منفی | Python version/cache_tag/soabi متفاوت | PYR-001 |
+| T-RT-02 | منفی | Runtime قبل از Inventory verification فعال شود | راه‌اندازی باید متوقف شود |
+
+## 5. ترتیب اجرای اعتبارسنجی
+
+1. تشخیص نسخه و انتخاب Validator مستقل؛ v1 فقط با Validator v1 و v2 فقط با Validator v2.
+2. اعتبارسنجی Schema و ساختار Canonical Manifest.
+3. بررسی امضا، Trust و تمامیت مجموعهٔ فایل‌های Release.
+4. بررسی ارجاعات، یکتایی‌ها، Environment و قواعد Module/Package/Resource.
+5. بررسی Wheel Artifactها و تطبیق Hashها.
+6. خواندن Inventory فقط از VerifiedRelease و اعتبارسنجی ساختاری/معنایی آن.
+7. پیش از فعال‌سازی Finder/Loader، تطبیق Python identity و اسکن کامل Environment.
+8. فعال‌سازی Loader فقط پس از موفقیت همهٔ مراحل.
+
+## 6. مرز اجرا
+
+این قرارداد در شاخهٔ مستقل طراحی نگهداری می‌شود. هیچ تغییر Manifest v1، Runtime، Finder/Loader، Builder اجرایی، Inventory Generator اجرایی، کلید، محیط مجازی یا `main.py` در این مرحله مجاز/مفروض نیست. پیاده‌سازی کد در مرحله‌ای جداگانه و پس از بازبینی قرارداد انجام می‌شود.
