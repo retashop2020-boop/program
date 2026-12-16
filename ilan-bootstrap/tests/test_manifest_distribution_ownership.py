@@ -5,7 +5,7 @@ import io
 
 import pytest
 
-from manifest_core.distribution_ownership import (
+from manifest_core.inventory_scanner import InventoryScanError\nfrom manifest_core.distribution_ownership import (
     DistributionOwnershipError,
     DistributionOwnershipVerifier,
 )
