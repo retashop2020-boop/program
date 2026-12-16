@@ -143,7 +143,6 @@ class VerifiedImportPolicyFinder(importlib.abc.MetaPathFinder):
                 "Bootstrap baseline module identity changed before policy installation: "
                 + ", ".join(missing_or_replaced[:10])
             )
-        known_stdlib = set(getattr(sys, "stdlib_module_names", ())) | set(sys.builtin_module_names)
         preloaded_protected = sorted(
             name for name in baseline
             if name.split(".", 1)[0] in self._ilan_roots
@@ -248,7 +247,7 @@ class VerifiedImportPolicyFinder(importlib.abc.MetaPathFinder):
                 f"Declared external import {fullname!r} was not found",
                 name=fullname,
             )
-        if spec.origin is None or spec.submodule_search_locations is not None and spec.origin is None:
+        if spec.origin is None:
             raise ImportPolicyError(f"External namespace packages are not permitted: {fullname}")
         origin = os.path.realpath(spec.origin)
         if not self._bundle.external_search_paths or not self._is_within(origin, self._bundle.external_search_paths):
