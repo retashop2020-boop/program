@@ -130,6 +130,19 @@ def test_cleanup_failure_retains_policy_and_reports_failed_closed(monkeypatch):
     assert lifecycle.policy not in sys.meta_path
 
 
+def test_activation_grant_cannot_be_reused_by_another_lifecycle():
+    grant, _ = make_grant()
+    first = RuntimeActivationLifecycle(grant).install()
+    first.close()
+
+    second = RuntimeActivationLifecycle(grant)
+    with pytest.raises(RuntimeActivationLifecycleError, match="already been consumed"):
+        second.install()
+
+    assert second.state == second.CLOSED
+    assert second.installed is False
+
+
 def test_lifecycle_rejects_non_main_thread_or_multithreaded_bootstrap(monkeypatch):
     grant, _ = make_grant()
     lifecycle = RuntimeActivationLifecycle(grant)
