@@ -38,7 +38,8 @@ def make_bundle(prefix=None):
         "build_id": "finder-test",
         "python_runtime": {
             "runtime_id": "runtime-test", "environment_id": "environment-test",
-            "identity": identity.as_dict(),\n            "stdlib_allowlist": ["math", "json"],\n            "external_dependencies": [],
+            "identity": identity.as_dict(),
+            "stdlib_allowlist": ["math", "json"],\n            "external_dependencies": [],
             "modules": [
                 {"module_name": root, "artifact_id": "root", "kind": "package"},
                 {"module_name": root + ".pkg", "artifact_id": "package", "kind": "package"},
@@ -194,8 +195,8 @@ def test_external_pure_python_import_uses_inventory_hashed_bytes(tmp_path):
     package.mkdir(parents=True)
     init_path = package / "__init__.py"
     child_path = package / "child.py"
-    init_bytes = b"VALUE = 73\\n"
-    child_bytes = b"CHILD = 19\\n"
+    init_bytes = b"VALUE = 73\n"
+    child_bytes = b"CHILD = 19\n"
     init_path.write_bytes(init_bytes)
     child_path.write_bytes(child_bytes)
     hashes = {
@@ -230,7 +231,7 @@ def test_external_import_rejects_bytes_changed_after_preflight(tmp_path):
     package = site / "changed_ext"
     package.mkdir(parents=True)
     source = package / "__init__.py"
-    verified = b"VALUE = 1\\n"
+    verified = b"VALUE = 1\n"
     source.write_bytes(verified)
     bundle = replace(
         bundle,
@@ -242,7 +243,7 @@ def test_external_import_rejects_bytes_changed_after_preflight(tmp_path):
                 ("dep-changed", hashlib.sha256(verified).hexdigest())
         },
     )
-    source.write_bytes(b"VALUE = 2\\n")
+    source.write_bytes(b"VALUE = 2\n")
     finder = VerifiedModuleFinder(bundle).install()
     policy = VerifiedImportPolicyFinder(bundle, finder)
     try:
