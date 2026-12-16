@@ -14,6 +14,10 @@ class InventoryScanError(ValueError):
     """Raised when a live Python environment differs from its signed Inventory."""
 
 
+def _is_unrecorded_bytecode_cache(path: str) -> bool:
+    return path.endswith(".pyc") and "/__pycache__/" in f"/{path}/"
+
+
 @dataclass(frozen=True)
 class ScannedFile:
     path: str
@@ -64,7 +68,7 @@ class PythonInventoryScanner:
                                         f"Non-regular file in scan root: {relative_path}"
                                     )
                                 record = expected.get(relative_path)
-                                if record is None and relative_path.endswith(".pyc"):
+                                if record is None and _is_unrecorded_bytecode_cache(relative_path):
                                     # Unrecorded bytecode caches are mutable,
                                     # interpreter-generated files, not release inputs.
                                     continue
