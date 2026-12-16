@@ -1,6 +1,6 @@
 # نقشهٔ راه یکپارچهٔ پروژهٔ Igor–Ilan
 
-**نسخه:** 3.44  
+**نسخه:** 3.45  
 **تاریخ:** ۱۶ دسامبر ۲۰۲۶  
 **وضعیت:** مرجع یکپارچهٔ پروژه؛ ترکیب نقشهٔ اجرایی میزکار ایلان و یادداشت اکتشافی هسته و حافظهٔ Igor  
 **مالک پروژه و تصمیم‌گیر نهایی:** کاربر  
@@ -5680,3 +5680,55 @@ GitHub Actions با Python 3.10 روی Commit زیر موفق شد:
 **مرز تغییرات:** Manifest v1، Release Verifier v1، Release Assembler v1، `main.py`، Runtime فعال، کلیدها و venv واقعی تغییر نکردند. هیچ شاخه‌ای Merge نشده است.
 
 **گام بعدی پیشنهادی:** طراحی و پیاده‌سازی Import Policy مستقل برای سه منبع Ilan، Standard Library و External Dependencies؛ شامل کنترل allowlist، تشخیص تعارض Namespace، سیاست `sys.meta_path` و رفتار fail-closed. این مرحله نیز باید بدون اتصال به `main.py` باقی بماند.
+
+
+## ۱۷.۸۱. پیاده‌سازی مستقل Verified Import Policy ــ ۱۶ دسامبر ۲۰۲۶
+
+### ۱۷.۸۱.۱. هدف و مرزبندی
+
+Import Policy مستقل برای محدودکردن Importها به سه منبع مورد اعتماد پیاده‌سازی شد. این مرحله بر پایهٔ شواهد `VerifiedRuntimeBundle` و در شاخهٔ مستقل `feature/manifest-v2-contract` قرار دارد. هیچ اتصال یا فعال‌سازی در Runtime تولیدی انجام نشده است.
+
+### ۱۷.۸۱.۲. سه منبع Import
+
+1. **Ilan:** فقط Moduleهای ثبت‌شده در `VerifiedRuntimeBundle` و از مسیر `VerifiedModuleFinder`؛ Policy درخواست Ilan را مستقیماً به Finder تأییدشده می‌سپارد و نام اعلام‌نشده در Namespace رزروشده را Fail-Closed رد می‌کند.
+2. **Standard Library:** فقط نام‌های موجود در `stdlib_allowlist` و فقط از ریشه‌های متعلق به Interpreter جاری، شامل مسیرهای استاندارد و Extension استاندارد همان Interpreter. نام ناشناخته یا Origin خارج از ریشه‌های مورد اعتماد رد می‌شود.
+3. **External Dependencies:** فقط نام‌های Top-level ثبت‌شده در `import_names` وابستگی Manifest و فقط از Scan Rootهای ثبت‌شده در Bundle. فایل باید در Inventory موجود و به همان Distribution منتسب باشد. هنگام Import، فایل با مسیر نسبی زیر Environment و FDهای `O_NOFOLLOW` باز می‌شود؛ Regular بودن، سقف ۱۶ MiB و SHA-256 ثبت‌شده کنترل می‌شود و دقیقاً همان بایت‌ها با `compile()` اجرا می‌شوند.
+
+هر Import خارج از سه منبع مجاز با `ModuleNotFoundError` رد می‌شود. تعارض نام با Namespaceهای Ilan و Shadowing نام‌های شناخته‌شدهٔ Standard Library توسط External Dependency ممنوع است.
+
+### ۱۷.۸۱.۳. مدیریت Meta Path
+
+- `VerifiedModuleFinder` باید پیش از Policy نصب شده باشد.
+- Policy در ابتدای `sys.meta_path` قرار می‌گیرد و Importهای بعدی را پیش از Finderهای عادی ارزیابی می‌کند.
+- برای Namespaceهای Ilan، Policy مستقیماً Finder تأییدشده را فراخوانی می‌کند.
+- حذف Policy تا زمانی که Finder Ilan نصب است ممنوع است؛ ترتیب پاک‌سازی ابتدا Finder و سپس Policy است.
+- `sys.path` و `sys.path_hooks` تغییر نمی‌کنند.
+- نصب Policy در صورت بارگذاری قبلی Namespaceهای External در `sys.modules` رد می‌شود.
+
+### ۱۷.۸۱.۴. محدودیت‌های امنیتی
+
+- در این نسخه فقط External Moduleهای Pure-Python با پسوند `.py` پشتیبانی می‌شوند. Extensionهای باینری و Namespace Packageها تا تعریف قرارداد مستقل رد می‌شوند.
+- Standard Library جداگانه در Inventory امضاشدهٔ Environment ثبت نشده و اعتماد به تمامیت Interpreter جاری لازم است.
+- ماژول‌هایی که پیش از نصب Policy در `sys.modules` بارگذاری شده‌اند، به‌طور جامع رهگیری نمی‌شوند؛ تکمیل Bootstrap baseline برای Standard Library پیش از اتصال تولیدی لازم است.
+- کد مخربِ از قبل اجراشده در همان Process می‌تواند ساختارهای Import را دست‌کاری کند؛ این Policy Sandbox نیست. برای کد غیرقابل‌اعتماد، Process/Container isolation مستقل لازم است.
+- Resourceها از API بایت‌محور `VerifiedRuntimeBundle` مصرف می‌شوند، نه از Import Policy.
+
+### ۱۷.۸۱.۵. آزمون و CI
+
+آزمون‌ها Allowlist کتابخانهٔ استاندارد، رد نام ناشناخته، جلوگیری از Shadowing، Import وابستگی Pure-Python، تطبیق Hash در لحظهٔ Import، رد تغییر بایت پس از Preflight، جلوگیری از Fallback Finder عادی، ترتیب نصب/حذف و پیوند شواهد Policy به Activation Bundle را پوشش می‌دهند.
+
+GitHub Actions با Python 3.10 روی Commit زیر موفق شد:
+
+`f7e7f0770a1bdebfc4afdae98129ad896a4e5376`
+
+- Workflow run: `49796322363`
+- نتیجه: **333 passed in 2.31s**
+- گزارش: https://github.com/retashop2020-boop/program/actions/runs/49796322363
+
+قرارداد تفصیلی در `docs/manifest-v2-validation-contract.md`، بخش ۱۵ ثبت شده است.
+
+### ۱۷.۸۱.۶. مرز تغییرات و گام بعد
+
+**مرز تغییرات:** Manifest v1، Release Verifier v1، Release Assembler v1، `main.py`، Startup، Runtime تولیدی، کلیدها و venv واقعی تغییر نکردند. Import Policy در Runtime تولیدی نصب نشده و هیچ شاخه‌ای Merge نشده است.
+
+**پیش‌نیازهای پیش از اتصال تولیدی:** تعریف Bootstrap baseline برای Moduleهای از قبل بارگذاری‌شده، سیاست دقیق برای Importهای داخلی/خصوصی Standard Library، و تصمیم مستقل دربارهٔ Extensionهای باینری و Namespace Packageها. پس از تکمیل این موارد، می‌توان قرارداد نصب یکپارچهٔ Gate، Finder و Policy را طراحی کرد؛ بدون فعال‌سازی خودکار یا تغییر `main.py` مگر با تأیید جداگانه.
