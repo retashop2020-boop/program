@@ -5908,3 +5908,14 @@ GitHub Actions با Python 3.10 روی Head فعلی PR شمارهٔ ۹ موفق
 **مرز ایمنی:** هیچ کلید خصوصی واقعی، `trusted_keys.json` تولیدی، Release تولیدی، venv اصلی، `main.py`، Startup، Relay یا Runtime فعال تغییر نکرده است. این مرحله فقط Builder و ابزارهای تولید/اعتبارسنجی را در شاخهٔ مستقل آماده کرده است.
 
 **گام بعدی:** آماده‌سازی یک venv staging مستقل با نصب Wheelهای غیر-Editable، استخراج فهرست دقیق توزیع‌ها و Wheelهای قابل‌انتساب، سپس اجرای Inventory Producer و آزمون `DistributionOwnershipVerifier` روی همان محیط. پیش از امضای Release واقعی، محل امن نگهداری کلید خصوصی و سیاست Trust باید جداگانه تثبیت شود. هیچ فعال‌سازی Production از این ثبت نتیجه نمی‌شود.
+
+
+### ۱۷.۸۳.۹. تصویب سیاست کلید و آماده‌سازی محیط Staging ــ ۱۶ دسامبر ۲۰۲۶
+
+کاربر سیاست نگهداری کلید خصوصی را تأیید کرد: کلید Ed25519 فقط خارج از مخزن Git، در مسیر اختصاصی WSL، با مجوز دایرکتوری `700` و فایل کلید `600` نگهداری شود. کلید عمومی جداگانه در Trust Configuration ثبت خواهد شد. هیچ کلید واقعی در این مرحله تولید یا ذخیره نشده است.
+
+برای جلوگیری از تغییر محیط اصلی، فایل `ilan-bootstrap/requirements-release-staging.txt` با وابستگی‌های Runtime پین‌شده و غیر-Editable اضافه شد. دستورالعمل `ilan-bootstrap/docs/manifest-v2-release-staging.md` محیط مستقل `/home/zardakh/ilan-lab/release-staging/.venv` را با `--without-pip` تعریف می‌کند و از pip محیط اصلی فقط به‌عنوان Installer هدف‌گیرندهٔ staging استفاده می‌کند. در صورت نبود پشتیبانی pip از گزینهٔ `--python`، عملیات باید متوقف شود و هیچ fallback به نصب در venv اصلی مجاز نیست.
+
+مراحل بعدی به ترتیب: ساخت Wheelhouse، نصب آفلاین Wheelها در staging، بازبینی فهرست واقعی Distributionها، تولید Inventory با RECORD/METADATA، و اجرای مستقل `DistributionOwnershipVerifier`. فقط پس از موفقیت همهٔ این کنترل‌ها، تولید کلید واقعی و Release امضاشده مجاز خواهد بود.
+
+**وضعیت اجرا:** دستورالعمل و فایل requirements در شاخه ثبت شده‌اند؛ هنوز هیچ فرمانی روی WSL کاربر اجرا نشده، staging venv ساخته نشده و هیچ کلیدی ایجاد نشده است. Runtime اصلی، Startup، Relay و `main.py` بدون تغییرند.
