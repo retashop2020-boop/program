@@ -27,7 +27,7 @@ def make_result():
         "python_runtime": {
             "runtime_id": "runtime-main", "environment_id": "python-main",
             "identity": identity.as_dict(),
-            "modules": [{"module_name": "ilan_tool", "artifact_id": "module"}],
+            "modules": [\n                {"module_name": "ilan_tool", "artifact_id": "module", "kind": "module"},\n                {"module_name": "ilan_pkg", "artifact_id": "package", "kind": "package"},\n            ],
             "resources": [{"package_name": "ilan_pkg", "relative_path": "data.json",
                            "artifact_id": "resource"}],
         },
