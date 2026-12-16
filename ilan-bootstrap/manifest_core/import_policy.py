@@ -12,6 +12,7 @@ from types import ModuleType
 
 from .activation_gate import RuntimeActivationError, VerifiedRuntimeBundle, _BUNDLE_AUTHORITY
 from .verified_import import VerifiedModuleFinder
+from .inventory_scanner import _open_absolute_directory, _validate_parts
 
 
 _TOP_LEVEL = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
@@ -55,6 +56,8 @@ class VerifiedImportPolicyFinder(importlib.abc.MetaPathFinder):
         if module_finder._bundle is not bundle:
             raise ValueError("Import policy and Ilan Finder must share the same Bundle")
 
+        if os.name != "posix" or not hasattr(os, "O_NOFOLLOW"):
+            raise ImportPolicyError("Secure Import Policy requires POSIX O_NOFOLLOW")
         self._bundle = bundle
         self._module_finder = module_finder
         self._ilan_roots = module_finder.reserved_namespaces
@@ -177,6 +180,44 @@ class VerifiedImportPolicyFinder(importlib.abc.MetaPathFinder):
             )
         return spec
 
+    MAX_SOURCE_BYTES = 16 * 1024 * 1024
+
+    def _read_external_source(self, relative: str, fullname: str) -> bytes:
+        root_fd, _ = _open_absolute_directory(self._bundle.environment_prefix)
+        directory_fd = root_fd
+        try:
+            parts = _validate_parts(relative)
+            for part in parts[:-1]:
+                next_fd = os.open(
+                    part,
+                    os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0),
+                    dir_fd=directory_fd,
+                )
+                if directory_fd != root_fd:
+                    os.close(directory_fd)
+                directory_fd = next_fd
+            source_fd = os.open(
+                parts[-1],
+                os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0),
+                dir_fd=directory_fd,
+            )
+            try:
+                info = os.fstat(source_fd)
+                if not stat.S_ISREG(info.st_mode):
+                    raise ImportPolicyError(f"External module is not a regular file: {fullname}")
+                if info.st_size > self.MAX_SOURCE_BYTES:
+                    raise ImportPolicyError(f"External source exceeds size limit: {fullname}")
+                with os.fdopen(source_fd, "rb", closefd=False) as stream:
+                    return stream.read(self.MAX_SOURCE_BYTES + 1)
+            finally:
+                os.close(source_fd)
+        except OSError as exc:
+            raise ImportPolicyError(f"Cannot securely read external module {fullname}: {exc}") from exc
+        finally:
+            if directory_fd != root_fd:
+                os.close(directory_fd)
+            os.close(root_fd)
+
     def _find_external(self, fullname: str, path=None, target=None):
         dependency_id = self._external[fullname.split(".", 1)[0]]
         spec = importlib.machinery.PathFinder.find_spec(fullname, path if path is not None else self._bundle.external_search_paths, target)
@@ -206,18 +247,11 @@ class VerifiedImportPolicyFinder(importlib.abc.MetaPathFinder):
             raw_origin = os.path.abspath(spec.origin)
             if raw_origin != origin:
                 raise ImportPolicyError(f"External module path contains a symlink: {fullname}")
-            flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0)
-            descriptor = os.open(origin, flags)
-            try:
-                info = os.fstat(descriptor)
-                if not stat.S_ISREG(info.st_mode):
-                    raise ImportPolicyError(f"External module is not a regular file: {fullname}")
-                with os.fdopen(descriptor, "rb", closefd=False) as stream:
-                    source = stream.read()
-            finally:
-                os.close(descriptor)
+            source = self._read_external_source(relative, fullname)
         except OSError as exc:
             raise ImportPolicyError(f"Cannot securely read external module {fullname}: {exc}") from exc
+        if len(source) > self.MAX_SOURCE_BYTES:
+            raise ImportPolicyError(f"External source exceeds size limit: {fullname}")
         actual_hash = hashlib.sha256(source).hexdigest()
         if actual_hash != expected[1]:
             raise ImportPolicyError(
