@@ -1,6 +1,6 @@
 # نقشهٔ راه یکپارچهٔ پروژهٔ Igor–Ilan
 
-**نسخه:** 3.30  
+**نسخه:** 3.31  
 **تاریخ:** ۱۶ دسامبر ۲۰۲۶  
 **وضعیت:** مرجع یکپارچهٔ پروژه؛ ترکیب نقشهٔ اجرایی میزکار ایلان و یادداشت اکتشافی هسته و حافظهٔ Igor  
 **مالک پروژه و تصمیم‌گیر نهایی:** کاربر  
@@ -4889,3 +4889,59 @@ SHA-256 روی بایت‌های Canonical برای داده‌های ساختا
 فقط فایل‌های مستقل Manifest Core، تست‌های مربوط و وابستگی‌های `ilan-bootstrap` در شاخهٔ `feature/manifest-v1-core` تغییر کرده‌اند. هیچ تغییری در Runtime، `main.py`، Approval Manager، دیتابیس، Gateway، ToolDispatcher، Authorization، Telegram، Tower یا Build Pipeline اعمال نشده است. شاخه ادغام نشده و هیچ اجرای واقعی ابزار انجام نشده است.
 
 **گام بعدی:** تأیید CI و بازبینی امنیتی کد Trust/Signature؛ سپس طراحی و پیاده‌سازی محاسبه و تطبیق Artifact Hashها و Dependency-based Fingerprintها. تعیین محل و کنترل دسترسی Trust Configuration باید پیش از هرگونه فعال‌سازی Runtime تکمیل شود.
+
+
+## ۱۷.۶۷. تست‌های مرزی Trust/Signature و پیاده‌سازی مستقل Artifact Hash و Dependency Fingerprint ــ ۱۶ دسامبر ۲۰۲۶
+
+### ۱۷.۶۷.۱. تصمیم قرارداد ابزار و Definition Hash
+
+کاربر تعریف جامع `definition_hash` را تصویب کرد. مقدار آن باید از JCS شیء قرارداد نسخه‌دار زیر محاسبه شود:
+
+- نام و نسخهٔ ابزار؛
+- JSON Schema ورودی؛
+- توضیح ابزار؛
+- قرارداد رفتاری ابزار؛
+- طبقه‌بندی دقیق `read_only` یا `mutating`؛
+- سیاست دسترسی و مجوز موردنیاز.
+
+تغییر هرکدام از این مؤلفه‌ها باید `definition_hash` را تغییر دهد. مقدارهای ناشناخته برای طبقه‌بندی Mutability رد می‌شوند. نسخهٔ قرارداد Definition در payload با `definition_version=1` ثبت می‌شود تا توسعهٔ سازگار در آینده ممکن باشد.
+
+### ۱۷.۶۷.۲. سخت‌سازی Signature و تست‌های مرزی
+
+- در `signature.py`، Manifest ورودی ابتدا به یک Snapshot ثابت از بایت‌های RFC 8785 تبدیل و همان Snapshot Parse/Validate می‌شود؛ امضا و Verify دقیقاً از همان بایت‌ها استفاده می‌کنند.
+- تست‌های مرزی برای رد Boolean به‌جای نسخهٔ عددی، تاریخ نامعتبر یا فاقد پسوند UTC مورد انتظار، Base64 خراب و بایت امضای غیر ASCII افزوده شدند.
+- یک اجرای CI میانی به‌علت ورودی اشتباه تست non-ASCII شکست خورد؛ ورودی تست اصلاح شد و اجرای نهایی روی Commit `c8499f7f2376945ef85398f0ee3fc217b84d0162` موفق شد: **190 passed in 1.58s**.
+
+### ۱۷.۶۷.۳. پیاده‌سازی Fingerprint مستقل
+
+ماژول جدید `manifest_core/fingerprints.py` APIهای زیر را فراهم می‌کند:
+
+- `artifact_hash_bytes(content)`: SHA-256 روی بایت‌های خام Artifact؛
+- `verify_artifact_bytes(artifact, content)`: مقایسهٔ Hash بایت‌های داده‌شده با رکورد Manifest؛
+- `compute_definition_hash(...)`: Hash قرارداد کامل و امنیتی ابزار با RFC 8785؛
+- `compute_tool_fingerprint(manifest, tool_name)`: ترکیب هویت/نسخه، Definition Hash، Implementation Hash و Artifactهای اختصاص‌یافته به همان ابزار؛
+- `compute_shared_runtime_fingerprint(manifest, tool_name)`: ترکیب فقط Shared Componentها و Environmentهایی که در Dependency Graph همان ابزار اعلام شده‌اند؛
+- `compute_execution_fingerprint(manifest, tool_name, arguments)`: ترکیب Tool Fingerprint، Hash آرگومان‌های دقیق و Shared Runtime Fingerprint.
+
+در محاسبات، شناسه‌های Artifact، Component و Environment مرتب می‌شوند تا ترتیب ظاهری آرایه‌ها باعث Fingerprint متفاوت نشود. آرگومان‌ها باید JSON object باشند و با JCS Hash می‌شوند. تغییر یک ابزار مستقل، Fingerprint ابزار دیگر را تغییر نمی‌دهد؛ تغییر مؤلفهٔ مشترک فقط Fingerprint ابزارهایی را تغییر می‌دهد که آن مؤلفه را صریحاً در گراف وابستگی خود دارند.
+
+### ۱۷.۶۷.۴. شواهد آزمون
+
+- تست‌های جدید Artifact Hash، تطبیق بایت واقعی، تمام فیلدهای Definition Hash، رد Mutability ناشناخته، استقلال Fingerprint ابزارها، وابستگی Shared Componentها، تغییر آرگومان‌ها و رد ابزار ناشناخته اضافه شدند.
+- اجرای نهایی GitHub Actions روی Commit `e33d0e2f985431b0e5088bb6d0c9862ddd7802ba` موفق شد: **202 passed in 1.42s**.
+- Run: https://github.com/retashop2020-boop/program/actions/runs/49779122478
+- در مسیر توسعه، یک شکست CI به‌علت قالب‌بندی اشتباه Importهای Export در `__init__.py` رخ داد؛ Importها اصلاح شدند و Commit نهایی بالا نتیجهٔ موفق دارد.
+
+### ۱۷.۶۷.۵. محدودیت‌ها و مرز پیاده‌سازی
+
+- `artifact_hash_bytes` بایت‌های از قبل خوانده‌شده را Hash می‌کند؛ هنوز API امن برای بازکردن فایل از ریشهٔ Release، رد Symlink، جلوگیری از Path Traversal و تضمین استفاده از همان Handle/بایت‌های بررسی‌شده پیاده‌سازی نشده است.
+- `implementation_hash` و Hashهای Artifact در این مرحله از Manifest خوانده می‌شوند؛ تولید خودکار آن‌ها از Build Artifactها و محاسبهٔ Fingerprintهای واقعی کد/Dependency هنوز به Build Pipeline متصل نشده است.
+- محاسبات Fingerprint مستقل‌اند و هنوز به Approval Manager، Gateway، ToolDispatcher یا Runtime متصل نشده‌اند.
+- Build ID جداگانه در Approval Record قابل نگهداری است؛ در فرمول فعلی Execution Fingerprint عمداً Build ID به‌عنوان ورودی عمومی وارد نشده تا تغییر Build نامرتبط همهٔ ابزارها را بی‌جهت باطل نکند. سیاست دقیق تطبیق Build ID با Release فعال باید در قرارداد Gateway/Runtime نهایی شود.
+- هیچ کلید واقعی، Trust Configuration عملیاتی یا امضای Release تولید نشده است.
+
+### ۱۷.۶۷.۶. مرز تغییرات و گام بعدی
+
+تغییرات فقط در شاخهٔ مستقل `feature/manifest-v1-core` و فایل‌های Manifest Core و تست‌های آن اعمال شده‌اند. شاخه ادغام نشده است. هیچ تغییری در `main.py`، Approval Manager، دیتابیس، Gateway، ToolDispatcher، Authorization، Telegram، Tower، Build Pipeline یا Runtime انجام نشده است.
+
+**گام بعدی:** طراحی و پیاده‌سازی امن Artifact Reader مبتنی بر ریشهٔ Release، کنترل Symlink/Path Traversal و تضمین TOCTOU؛ سپس تعریف Build-time Fingerprint Generator و Manifest Builder. اتصال به Runtime و Approval Manager مرحله‌ای جداگانه است و هنوز انجام نشده است.
