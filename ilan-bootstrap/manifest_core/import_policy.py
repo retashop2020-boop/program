@@ -145,12 +145,15 @@ class VerifiedImportPolicyFinder(importlib.abc.MetaPathFinder):
         if self._installed and self in sys.meta_path:
             return self
         self.check_conflicts()
-        finder_index = sys.meta_path.index(self._module_finder)
-        sys.meta_path.insert(finder_index, self)
+        sys.meta_path.insert(0, self)
         self._installed = True
         return self
 
     def uninstall(self) -> None:
+        if self._module_finder.installed:
+            raise ImportPolicyError(
+                "Uninstall VerifiedModuleFinder first; Import Policy must remain active until then"
+            )
         while self in sys.meta_path:
             sys.meta_path.remove(self)
         self._installed = False
@@ -233,7 +236,11 @@ class VerifiedImportPolicyFinder(importlib.abc.MetaPathFinder):
     def find_spec(self, fullname: str, path=None, target=None):
         root = fullname.split(".", 1)[0]
         if root in self._ilan_roots:
-            return None
+            if not self._module_finder.installed:
+                raise ImportPolicyError(
+                    "VerifiedModuleFinder is not installed for the reserved Ilan namespace"
+                )
+            return self._module_finder.find_spec(fullname, path, target)
         if root in self._stdlib:
             return self._find_stdlib(fullname, path, target)
         if root in self._external:
