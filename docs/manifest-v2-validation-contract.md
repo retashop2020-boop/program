@@ -288,3 +288,50 @@ GitHub Actions با Python 3.10 روی Commit زیر موفق شد:
 
 این مؤلفه همچنان مستقل است؛ Runtime Identity Verification و اتصال به Runtime/Finder/Loader هنوز انجام نشده‌اند.
 
+## 11. پیاده‌سازی مستقل Python Runtime Identity Verification
+
+در شاخهٔ `feature/manifest-v2-contract` مؤلفهٔ مستقل زیر اضافه شد:
+
+- `ilan-bootstrap/manifest_core/runtime_identity.py`
+- `ilan-bootstrap/tests/test_manifest_runtime_identity.py`
+- Export API از `manifest_core/__init__.py`
+
+API اصلی:
+
+`RuntimeIdentityVerifier.verify(manifest)`
+
+Verifier ابتدا Manifest v2 را با Validator موجود اعتبارسنجی می‌کند؛ سپس هویت Interpreter جاری را مستقیماً از Runtime فعال می‌خواند و شش فیلد را با `python_runtime.identity` مقایسه می‌کند:
+
+| Manifest field | منبع واقعی |
+|---|---|
+| `implementation` | `platform.python_implementation()` |
+| `version` | `platform.python_version()` |
+| `cache_tag` | `sys.implementation.cache_tag` |
+| `sys_platform` | `sys.platform` |
+| `machine` | `platform.machine()` |
+| `soabi` | `sysconfig.get_config_var("SOABI")` |
+
+اگر هر مقدار موجود نباشد، یا هر یک از شش مقدار با Manifest تفاوت داشته باشد، Verification با خطای مشخص و فهرست تمام اختلاف‌ها متوقف می‌شود. در حالت موفق، نتیجهٔ immutable شامل Runtime ID، Environment ID و Snapshot هویت مشاهده‌شده برگردانده می‌شود.
+
+### آزمون و نتیجهٔ CI
+
+تست‌ها تطبیق کامل، اختلاف مستقل هر شش فیلد، گزارش هم‌زمان چند اختلاف، رد Manifest نامعتبر پیش از خواندن Runtime و نبود SOABI را پوشش می‌دهند.
+
+GitHub Actions با Python 3.10 روی Commit زیر موفق شد:
+
+`39b51a7e60b3467b1e12c4f85214b95653405e05`
+
+- Workflow run: `49789117036`
+- نتیجه: **295 passed in 2.18s**
+
+گزارش CI: https://github.com/retashop2020-boop/program/actions/runs/49789117036
+
+### قرارداد اعتماد و محدودیت‌ها
+
+- این تابع باید با Manifestای فراخوانی شود که قبلاً توسط Release Verifier v2 از Release امضاشده تأیید شده است؛ اعتبارسنجی Schema به‌تنهایی جایگزین بررسی امضا نیست.
+- پیاده‌سازی فعلی فقط CPython را پشتیبانی می‌کند، مطابق Schema فعلی Manifest v2.
+- هویت Interpreter جاری را بررسی می‌کند؛ به‌تنهایی اثبات نمی‌کند که مسیر executable یا prefix متعلق به Environment مورد انتظار است، و فایل‌های Environment را اسکن نمی‌کند. اسکن Inventory و مالکیت Distribution مراحل جداگانه‌اند.
+- این مؤلفه Runtime را راه‌اندازی نمی‌کند، Finder/Loader را نصب نمی‌کند و هیچ تنظیم Interpreter یا Environment را تغییر نمی‌دهد.
+
+تا زمانی که Release Verification، Runtime Identity Verification، Inventory Scan و Distribution Ownership Verification در ترتیب مورد توافق به‌صورت یکپارچه و تحت کنترل تغییرناپذیری Environment اجرا نشده‌اند، این مرحله مجوز فعال‌سازی Runtime v2 نیست.
+
