@@ -3,11 +3,22 @@ from __future__ import annotations
 import importlib
 import sys
 import uuid
+from dataclasses import replace
 from importlib.abc import MetaPathFinder
+from types import SimpleNamespace
 
 import pytest
 
-from manifest_core.activation_gate import VerifiedRuntimeBundle
+from manifest_core.activation_gate import (
+    RuntimeActivationError, RuntimeActivationGate, VerifiedRuntimeBundle,
+)
+from manifest_core.distribution_ownership import DistributionOwnershipResult
+from manifest_core.inventory_scanner import InventoryScanResult
+from manifest_core.preflight import PythonRuntimePreflightResult
+from manifest_core.release_verifier_v2 import VerifiedReleaseV2
+from manifest_core.runtime_identity import (
+    PythonRuntimeIdentity, RuntimeIdentityVerification,
+)
 from manifest_core.verified_import import (
     VerifiedModuleFinder, VerifiedModuleLoadError,
 )
@@ -15,25 +26,50 @@ from manifest_core.verified_import import (
 
 def make_bundle(prefix=None):
     root = prefix or ("_ilan_verified_" + uuid.uuid4().hex)
-    return VerifiedRuntimeBundle(
-        build_id="finder-test",
-        runtime_id="runtime-test",
-        environment_id="environment-test",
+    identity = PythonRuntimeIdentity(
+        implementation="CPython", version="3.10.12", cache_tag="cpython-310",
+        sys_platform="linux", machine="x86_64", soabi="cpython-310-x86_64-linux-gnu",
+        executable="/opt/ilan/.venv/bin/python3.10", prefix="/opt/ilan/.venv",
+    )
+    manifest = {
+        "build_id": "finder-test",
+        "python_runtime": {
+            "runtime_id": "runtime-test", "environment_id": "environment-test",
+            "identity": identity.as_dict(),
+            "modules": [
+                {"module_name": root, "artifact_id": "root", "kind": "package"},
+                {"module_name": root + ".pkg", "artifact_id": "package", "kind": "package"},
+                {"module_name": root + ".pkg.child", "artifact_id": "child", "kind": "module"},
+                {"module_name": root + ".broken", "artifact_id": "broken", "kind": "module"},
+            ],
+            "resources": [],
+        },
+    }
+    release = VerifiedReleaseV2(
+        release_path="/unused", manifest=manifest, inventory={},
+        manifest_sha256="a" * 64, signature_sha256="b" * 64,
         artifacts={
-            "root": b"VALUE = 41\n",
-            "package": b"from .child import VALUE as CHILD_VALUE\nVALUE = CHILD_VALUE + 1\n",
-            "child": b"VALUE = 41\n",
-            "broken": b"raise RuntimeError('execution failed')\n",
+            "root": SimpleNamespace(content=b"VALUE = 41\\n"),
+            "package": SimpleNamespace(content=b"from .child import VALUE as CHILD_VALUE\\nVALUE = CHILD_VALUE + 1\\n"),
+            "child": SimpleNamespace(content=b"VALUE = 41\\n"),
+            "broken": SimpleNamespace(content=b"raise RuntimeError('execution failed')\\n"),
         },
-        module_artifacts={
-            root: "root",
-            root + ".pkg": "package",
-            root + ".pkg.child": "child",
-            root + ".broken": "broken",
-        },
-        resource_artifacts={},
-        package_names=frozenset({root, root + ".pkg"}),
-    ), root
+        files=("manifest.json", "manifest.sig"),
+    )
+    verification = RuntimeIdentityVerification("runtime-test", "environment-test", identity)
+    scan = InventoryScanResult(
+        environment_root=identity.prefix, environment_id="environment-test",
+        files=(), scanned_roots=(),
+    )
+    ownership = DistributionOwnershipResult(environment_scan=scan, distributions=())
+    preflight = PythonRuntimePreflightResult(release, verification, ownership)
+
+    class SameIdentity:
+        def verify(self, manifest):
+            return verification
+
+    bundle = RuntimeActivationGate(identity_verifier=SameIdentity()).authorize(preflight).claim()
+    return bundle, root
 
 
 @pytest.fixture
@@ -53,7 +89,7 @@ def test_loader_executes_exact_verified_bytes_and_sets_logical_origin(installed_
     _, root = installed_finder
     module = importlib.import_module(root)
     assert module.VALUE == 41
-    assert module.__file__ == f"verified://finder-test/root"
+    assert module.__file__ == "verified://finder-test/root"
     assert module.__spec__.origin == module.__file__
     assert module.__cached__ is None
 
@@ -67,7 +103,7 @@ def test_package_relative_import_uses_verified_child(installed_finder):
 
 
 def test_undeclared_name_in_reserved_namespace_never_falls_through(installed_finder):
-    finder, root = installed_finder
+    _, root = installed_finder
 
     class FallbackFinder(MetaPathFinder):
         called = False
@@ -99,17 +135,21 @@ def test_install_rejects_preloaded_reserved_sys_modules_name():
 
 def test_bundle_requires_declared_parent_package():
     bundle, root = make_bundle()
-    invalid = VerifiedRuntimeBundle(
-        build_id=bundle.build_id,
-        runtime_id=bundle.runtime_id,
-        environment_id=bundle.environment_id,
-        artifacts=bundle.artifacts,
+    invalid = replace(
+        bundle,
         module_artifacts={root + ".missing.child": "child"},
-        resource_artifacts={},
         package_names=frozenset(),
     )
     with pytest.raises(ValueError, match="Parent"):
         VerifiedModuleFinder(invalid)
+
+
+def test_bundle_cannot_be_forged_without_activation_gate():
+    with pytest.raises(RuntimeActivationError, match="only be issued"):
+        VerifiedRuntimeBundle(
+            build_id="forged", runtime_id="runtime", environment_id="environment",
+            artifacts={}, module_artifacts={}, resource_artifacts={},
+        )
 
 
 def test_failed_module_execution_is_not_left_in_sys_modules(installed_finder):
