@@ -68,6 +68,8 @@ def _canonical_existing_path(value: str, *, directory: bool, label: str) -> str:
     if not valid:
         expected = "directory" if directory else "regular executable file"
         raise RuntimeIdentityError({label: (expected, "wrong filesystem object type")})
+    if not directory and not os.access(resolved, os.X_OK):
+        raise RuntimeIdentityError({label: ("executable file", "execute permission is absent")})
     return resolved
 
 
