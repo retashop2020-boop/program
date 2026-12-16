@@ -55,6 +55,23 @@ def validate_manifest_v2(manifest: dict[str, Any]) -> None:
         _fail(ManifestV2ValidationError, "SCH-001", f"Manifest is not RFC 8785 canonicalizable: {exc}")
 
     _schema_errors(_MANIFEST_VALIDATOR, manifest, ManifestV2ValidationError, "SCH-001")
+    runtime_identity = manifest["python_runtime"]["identity"]
+    for field in ("executable", "prefix"):
+        value = runtime_identity[field]
+        path = PurePosixPath(value)
+        parts = value.split("/")[1:]
+        if (
+            not path.is_absolute()
+            or str(path) != value
+            or not parts
+            or any(part in {"", ".", ".."} for part in parts)
+            or value.endswith("/")
+        ):
+            _fail(
+                ManifestV2ValidationError,
+                "PYR-002",
+                f"Python Runtime {field} must be a canonical absolute POSIX path",
+            )
     artifacts = manifest["artifacts"]
     artifact_by_id = _unique_map(
         artifacts, "artifact_id", "DUP-001", "artifact ID", ManifestV2ValidationError
