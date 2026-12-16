@@ -199,7 +199,7 @@ def test_trust_key_rejects_malformed_base64(public_key):
 def test_signature_bytes_must_be_ascii():
     with pytest.raises(ManifestSignatureError, match="ASCII"):
         verify_manifest_signature(
-            valid_manifest(), b"\\xff", trusted_config(), now=NOW
+            valid_manifest(), bytes([255]), trusted_config(), now=NOW
         )
 
 
