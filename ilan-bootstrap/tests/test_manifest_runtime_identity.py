@@ -74,6 +74,10 @@ def test_verifier_rejects_each_identity_mismatch(monkeypatch, field):
         actual = PythonRuntimeIdentity(**{**actual.as_dict(), field: "PyPy"})
     elif field == "version":
         expected[field] = "3.11.0"
+    elif field == "executable":
+        expected[field] = "/opt/other/python"
+    elif field == "prefix":
+        expected[field] = "/opt/other/env"
     else:
         expected[field] = "different-value"
     monkeypatch.setattr(identity_module, "_current_python_identity", lambda: actual)
