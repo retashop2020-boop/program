@@ -85,6 +85,38 @@ def test_manifest_v2_and_inventory_valid_pair_pass():
     validate_manifest_and_inventory_v2(manifest, inventory)
 
 
+def test_runtime_only_external_dependencies_are_valid_without_tools():
+    manifest, inventory = valid_pair()
+    manifest["tools"] = []
+    manifest["dependencies"] = []
+    manifest["python_runtime"]["runtime_dependency_ids"] = ["dep-jsonschema"]
+    validate_manifest_and_inventory_v2(manifest, inventory)
+
+
+def test_manifest_v2_rejects_unknown_runtime_dependency_reference():
+    manifest, _ = valid_pair()
+    manifest["python_runtime"]["runtime_dependency_ids"] = ["missing"]
+    with pytest.raises(ManifestV2ValidationError) as exc:
+        validate_manifest_v2(manifest)
+    assert exc.value.code == "DEP-003"
+
+
+def test_manifest_v2_rejects_dependency_with_multiple_owners():
+    manifest, _ = valid_pair()
+    manifest["python_runtime"]["runtime_dependency_ids"] = ["dep-jsonschema"]
+    with pytest.raises(ManifestV2ValidationError) as exc:
+        validate_manifest_v2(manifest)
+    assert exc.value.code == "DEP-003"
+
+
+def test_manifest_v2_rejects_external_dependency_without_owner():
+    manifest, _ = valid_pair()
+    manifest["dependencies"][0]["external_dependency_ids"] = []
+    with pytest.raises(ManifestV2ValidationError) as exc:
+        validate_manifest_v2(manifest)
+    assert exc.value.code == "DEP-003"
+
+
 def test_manifest_v2_parser_accepts_valid_json_and_rejects_duplicate_keys():
     manifest, _ = valid_pair()
     assert parse_manifest_v2_json(json.dumps(manifest))["manifest_version"] == 2
@@ -180,12 +212,10 @@ def test_manifest_v2_rejects_resource_without_declared_package():
     assert exc.value.code == "RES-001"
 
 
-def test_inventory_rejects_paths_outside_scan_roots():
+def test_inventory_allows_exact_file_entries_outside_scan_roots():
     manifest, inventory = valid_pair()
-    inventory["files"][0]["path"] = "other/path.py"
-    with pytest.raises(PythonRuntimeInventoryValidationError) as exc:
-        validate_python_runtime_inventory_v1(inventory, manifest)
-    assert exc.value.code == "INV-003"
+    inventory["files"][0]["path"] = "bin/jsonschema"
+    validate_python_runtime_inventory_v1(inventory, manifest)
 
 
 def test_inventory_rejects_overlapping_scan_roots():

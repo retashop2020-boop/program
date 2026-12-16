@@ -19,6 +19,7 @@ from .inventory_scanner import (
     PythonInventoryScanner,
     _open_absolute_directory,
     _validate_parts,
+    _is_unrecorded_bytecode_cache,
 )
 from .validation_v2 import validate_manifest_and_inventory_v2
 
@@ -150,6 +151,8 @@ class DistributionOwnershipVerifier:
                                     f"{distribution_id}: RECORD must have empty hash and size "
                                     "for its own RECORD entry"
                                 )
+                        elif not row_hash and not row_size and _is_unrecorded_bytecode_cache(installed_path):
+                            pass
                         else:
                             if not row_hash or not row_size:
                                 raise DistributionOwnershipError(

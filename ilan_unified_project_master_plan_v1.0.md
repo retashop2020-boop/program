@@ -1,7 +1,7 @@
 # نقشهٔ راه یکپارچهٔ پروژهٔ Igor–Ilan
 
-**نسخه:** 3.48  
-**تاریخ:** ۱۶ دسامبر ۲۰۲۶  
+**نسخه:** 3.54  
+**تاریخ:** ۱۷ دسامبر ۲۰۲۶  
 **وضعیت:** مرجع یکپارچهٔ پروژه؛ ترکیب نقشهٔ اجرایی میزکار ایلان و یادداشت اکتشافی هسته و حافظهٔ Igor  
 **مالک پروژه و تصمیم‌گیر نهایی:** کاربر  
 **مسئول طراحی و نظارت فنی:** ایگور (ChatGPT)  
@@ -5887,3 +5887,380 @@ GitHub Actions با Python 3.10 روی Head فعلی PR شمارهٔ ۹ موفق
 **مرز پس از ادغام:** ادغام کد و آزمون‌های Manifest v2 به `main` به معنی فعال‌سازی Runtime نیست. `main.py`، Startup و مسیر Production به Lifecycle متصل نشده‌اند؛ کلید واقعی یا venv واقعی تغییر نکرده و هیچ Runtime تولیدی فعال نشده است. Gate، Finder و Import Policy صرفاً در کد و آزمون‌های مستقل موجودند.
 
 **گام بعدی:** پیش از هر اتصال به Runtime تولیدی، باید طراحی و تأیید مستقل کاربر انجام شود؛ این ادغام به‌تنهایی مجوز فعال‌سازی یا تغییر Startup محسوب نمی‌شود.
+
+
+
+### ۱۷.۸۳.۸. پیاده‌سازی Builder و Inventory برای Release v2 ــ ۱۶ دسامبر ۲۰۲۶
+
+در شاخهٔ مستقل `feature/manifest-v2-release-builder`، نخستین پیاده‌سازی عملی ساخت Release v2 انجام شد:
+
+- `manifest_core/build_v2.py`: ساخت Manifest v2 از Artifactهای جمع‌آوری‌شده؛ هش Wheelها از بایت واقعی Artifact استخراج می‌شود و Inventory به‌صورت RFC 8785 canonical به Artifact مجموعه افزوده می‌شود.
+- `manifest_core/inventory_producer.py`: تولید Inventory از فایل‌های نصب‌شده با اتکا به PEP 376 `RECORD` و `METADATA`. مسیرهای خارج از Scan Root، فایل بدون مالک، مالکیت مبهم، Hash/Size ناسازگار و فایل Metadata نامعتبر با Fail-Closed رد می‌شوند.
+- `manifest_core/release_v2.py`: امضای Manifest با Ed25519، ساخت Release در پوشهٔ موقت، Verify مستقل کامل با `ReleaseVerifierV2` و انتشار اتمیک پس از موفقیت Verify.
+- آزمون‌های جدید Builder، Inventory Producer و Release Assembler به مجموعهٔ تست افزوده شدند.
+
+**CI:** روی Commit نهایی کد `b49c327a4b63033c60c6a66a9418bcf2fdba0fc9`، GitHub Actions با Python 3.10 نتیجهٔ **312 passed in 1.77s** را گزارش کرد. اجرای قبلی روی Commit `17066bc7f36f08e521c3f66ad2ea39bdfa33204a` نیز **312 passed in 1.40s** داشت.
+
+**PR:** شمارهٔ ۱۰، عنوان `Add Manifest v2 Release builder and verified assembler`، در وضعیت Open و Draft باقی است: https://github.com/retashop2020-boop/program/pull/10. هیچ Merge انجام نشده است.
+
+**محدودیت Inventory Producer:** فایل‌های قابل اسکن باید همگی در Scan Rootهای صریح باشند و دقیقاً با RECORD توزیع‌های اعلام‌شده مالکیت‌سنجی شوند. نصب Editable یا RECORDهایی که فایل خارج از Scan Root دارند عمداً پذیرفته نمی‌شوند؛ بنابراین محیط فعلی نباید بدون بررسی به‌عنوان محیط Release استفاده شود.
+
+**مرز ایمنی:** هیچ کلید خصوصی واقعی، `trusted_keys.json` تولیدی، Release تولیدی، venv اصلی، `main.py`، Startup، Relay یا Runtime فعال تغییر نکرده است. این مرحله فقط Builder و ابزارهای تولید/اعتبارسنجی را در شاخهٔ مستقل آماده کرده است.
+
+**گام بعدی:** آماده‌سازی یک venv staging مستقل با نصب Wheelهای غیر-Editable، استخراج فهرست دقیق توزیع‌ها و Wheelهای قابل‌انتساب، سپس اجرای Inventory Producer و آزمون `DistributionOwnershipVerifier` روی همان محیط. پیش از امضای Release واقعی، محل امن نگهداری کلید خصوصی و سیاست Trust باید جداگانه تثبیت شود. هیچ فعال‌سازی Production از این ثبت نتیجه نمی‌شود.
+
+
+### ۱۷.۸۳.۹. تصویب سیاست کلید و آماده‌سازی محیط Staging ــ ۱۶ دسامبر ۲۰۲۶
+
+کاربر سیاست نگهداری کلید خصوصی را تأیید کرد: کلید Ed25519 فقط خارج از مخزن Git، در مسیر اختصاصی WSL، با مجوز دایرکتوری `700` و فایل کلید `600` نگهداری شود. کلید عمومی جداگانه در Trust Configuration ثبت خواهد شد. هیچ کلید واقعی در این مرحله تولید یا ذخیره نشده است.
+
+برای جلوگیری از تغییر محیط اصلی، فایل `ilan-bootstrap/requirements-release-staging.txt` با وابستگی‌های Runtime پین‌شده و غیر-Editable اضافه شد. دستورالعمل `ilan-bootstrap/docs/manifest-v2-release-staging.md` محیط مستقل `/home/zardakh/ilan-lab/release-staging/.venv` را با `--without-pip` تعریف می‌کند و از pip محیط اصلی فقط به‌عنوان Installer هدف‌گیرندهٔ staging استفاده می‌کند. در صورت نبود پشتیبانی pip از گزینهٔ `--python`، عملیات باید متوقف شود و هیچ fallback به نصب در venv اصلی مجاز نیست.
+
+مراحل بعدی به ترتیب: ساخت Wheelhouse، نصب آفلاین Wheelها در staging، بازبینی فهرست واقعی Distributionها، تولید Inventory با RECORD/METADATA، و اجرای مستقل `DistributionOwnershipVerifier`. فقط پس از موفقیت همهٔ این کنترل‌ها، تولید کلید واقعی و Release امضاشده مجاز خواهد بود.
+
+**وضعیت اجرا:** دستورالعمل و فایل requirements در شاخه ثبت شده‌اند؛ هنوز هیچ فرمانی روی WSL کاربر اجرا نشده، staging venv ساخته نشده و هیچ کلیدی ایجاد نشده است. Runtime اصلی، Startup، Relay و `main.py` بدون تغییرند.
+
+
+
+### ۱۷.۸۳.۱۰. هم‌ترازی Inventory با RECORD و Cacheهای Bytecode ــ ۱۶ دسامبر ۲۰۲۶
+
+در شاخهٔ `feature/manifest-v2-release-builder`، Producer، Scanner و Verifier برای مدیریت فایل‌های Bytecode با سیاست یکسان اصلاح شدند:
+
+- ورودی `.pyc` که صریحاً در RECORD ثبت شده باشد، همچنان باید در محیط موجود باشد و به Inventory تعلق بگیرد؛ برای این ورودی، خالی‌بودن هم‌زمان Hash و Size پذیرفته می‌شود.
+- فایل‌های `.pyc` موجود ولی ثبت‌نشده در RECORD، Cacheهای قابل‌بازسازی تلقی می‌شوند و از Inventory کنار گذاشته می‌شوند. Scanner نیز همین فایل‌های ثبت‌نشده را نادیده می‌گیرد تا Producer و Verifier هم‌رفتار بمانند.
+- فایل‌های عادی همچنان باید Hash و Size معتبر داشته باشند؛ خالی‌بودن یکی از این دو یا هر دو برای فایل عادی رد می‌شود.
+- مسیرهای RECORD که از Scan Root خارج می‌شوند همچنان Fail-Closed رد می‌شوند. مسیرهای ناسازگار `../../bin/...` ناشی از نصب Target به‌صورت حدسی به `site-packages/bin` نگاشت نمی‌شوند.
+- برای هر فایل ثبت‌شده، وجود فایل، Hash/Size در موارد الزامی، مالکیت یکتا و تطبیق دقیق مجموعهٔ فایل‌ها همچنان کنترل می‌شود.
+
+**آزمون‌ها و CI:** شش آزمون جدید برای رفتار Bytecode و Hash/Size در Producer و Verifier اضافه شد. GitHub Actions روی Commit `d491dd27037c2c38269ed12551b7b70b4e581304` با Python 3.10 نتیجهٔ **318 passed in 1.62s** را گزارش کرد.
+
+**محدودیت Staging:** نصب فعلی که RECORDهای آن مسیرهای `../../bin/...` را ثبت کرده‌اند، هنوز برای تولید Inventory قابل‌قبول نیست. باید روش نصب در محیط staging مستقل طوری بازبینی شود که RECORD و محل واقعی اسکریپت‌ها با یکدیگر سازگار باشند؛ هیچ مسیر ناسازگاری با حدس یا استثنای Resolver پذیرفته نمی‌شود.
+
+**مرز ایمنی:** تغییرات فقط در شاخهٔ PR #10 ثبت شده‌اند. PR همچنان Open و Draft است و Merge نشده. محیط Staging موجود دست‌نخورده باقی مانده؛ venv اصلی، `main.py`، Startup، Relay، Runtime فعال و کلید خصوصی واقعی تغییری نکرده‌اند. تولید کلید تا عبور موفق از Inventory و Verifier مستقل متوقف می‌ماند.
+
+
+
+### ۱۷.۸۳.۱۱. محدودسازی Bytecode Cache و بازبینی وضعیت PR ــ ۱۶ دسامبر ۲۰۲۶
+
+بازبینی امنیتی تکمیلی نشان داد استثنای فایل‌های Bytecode ثبت‌نشده نباید به هر فایل دارای پسوند `.pyc` تعمیم یابد. سیاست در شاخهٔ PR #10 محدود شد:
+
+- فقط فایل `.pyc` ثبت‌نشده در مسیر `__pycache__` به‌عنوان Cache قابل‌بازسازی از Inventory کنار گذاشته می‌شود.
+- فایل Bytecode ثبت‌نشده خارج از `__pycache__` همچنان فایل بدون مالک است و Producer و Scanner آن را رد می‌کنند.
+- فایل `.pyc` که صریحاً در RECORD آمده باشد، حتی اگر در مسیر دیگری باشد، باید موجود باشد و مالکیت آن بررسی شود؛ Hash و Size خالی برای چنین ورودی‌ای طبق PEP 376 پذیرفته می‌شود.
+- تست‌های مستقل Producer و Scanner برای رد Bytecode ثبت‌نشده خارج از `__pycache__` اضافه شدند.
+
+**CI:** GitHub Actions روی Commit `fa63d106c515cfef3ba95836fe8bf4c0eae4fd6d` با Python 3.10 نتیجهٔ **320 passed in 1.28s** را گزارش کرد.
+
+**وضعیت PR:** PR #10 همچنان Open و Draft است. مقایسه با `main` نشان داد شاخه ۱۹ Commit جلوتر و صفر Commit عقب‌تر است؛ وضعیت Mergeability نیز در بررسی بعدی `true` گزارش شد. این فقط وضعیت فنی GitHub است و مجوز Merge محسوب نمی‌شود.
+
+**گام بعدی Staging:** محیط نصب قبلی با `pip --target` به‌دلیل ناسازگاری مسیرهای اسکریپت در RECORD برای Inventory قابل‌قبول نیست. محیط جدید و مستقل باید با نصب مستقیم در venv هدف ساخته شود؛ سپس مسیرهای RECORD، محل اسکریپت‌ها و Scan Rootهای دقیق بررسی شوند. تا زمانی که همهٔ فایل‌های ثبت‌شده قابل‌ردیابی و مالکیت‌سنجی نباشند، Inventory نهایی و کلید واقعی تولید نمی‌شود.
+
+**مرز ایمنی:** محیط قبلی `release-staging`، venv اصلی، Runtime فعال، `main.py`، Startup، Relay و کلید خصوصی بدون تغییر باقی مانده‌اند. PR #10 ادغام نشده است.
+
+
+### ۱۷.۸۳.۱۲. فایل‌های RECORD-owned خارج از Scan Root ــ ۱۶ دسامبر ۲۰۲۶
+
+بازبینی محیط release-staging-direct نشان داد برخی Distributionها مانند cffi و jsonschema فایل اجرایی را در .venv/bin نصب می‌کنند، درحالی‌که RECORD آن‌ها مسیر نسبی‌ای از site-packages به bin ثبت می‌کند. افزودن کل bin به Scan Roots امن نیست؛ زیرا این پوشه علاوه بر فایل‌های متعلق به Wheel، شامل Symlinkهای Interpreter و فایل‌های فعال‌سازی بدون مالکیت Distribution است.
+
+در شاخهٔ PR #10، سیاست دقیق‌تری پیاده‌سازی شد:
+
+- Scan Roots همچنان فقط پوشه‌های صریح نصب Distributionها را به‌صورت بازگشتی پیمایش می‌کنند.
+- اگر RECORD یک فایل دقیق خارج از Scan Roots را معرفی کند، Producer فقط همان مسیر را از زیر Environment Root باز می‌کند؛ هیچ فهرست‌برداری یا پیمایش بازگشتی از پوشهٔ والد انجام نمی‌شود.
+- بازکردن مسیر با کنترل O_NOFOLLOW در تمام اجزای مسیر، بررسی Regular File و تطبیق هویت فایل در لحظهٔ بازکردن انجام می‌شود. Symlink در فایل نهایی یا مسیر والد Fail-Closed رد می‌شود.
+- Inventory و Scanner امکان ثبت و بررسی مسیرهای دقیق خارج از Scan Roots را دارند؛ Verifier مستقل همچنان تطبیق کامل مجموعهٔ RECORD، مالکیت یکتا، Hash و Size را کنترل می‌کند.
+- مسیر خارج از Environment Root، فایل مفقود، فایل غیرعادی و مالکیت مبهم رد می‌شوند. کل bin، فایل‌های activation و Symlinkهای Python به‌طور خودکار وارد Inventory نمی‌شوند.
+
+**آزمون‌ها:** تست‌های Producer، Scanner و Distribution Ownership برای فایل اجرایی ثبت‌شده بیرون Scan Root و رد Symlink اضافه یا اصلاح شدند. CI برای Commit فعلی در زمان ثبت این یادداشت در حال اجراست؛ نتیجهٔ نهایی پس از تکمیل Workflow ثبت خواهد شد.
+
+**وضعیت Staging:** محیط release-staging-direct و محیط قبلی برای تشخیص محفوظ می‌مانند. این تغییر کد به‌تنهایی به معنی موفقیت Inventory واقعی آن محیط نیست؛ اجرای Producer و Verifier روی همان محیط و بررسی کامل خروجی هنوز لازم است.
+
+**مرز ایمنی:** تغییرات فقط در شاخهٔ PR #10 انجام شده‌اند. PR همچنان Open و Draft است و Merge نشده. هیچ کلید خصوصی واقعی، venv اصلی، main.py، Startup، Relay یا Runtime فعال تغییر نکرده است.
+
+
+### ۱۷.۸۳.۱۳. نتیجهٔ نخستین CI برای تغییر Scan Root ــ ۱۶ دسامبر ۲۰۲۶
+
+نخستین Workflow مربوط به پیاده‌سازی فایل‌های RECORD-owned خارج از Scan Root در مرحلهٔ جمع‌آوری تست متوقف شد؛ علت، درج اشتباه newline در import یکی از فایل‌های تست بود و هنوز هیچ Assertion اجرا نشده بود. Import اصلاح شد و انتظار خطای تست Symlink نیز با نوع خطای واقعی Scanner هماهنگ شد.
+
+در زمان ثبت این یادداشت، برای Head اصلاح‌شده نتیجهٔ CI تازه‌ای مشاهده نشده است؛ بنابراین این اصلاح هنوز CI-verified محسوب نمی‌شود. اجرای موفق کل مجموعهٔ تست‌ها شرط ادامهٔ پذیرش این تغییر است. محیط Staging و Runtime اصلی تغییری نکرده‌اند و PR #10 همچنان Draft و Merge‌نشده باقی می‌ماند.
+
+
+
+### ۱۷.۸۳.۱۴. پذیرش CI برای فایل‌های RECORD-owned خارج از Scan Root ــ ۱۶ دسامبر ۲۰۲۶
+
+پس از اصلاح دو مورد ناسازگار در تست‌ها، اجرای کامل GitHub Actions روی Commit `70db1078d0d4c5f8756bcd59d9485ce2fefcfb1c` با Python 3.10 موفق شد: **۳۲۶ passed in 1.65s**.
+
+دو اصلاح انجام‌شده:
+- تست اعتبارسنجی Inventory اکنون ثبت یک مسیر دقیق خارج از Scan Roots را می‌پذیرد؛ مسیرهای غیر canonical و خارج از Environment Root همچنان با Fail-Closed رد می‌شوند.
+- Producer خطای مسیر ناامن RECORD را به خطای دامنه‌ای `InventoryProductionError` تبدیل می‌کند تا قرارداد خطا در مرز Producer پایدار باشد.
+
+**وضعیت PR:** PR #10 همچنان Open و Draft است؛ GitHub در بررسی فعلی `mergeable=true` گزارش می‌کند. هیچ Merge انجام نشده است.
+
+**گام بعدی:** همگام‌سازی محیط محلی با Head موفق CI، سپس اجرای Inventory Producer و DistributionOwnershipVerifier روی `release-staging-direct` با فهرست دقیق Distributionها و Scan Rootهای واقعی. تا موفقیت هر دو مرحله، تولید کلید خصوصی واقعی و Release امضاشده متوقف است.
+
+**مرز ایمنی:** هیچ تغییر در venv اصلی، Runtime فعال، `main.py`، Startup، Relay یا کلید خصوصی انجام نشده است. پوشه‌های Staging خارج از Git باقی می‌مانند.
+
+
+### ۱۷.۸۳.۱۵. تفکیک مالکیت وابستگی‌های Runtime و Tool ــ ۱۶ دسامبر ۲۰۲۶
+
+برای پشتیبانی از Release محیط Python بدون ساخت Tool صوری، قرارداد Manifest v2 در شاخهٔ PR #10 به‌صورت افزایشی گسترش یافت:
+
+- فیلد اختیاری `python_runtime.runtime_dependency_ids` وابستگی‌های مشترک سطح Runtime را با شناسهٔ External Dependency مشخص می‌کند. اختیاری‌بودن آن، سازگاری Manifestهای v2 قبلی را حفظ می‌کند.
+- وابستگی‌های اختصاصی هر Tool همچنان در `dependencies[].external_dependency_ids` باقی می‌مانند.
+- هر External Dependency باید دقیقاً در یکی از دو Scope سطح Runtime یا Tool ارجاع شود؛ ارجاع ناشناخته، ارجاع هم‌زمان در هر دو Scope و وابستگی بدون مالک با کد `DEP-003` رد می‌شوند.
+- Builder فهرست Runtime Dependency را از ورودی صریح دریافت و مرتب می‌کند؛ برای Release دارای وابستگی‌های Runtime و بدون Tool، آرایه‌های `tools` و `dependencies` می‌توانند خالی باشند.
+- `compute_shared_runtime_fingerprint` اکنون Wheel/نسخه/هویت وابستگی‌های Runtime و وابستگی‌های اختصاصی Tool را نیز در Fingerprint اجرای Tool وارد می‌کند. مسیر Fingerprint برای Manifest v1 همچنان Validator نسخهٔ ۱ را نگه می‌دارد و Manifest v2 را با Validator نسخهٔ ۲ می‌سنجد.
+
+**آزمون‌ها:** تست‌های جدید برای Release بدون Tool، ارجاع Runtime نامعتبر، Scope تکراری، External Dependency بدون مالک و تغییر Fingerprint در اثر تغییر Wheelهای Runtime و Tool افزوده شدند.
+
+**CI:** GitHub Actions روی Commit `da37b53526cfaf424e23418c7f86fc6808bba1e6`، Workflow «Ilan Bootstrap Tests»، Job `pytest` با نتیجهٔ **Success** پایان یافت. این نتیجه، آزمون کامل شاخه را برای همین Commit تأیید می‌کند.
+
+**وضعیت PR:** PR #10 همچنان Open و Draft است و Merge نشده است. این تغییر فقط Schema/Builder/Validator/Fingerprint و تست‌ها را در شاخهٔ توسعه دربرمی‌گیرد.
+
+**گام بعدی:** ساخت Manifest Staging با قرار دادن تمام وابستگی‌های مشترک واقعاً نصب‌شده در `runtime_dependency_ids` و اجرای مجدد `DistributionOwnershipVerifier` روی همان محیط. تا عبور مستقل Producer و Verifier، کلید خصوصی واقعی و Release امضاشده تولید نمی‌شوند.
+
+**مرز ایمنی:** Manifest v1، `main.py`، Startup، Relay، Runtime فعال، venv اصلی و کلیدها تغییر نکرده‌اند. هیچ Merge یا فعال‌سازی Production انجام نشده است.
+
+
+
+### ۱۷.۸۳.۱۶. ممیزی مستقل Preview و مالکیت Staging ــ ۱۶ دسامبر ۲۰۲۶
+
+ممیزی مستقل Manifest v2 Preview در محیط مجزای `release-staging-direct` تکمیل شد. نتیجه‌ها فقط به همین Preview و محیط Staging مربوط‌اند و به معنی Release امضاشده یا تأیید Production نیستند.
+
+**Manifest و Inventory:**
+- Schema و اعتبارسنجی Manifest/Inventory موفق شد؛ Manifest به‌صورت Canonical ذخیره شده و Hash خام فایل Inventory با Hash ثبت‌شده برای Artifact آن برابر است.
+- Inventory شامل ۴۸۸ فایل در Scan Root صریح `lib/python3.10/site-packages` و ۱۱ Distribution است.
+- هویت Interpreter و Runtime با محیط Staging تطبیق داده شد؛ Source Commit در Manifest برابر Head شاخهٔ ممیزی‌شده است.
+
+**Artifactهای Wheel:**
+- ۱۱ Wheel بدون حذف یا جابه‌جایی فایل‌های مبدأ، به `release-staging-direct/wheelhouse` کپی شدند.
+- SHA-256 هر ۱۱ Wheel با Artifact متناظر Manifest برابر است.
+- آزمون ZIP هر ۱۱ Wheel موفق بود و هر کدام دقیقاً یک فایل `dist-info/METADATA` داشتند.
+- نام Distribution و نسخهٔ Metadata با Manifest پس از نرمال‌سازی نام Distribution مطابق است؛ هر ۱۱ مورد تأیید شدند.
+
+**مالکیت Inventory:**
+- اجرای مستقل `DistributionOwnershipVerifier` روی venv هدف موفق شد.
+- هر ۱۱ Distribution شناسایی و تأیید شدند؛ مجموعاً ۴۸۸ فایل اسکن‌شده با RECORDها تطبیق یافتند.
+- فایل بدون مالک، مالکیت مبهم یا اختلاف Hash/Size گزارش نشد.
+
+**آزمون‌ها و CI:**
+- پنج ماژول تست Builder، Validation، Fingerprints، Inventory Producer و Distribution Ownership در محیط محلی با نتیجهٔ **۶۵ passed in 0.44s** اجرا شدند.
+- GitHub Actions، Workflow «Ilan Bootstrap Tests» روی Head فعلی `37d98db758c6612e81bdf4b538a3cc1a145ed1e5` با Run ID `49833703499` موفق شد.
+
+**محدودیت امضا و گام بعدی:**
+- Preview فعلی عمداً امضای رمزنگاری‌شده ندارد؛ مقدار `key_id=staging-preview-unverified` صرفاً Metadata است و امضای واقعی محسوب نمی‌شود.
+- اجرای Release Verification نهایی شامل Trust و امضای Ed25519 انجام نشده است. تولید کلید خصوصی، امضا و هرگونه انتشار تا تأیید مستقل مالکیت و اخذ مجوز جداگانه برای فاز کلید/امضا متوقف می‌ماند.
+- این ممیزی فقط صحت اجزای بدون امضا را تأیید می‌کند؛ تأیید Trust، امضای نهایی و انتشار همچنان خارج از دامنهٔ این مرحله‌اند.
+
+**وضعیت و مرز ایمنی:** تغییرات مستندشده مربوط به شاخهٔ `feature/manifest-v2-release-builder` و Staging مستقل‌اند. PR #10 همچنان Open و Draft است و Merge نشده. venv اصلی، Runtime فعال، `main.py`، Startup، Relay و کلید خصوصی تغییر نکرده‌اند. Wheelhouse مبدأ نیز حفظ شده است.
+
+### ۱۷.۸۳.۱۷. ساخت و تأیید مستقل Release امضاشده در Staging ــ ۱۶ دسامبر ۲۰۲۶
+
+فاز تولید کلید و امضای Staging پس از تأیید مستقل Inventory و مالکیت آغاز شد. این ثبت فقط به Release آزمایشی در مسیر release-staging-direct مربوط است و مجوز Merge یا فعال‌سازی Production نیست.
+
+**کلید و Trust:**
+- کلید Ed25519 واقعی در WSL و خارج از مخزن Git ساخته شد: /home/zardakh/.local/share/ilan/manifest-v2-staging-keys/manifest-v2-staging-ed25519.pem.
+- مجوز پوشهٔ کلیدها 700 و مجوز فایل کلید خصوصی 600 مشاهده شد. کلید خصوصی در خروجی‌ها چاپ نشد.
+- Trust Configuration مستقل در trusted-keys-v1.json با مجوز 600 ایجاد و با parse_trusted_keys_json اعتبارسنجی شد.
+- شناسهٔ کلید: ilan-staging-direct-ed25519-20261216. کلید عمومی با SHA-256 برابر f838d8f4bd7780678e15067b53c112c27c5a3f581928cbbb11f472a0f7579a6c ثبت شد. کلید خصوصی خارج از Git باقی ماند.
+
+**ساخت Release:**
+- هر ۱۲ Artifact اعلام‌شده در Preview، شامل ۱۱ Wheel و Inventory، در Staging موجود بودند و SHA-256 همگی با Manifest Preview مطابقت داشت.
+- ArtifactCollector فایل‌های واقعی را جمع‌آوری کرد و ManifestV2Builder، BuildResultV2 را با همان محتوای Preview بازسازی کرد؛ Manifest بازسازی‌شده دقیقاً به‌جز signing.key_id با Preview برابر بود. Inventory و Manifest هر دو Canonical بودند.
+- ReleaseV2Assembler Release را در مسیر جدید release-staging-direct/releases/ilan-staging-direct-release-20261216 ساخت، امضای Ed25519 را تولید کرد و پیش از انتشار در مقصد، ReleaseVerifierV2 را روی درخت Staging اجرا کرد.
+- نتیجهٔ اولیهٔ Assembler: VERIFIER_STATUS PASS، تعداد Artifactهای تأییدشده ۱۲ و تعداد فایل‌های Inventory برابر ۴۸۸.
+- SHA-256 فایل Manifest نهایی: a569cd7378c4b9e7f8deddb89182ee4fb6c01fd68e3695dc3e1d8d31a462e8a0.
+- SHA-256 فایل Signature: 126a9dbb776a7a833f8af76f30b56bb5107c22a9ea789acc7be422ab783f58cd.
+
+**تأیید مستقل در فرایند تازه:**
+- در اجرای جداگانهٔ Python، فقط Trust Configuration عمومی و فایل‌های Release خوانده شدند؛ کلید خصوصی بارگذاری نشد.
+- ReleaseVerifierV2 نتیجهٔ FRESH_PROCESS_VERIFY PASS داد؛ شناسهٔ کلید صحیح، ۱۲ Artifact و ۴۸۸ فایل Inventory دوباره تأیید شدند.
+
+**مرز اعتبار و ایمنی:**
+- این نتیجه ساخت و اعتبارسنجی رمزنگاری‌شدهٔ یک Release در Staging را اثبات می‌کند؛ نصب یا فعال‌سازی در Runtime عملیاتی، انتشار عمومی و آزمون Rollback را اثبات نمی‌کند.
+- Preview و Inventory مبدأ حفظ شدند. Runtime فعال، venv اصلی، main.py، Startup و Relay تغییر نکردند.
+- PR #10 در شاخهٔ feature/manifest-v2-release-builder همچنان Open و Draft باقی می‌ماند؛ هیچ Merge یا انتشار Production انجام نشده است.
+
+
+### ۱۷.۸۳.۱۸. ممیزی نهایی ساختار، مجوزها و هش‌های Release ــ ۱۶ دسامبر ۲۰۲۶
+
+پس از ساخت Release امضاشده، ممیزی نهایی فقط‌خواندنی روی مسیر `release-staging-direct/releases/ilan-staging-direct-release-20261216` انجام شد. این بررسی هیچ فایلی را تغییر نداد.
+
+**ساختار و نوع فایل‌ها:**
+- درخت Release شامل پوشه‌های اصلی، `inventory` و `wheelhouse`، به‌همراه `manifest.json` و `manifest.sig` است.
+- دقیقاً ۱۴ فایل Regular وجود دارد: Manifest، Signature، یک Runtime Inventory و ۱۱ Wheel.
+- جست‌وجوی بازگشتی با `find -type l` هیچ Symlinkای پیدا نکرد.
+- اندازهٔ Signature برابر ۸۸ بایت و اندازهٔ Inventory برابر ۹۵٬۸۳۰ بایت مشاهده شد.
+
+**مالکیت و مجوزها:**
+- مالک و گروه پوشه‌ها و فایل‌های بررسی‌شده `zardakh:zardakh` است.
+- مجوز پوشهٔ ریشهٔ Release برابر `700` است.
+- مجوز `manifest.json`، `manifest.sig`، `inventory/python-runtime.json` و هر ۱۱ Wheel برابر `644` مشاهده شد؛ بنابراین فایل‌ها برای کاربران محلی دیگر قابل خواندن‌اند، اما نوشتن برای گروه و سایر کاربران مجاز نیست.
+- محدودسازی خواندن فایل‌ها به مالک، در صورت نیاز سیاست Staging، تصمیمی جداگانه است و در این ممیزی هیچ تغییری اعمال نشد.
+
+**تطبیق هش Artifactها:**
+- SHA-256 خام هر ۱۱ Wheel و فایل `inventory/python-runtime.json` با مقدار متناظر در Manifest نهایی برابر بود: **۱۲ از ۱۲ MATCH**.
+- SHA-256 فایل Manifest نهایی: `a569cd7378c4b9e7f8deddb89182ee4fb6c01fd68e3695dc3e1d8d31a462e8a0`.
+- SHA-256 فایل Signature: `126a9dbb776a7a833f8af76f30b56bb5107c22a9ea789acc7be422ab783f58cd`.
+- خروجی نهایی بررسی: `ALL_ARTIFACT_HASHES_MATCH True`.
+
+**جمع‌بندی و مرز اعتبار:**
+- ساختار، تعداد فایل‌ها، نبود Symlink، مالکیت و مجوزهای مشاهده‌شده و تطبیق هش ۱۲ Artifact تأیید شدند.
+- این ممیزی همراه با نتیجهٔ قبلی `FRESH_PROCESS_VERIFY PASS` شواهد ساخت و صحت Release امضاشده در Staging را تکمیل می‌کند؛ اما نصب، Rollback، فعال‌سازی Runtime عملیاتی یا انتشار Production را تأیید نمی‌کند.
+- هیچ تغییری در Release، کلید خصوصی، Trust، venv اصلی، Runtime فعال، `main.py`، Startup یا Relay انجام نشد.
+- PR #10 همچنان در شاخهٔ `feature/manifest-v2-release-builder` و در وضعیت Open/Draft و Merge‌نشده نگه داشته می‌شود؛ این ثبت مستندات مجوز Merge یا Rollout نیست.
+
+
+### ۱۷.۸۳.۱۹. اصلاح Bytecode Cache و تأیید مستقل Release امضاشده ــ ۱۶ دسامبر ۲۰۲۶
+
+**اصلاح کد و آزمون‌ها:**
+- در Commit `ca66884` با پیام `Exclude bytecode caches from manifest ownership`، فایل‌های `.pyc` داخل `__pycache__` از Inventory امضاشده و مجموعهٔ فایل‌های تحت مالکیت Distribution کنار گذاشته می‌شوند؛ در عین حال مسیرهای ثبت‌شدهٔ RECORD همچنان از نظر تکراری‌بودن اعتبارسنجی می‌شوند.
+- آزمون‌های هدف مالکیت Distribution و Inventory و سپس کل مجموعهٔ Manifest با نتیجهٔ **۲۲۹ passed in 0.99s** موفق شدند. `git diff --check` نیز بدون خطا پایان یافت.
+- Commit روی شاخهٔ `feature/manifest-v2-release-builder` ثبت شد. تغییرات Track‌شدهٔ دیگری باقی نماند؛ دو پوشهٔ Staging خارج از Git و دست‌نخورده باقی ماندند.
+
+**تأیید Release موجود در Staging ــ فقط‌خواندنی:**
+- Release در مسیر `release-staging-direct/releases/ilan-staging-direct-release-20261216` با Trust Configuration محلی و کلید فعال `ilan-staging-direct-ed25519-20261216` به‌وسیلهٔ `ReleaseVerifierV2.verify` بررسی شد.
+- نتیجهٔ اجرای واقعی Verifier: **`RELEASE_VERIFY_OK VerifiedReleaseV2`**. بنابراین امضای Ed25519 با کلید مورد اعتماد معتبر بود؛ Manifest v2 و Canonical بودن آن، مجموعهٔ دقیق فایل‌های Release، Hash Artifactها، Wheelها و کنترل‌های Inventory/Runtime نیز از مسیر Verifier عبور کردند.
+- این نتیجه تأیید رمزنگاری‌شدهٔ همین بستهٔ Staging است؛ نصب، Rollback، فعال‌سازی Runtime عملیاتی یا انتشار Production را اثبات نمی‌کند.
+
+**شناسهٔ منشأ و وضعیت انتشار:**
+- مقدار `source_commit` داخل Manifest برابر `37d98db758c6612e81bdf4b538a3cc1a145ed1e5` است؛ Commit فعلی کد Release Builder برابر `ca66884` است. این دو شناسه لزوماً به یک مخزن/نقش اشاره نمی‌کنند؛ پیش از هر انتشار نهایی باید معنای دقیق `source_commit` و رابطهٔ آن با سورس بسته مستند و تأیید شود. این تفاوت به‌تنهایی شکست Verifier نیست.
+- PR #10 در شاخهٔ `feature/manifest-v2-release-builder` همچنان Open و Draft و Merge‌نشده باقی می‌ماند. این تأیید مجوز Merge یا Rollout نیست.
+- Stagingها، کلید خصوصی و Trust، venv اصلی، Runtime فعال، `main.py`، Startup و Relay تغییر نکردند.
+
+
+### ۱۷.۸۳.۲۰. بررسی منشأ source_commit و رابطهٔ تاریخی با Builder ــ ۱۶ دسامبر ۲۰۲۶
+
+برای رفع ابهام ثبت‌شده در بخش ۱۷.۸۳.۱۹، مقدار `source_commit` در Release موجود با تاریخچهٔ Git مخزن `retashop2020-boop/program` بررسی شد:
+
+- مقدار Manifest، یعنی `37d98db758c6612e81bdf4b538a3cc1a145ed1e5`، در مخزن محلی `ilan-bootstrap` یک Commit معتبر است؛ عنوان آن `Document runtime dependency ownership in Manifest v2` و شاخهٔ مرجع مشاهده‌شده `origin/feature/manifest-v2-release-builder` است.
+- بررسی `git merge-base --is-ancestor 37d98db... ca66884` با کد خروج صفر پایان یافت؛ بنابراین Commit ثبت‌شده در Manifest جدّ Commit فعلی Builder یعنی `ca66884` است. این اختلاف زمانی با تاریخچهٔ همان شاخه سازگار است و به‌تنهایی مغایرت یا خرابی Release محسوب نمی‌شود.
+- کد `ManifestV2Builder` مقدار `source_commit` را مستقیماً از `spec["source_commit"]` به Manifest منتقل می‌کند؛ این Builder آن را از Git استخراج یا با HEAD مقایسه نمی‌کند. جست‌وجوی سورس پایتون، تنظیمات و اسکریپت‌های متنی در `/home/zardakh/ilan-lab` نیز محل دیگری برای تولید این مقدار نشان نداد.
+- **مرز نتیجه:** رابطهٔ تاریخی دو Commit اثبات شد؛ اما این بررسی به‌تنهایی ثابت نمی‌کند تمام Artifactهای Release دقیقاً از درخت سورس همان Commit ساخته شده‌اند یا قرارداد معنایی `source_commit` در فرایند بیرونی ساخت چیست. برای چنین ادعایی باید ورودی واقعی `spec` و منشأ ساخت Artifactها قابل ردیابی باشد.
+
+**تصمیم عملی:** Release موجود در Staging به‌دلیل این اختلاف بازسازی یا دوباره امضا نمی‌شود؛ نتیجهٔ موفق `ReleaseVerifierV2` همچنان معتبر و محدود به همان بسته است. وضعیت بسته همچنان `staging preview` است و هیچ ادعای نصب، Rollback، فعال‌سازی Production یا انتشار عمومی مطرح نیست.
+
+**مرز ایمنی:** فقط همین سند در شاخهٔ `feature/manifest-v2-release-builder` به‌روزرسانی می‌شود. PR #10 همچنان Open/Draft و Merge‌نشده می‌ماند؛ Release، Staging، کلید خصوصی، Trust و Runtime فعال تغییر نمی‌کنند.
+
+
+### ۱۷.۸۳.۲۱. ردیابی قطعی منشأ source_commit و بررسی GitHub ــ ۱۶ دسامبر ۲۰۲۶
+
+ابهام بخش ۱۷.۸۳.۲۰ با بازیابی فرمان واقعی ساخت Preview از سابقهٔ اجرای همان مرحله برطرف شد:
+
+- در ساخت Preview، ورودی `spec["source_commit"]` صریحاً با اجرای `subprocess.check_output(["git", "-C", "/home/zardakh/ilan-lab", "rev-parse", "HEAD"], text=True).strip()` تعیین شده بود؛ بنابراین مقدار از HEAD مخزن Git ریشهٔ `/home/zardakh/ilan-lab` در زمان ساخت خوانده شده است، نه از HEAD پوشهٔ ماژول Builder، مقدار ثابت یا Manifest قبلی.
+- خروجی ثبت‌شدهٔ همان اجرا `37d98db758c6612e81bdf4b538a3cc1a145ed1e5` بود. این Commit در تاریخچهٔ همان مخزن معتبر است و عنوان آن `Document runtime dependency ownership in Manifest v2` است.
+- بررسی محلی `git merge-base --is-ancestor 37d98db... ca66884` با کد خروج صفر پایان یافت؛ پس Commit زمان ساخت، جدّ Commit بعدی `ca66884` است. این ترتیب با ثبت Release از سورس موجود در زمان ساخت و سپس اصلاح Bytecode Cache در Builder سازگار است.
+- Preview با `ManifestV2Builder().build(spec, collected, inv)` ساخته شد. Manifest نهایی Release امضاشده بعداً از همان Preview بازسازی شد و طبق ثبت مرحلهٔ Assembler، به‌جز `signing.key_id` با آن برابر بود؛ در نتیجه `source_commit` در Release امضاشده همان شناسهٔ زمان ساخت Preview را حفظ کرده است.
+- **مرز ادعا:** اکنون منشأ و روش تعیین مقدار فیلد قطعی است. این فیلد شناسهٔ Git HEAD مخزن سورس در زمان ساخت Preview را ثبت می‌کند؛ به‌تنهایی گواهی مستقلِ بازتولیدپذیری Wheelها از سورس یا منشأ تک‌تک بایت‌های محیط نصب‌شده نیست.
+
+**بررسی GitHub:** پس از ثبت بخش ۱۷.۸۳.۲۰، Commit مستندات `45769b1c46c0ceb69cd222b4c273d0c8685eeb4f` روی Head شاخهٔ PR #10 قرار داشت. GitHub Actions، Job `pytest` را روی همین Head با نتیجهٔ **Success** در Run `49888775871` تکمیل کرد. وضعیت PR #10 هنگام بررسی: Open، Draft، Mergeable و Merge‌نشده.
+
+**نتیجه و مرز ایمنی:** ابهام منشأ `source_commit` رفع شد؛ نیازی به بازسازی یا امضای مجدد Release موجود صرفاً به‌دلیل اختلاف شناسه‌ها نیست. Release همچنان فقط یک بستهٔ Staging تأییدشده است، نه Production Release. هیچ Merge، نصب، Rollback یا فعال‌سازی Runtime انجام نشد و Staging، کلید خصوصی، Trust و Runtime فعال دست‌نخورده ماندند.
+
+
+### ۱۷.۸۳.۲۲. تکمیل CI روی Head نهایی PR #10 و بازبینی وضعیت GitHub ــ ۱۶ دسامبر ۲۰۲۶
+
+پس از ثبت ردیابی منشأ `source_commit`، اجرای GitHub Actions مربوط به PR #10 روی Head برابر با `f34ce7b8b59b6bb70c43f0563c28981fdae13cf1` تکمیل شد:
+
+- Workflow: `Ilan Bootstrap Tests`
+- Run: `49889353815`، رویداد `pull_request`
+- Job: `pytest` — **completed / success**
+- مراحل Setup، Checkout، نصب وابستگی‌های تست و اجرای Test Suite همگی موفق بودند.
+- این نتیجه مربوط به همان Head است که بخش ۱۷.۸۳.۲۱ را در خود دارد؛ بنابراین مستندات جدید نیز همراه همان اجرای موفق CI بوده‌اند.
+
+**بازبینی وضعیت PR از GitHub:**
+- PR #10 با عنوان `Add Manifest v2 Release builder and verified assembler` همچنان Open و Draft است.
+- `merged=false` و `mergeable=true` در زمان بررسی.
+- Head: `f34ce7b8b59b6bb70c43f0563c28981fdae13cf1`
+- Base: `a789b11abb42bc426c2d60405cd6400f4cd7d2de`
+- فهرست فایل‌های PR شامل تغییرات مورد انتظار Manifest v2، Inventory، Release، تست‌ها، مستند Staging و Master Plan است؛ فایل نامرتبطی در فهرست بازبینی‌شده مشاهده نشد.
+
+**نتیجه:** CI گیت‌هاب برای Head فعلی سبز است و PR از نظر GitHub در لحظهٔ بررسی Mergeable گزارش شده است. این موضوع به معنی تأیید انسانی نهایی یا مجوز Merge نیست. PR عمداً Draft و Merge‌نشده باقی می‌ماند؛ هیچ تغییر عملیاتی در Release، Staging، Trust، کلیدها یا Runtime فعال انجام نشده است.
+
+- Run: https://github.com/retashop2020-boop/program/actions/runs/49889353815
+- PR: https://github.com/retashop2020-boop/program/pull/10
+
+
+### ۱۷.۸۳.۲۳. محدودسازی استثنای Bytecode Cache و تکمیل CI ــ ۱۷ دسامبر ۲۰۲۶
+
+بازبینی مجدد Manifest v2 یک استثنای بیش‌ازحد گسترده در بررسی PEP 376 RECORD را مشخص کرد: شرط مبتنی بر پسوند `.pyc` هر فایل بایت‌کد را با hash و size خالی می‌پذیرفت، در حالی که استثنا باید فقط Cache تولیدشده در مسیر `__pycache__` را پوشش دهد.
+
+**اصلاح ثبت‌شده روی شاخهٔ PR #10:**
+- Commit `9e800bb75464114f4b5aec07464617a8e592ce04`: استفاده از helper موجود `_is_unrecorded_bytecode_cache` در `distribution_ownership.py` به‌جای بررسی صرف پسوند `.pyc`.
+- Commit `b4afa88b37aaaf5c1720564acba53a2e5f359b63`: افزودن تست منفی برای فایل `__init__.pyc` خارج از `__pycache__` با hash و size خالی در RECORD.
+- Commit `37578471db72f23c72549c6b55054795b4bb007c`: اصلاح newline در CSV تست؛ اجرای نخست CI به‌درستی این خطای تست را آشکار کرد و پس از اصلاح، تست منفی به خطای مورد انتظار «lacks hash or size» رسید.
+
+**شواهد CI روی Head نهایی:**
+- Workflow: `Ilan Bootstrap Tests`
+- اجرای Push: Run `49906823703`، نتیجهٔ **Success**.
+- اجرای Pull Request: Run `49906835568`، نتیجهٔ **Success**.
+- Job `pytest` در اجرای PR کامل شد؛ خروجی واقعی: **333 passed in 1.51s**.
+- هر دو اجرا دقیقاً روی Head برابر با `37578471db72f23c72549c6b55054795b4bb007c` انجام شدند.
+- تست مثبت Bytecode ثبت‌شده در `__pycache__`، تست منفی Bytecode خارج از Cache، و کل مجموعهٔ تست‌ها در همین اجرای کامل پوشش داده شدند.
+
+**وضعیت بازبینی و مرز انتشار:**
+- فهرست تغییرات PR #10 شامل ۱۷ فایل مرتبط با Manifest v2، Inventory، Release، تست‌ها، مستند Staging و همین Master Plan است.
+- GitHub در زمان بررسی PR را Open، Draft، Mergeable و Merge‌نشده گزارش کرد؛ هیچ Review رسمی ثبت نشده است.
+- CI سبز و Mergeable بودن PR جایگزین بازبینی انسانی نهایی یا مجوز Merge نیست.
+- هیچ Release یا Staging بازسازی/امضا نشد؛ کلید خصوصی، Trust، venv اصلی و Runtime فعال دست‌نخورده ماندند.
+
+- PR: https://github.com/retashop2020-boop/program/pull/10
+- Push CI: https://github.com/retashop2020-boop/program/actions/runs/49906823703
+- Pull Request CI: https://github.com/retashop2020-boop/program/actions/runs/49906835568
+
+
+### ۱۷.۸۳.۲۴. اجرای Inventory Producer و تأیید مستقل مالکیت در Staging Direct ــ ۱۷ دسامبر ۲۰۲۶
+
+برای تکمیل بررسی محیط مستقل `release-staging-direct/.venv`، Inventory از روی همان محیط و با فهرست دقیق ۱۱ وابستگی ثبت‌شده در `python_runtime.external_dependencies` و Scan Root برابر `lib/python3.10/site-packages` دوباره تولید شد.
+
+**نتایج مشاهده‌شده:**
+- `PythonInventoryProducer` با موفقیت Inventory شامل **۴۸۸ فایل** تولید کرد.
+- `DistributionOwnershipVerifier.verify` روی همان محیط، Inventory تولیدشده و Manifest موجود اجرا شد و بدون Exception نتیجهٔ `DistributionOwnershipResult` برگرداند.
+- نتیجه شامل **۱۱ Distribution** بود؛ هر ۱۱ مورد دارای `RECORD` و فایل‌های منتسب بودند: `NO_RECORD=0` و `NO_FILES=0`.
+- Inventory تولیدشده با فایل موجود `inventory/python-runtime.json` دقیقاً برابر بود: `INVENTORY_MATCH True`.
+- SHA-256 فایل Inventory با مقدار Artifact متناظر در Manifest برابر بود: `MANIFEST_HASH_MATCH True`.
+- شناسهٔ محیط `python-staging-direct` و Scan Root ثبت‌شده با محیط مورد بررسی تطبیق داشتند.
+
+**نتیجه و مرز اعتبار:**
+- تولید Inventory، تأیید مستقل مالکیت ۱۱ وابستگی و تطبیق محتوایی و هش Inventory در Staging Direct تأیید شدند.
+- بررسی Verifier از طریق بازگشت بدون Exception موفق محسوب می‌شود؛ نوع نتیجه فیلد بولی `ok` ندارد و شامل `environment_scan` و `distributions` است.
+- این مرحله فایل Inventory یا Manifest را بازنویسی نکرد و هیچ تغییر جدیدی در Release، کلید خصوصی، Trust، venv اصلی یا Runtime فعال ایجاد نکرد.
+- این شواهد به‌تنهایی مجوز Merge PR، انتشار Production، نصب یا فعال‌سازی Runtime نیستند. PR #10 همچنان نیازمند بازبینی انسانی مستقل و تأیید صریح مالک پروژه است.
+
+### ۱۷.۸۳.۲۵. ساخت Release امضاشده و ممیزی مستقل فایل‌ها و کلیدها ــ ۱۷ دسامبر ۲۰۲۶
+
+پس از تکمیل Inventory و تأیید مستقل مالکیت در بخش ۱۷.۸۳.۲۴، Build از روی Manifest و Inventory موجود و با خواندن Artifactها از طریق `ArtifactReader.read_verified` بازسازی شد.
+
+**تطبیق Build بازسازی‌شده:**
+- `BUILD_RECONSTRUCTED=True`؛ Builder با ورودی‌های صریح و ۱۱ Artifact جمع‌آوری‌شده اجرا شد.
+- `BUILD_MANIFEST_MATCH=True`؛ بایت‌های Manifest بازسازی‌شده دقیقاً با `manifest.json` موجود برابر بود.
+- `BUILD_INVENTORY_MATCH=True`؛ بایت‌های Inventory بازسازی‌شده دقیقاً با فایل موجود برابر بود.
+- Build شامل ۱۲ محتوای Artifact (۱۱ فایل Wheel و یک Inventory) بود.
+
+**ساخت و تأیید Release امضاشده:**
+- `ReleaseV2Assembler.assemble` با کلید Ed25519 محلی و Trust Config معتبر اجرا شد و Release جدید را در `release-staging-direct/releases/ilan-staging-direct-signed-release-20261217` ساخت.
+- امضای detached در `manifest.sig` قرار گرفت.
+- Assembler پیش از انتشار اتمیک، Release را با `ReleaseVerifierV2` مستقل بررسی کرد؛ سپس یک اجرای تازه و جداگانهٔ Verifier نیز موفق شد: `FRESH_VERIFY_OK=True`.
+- نتیجهٔ Verifier: ۱۲ Artifact و ۴۸۸ فایل Inventory.
+
+**ممیزی فقط‌خواندنی فایل‌ها و کلیدها:**
+- Release شامل ۱۴ فایل و صفر Symlink بود.
+- مجوز پوشهٔ Release برابر `0700`، کلید خصوصی برابر `0600` و Trust Config برابر `0600` گزارش شد.
+- جست‌وجوی `git ls-files` هیچ فایل Track‌شده‌ای با نام `manifest-ed25519-private.pem`، `manifest-ed25519-public.pem` یا `trusted-keys.json` پیدا نکرد.
+- محتوای کلید خصوصی چاپ یا به Git اضافه نشد؛ کلید و Trust در مسیر محلی `~/.config/ilan/release-keys` باقی ماندند.
+
+**مرز اعتبار و ایمنی:**
+- این نتیجه اثبات ساخت و تأیید یک Release امضاشده در محیط Staging محلی است؛ نه Production Release، انتشار عمومی، نصب، Rollback یا فعال‌سازی Runtime.
+- venv اصلی، `main.py`، Startup، Relay و Runtime فعال تغییر نکردند.
+- PR #10 همچنان Open و Merge‌نشده است؛ CI مربوط به Commit مستندات جدید باید جداگانه بررسی شود. این ثبت مستندات به‌منزلهٔ Review انسانی یا مجوز Merge نیست.
+
+
+### ۱۷.۸۳.۲۶. تکمیل CI برای مستندات Release امضاشده ــ ۱۷ دسامبر ۲۰۲۶
+
+پس از ثبت بخش ۱۷.۸۳.۲۵ و به‌روزرسانی توضیحات PR، اجرای CI مربوط به همان Commit مستندات نیز بررسی شد:
+- Workflow: `Ilan Bootstrap Tests`
+- Run `49927943011` (Run #291) روی Head برابر `1d3816f673a8df5b2bed827f0328c3822f51cccd` با وضعیت نهایی `completed` و نتیجهٔ **success** خاتمه یافت.
+- این نتیجه تأیید می‌کند که CI برای Commit مستندات ساخت و تأیید Release امضاشده نیز سبز است.
+- این موفقیت جایگزین Review انسانی مستقل یا مجوز Merge نیست؛ PR #10 همچنان Open و Merge‌نشده باقی می‌ماند.
+
+- CI: https://github.com/retashop2020-boop/program/actions/runs/49927943011
+- PR: https://github.com/retashop2020-boop/program/pull/10

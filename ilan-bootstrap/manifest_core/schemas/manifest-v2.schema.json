@@ -403,6 +403,13 @@
             }
           }
         },
+        "runtime_dependency_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/id"
+          },
+          "uniqueItems": true
+        },
         "inventory_artifact_id": {
           "$ref": "#/$defs/id"
         }

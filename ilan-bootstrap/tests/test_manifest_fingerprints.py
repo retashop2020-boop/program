@@ -127,3 +127,58 @@ def test_execution_fingerprint_rejects_non_object_arguments():
 def test_fingerprint_rejects_unknown_tool():
     with pytest.raises(FingerprintError, match="Unknown tool"):
         compute_tool_fingerprint(valid_manifest(), "missing")
+
+
+def valid_v2_manifest_for_fingerprint():
+    h = lambda char: char * 64
+    return {
+        "manifest_version": 2, "build_id": "v2-fingerprint",
+        "source_commit": "a" * 40, "created_at": "2026-12-16T10:00:00Z",
+        "signing": {"algorithm": "Ed25519", "key_id": "test-key"},
+        "artifacts": [
+            {"artifact_id": "tool-a", "path": "tools/a.py", "sha256": h("1")},
+            {"artifact_id": "wheel-runtime", "path": "wheels/runtime.whl", "sha256": h("2")},
+            {"artifact_id": "wheel-tool", "path": "wheels/tool.whl", "sha256": h("3")},
+            {"artifact_id": "inventory", "path": "inventory/python.json", "sha256": h("4")},
+        ],
+        "shared_components": [],
+        "tools": [{"name": "tool_a", "version": "1.0", "definition_hash": h("5"),
+                   "implementation_hash": h("6"), "artifact_ids": ["tool-a"]}],
+        "environments": [{"environment_id": "py", "kind": "python",
+                          "identity": {"implementation_version": "3.10"}}],
+        "dependencies": [{"tool_name": "tool_a", "artifact_ids": ["tool-a"],
+                          "shared_component_ids": [], "environment_ids": ["py"],
+                          "external_dependency_ids": ["dep-tool"]}],
+        "python_runtime": {
+            "runtime_id": "runtime", "environment_id": "py",
+            "identity": {"implementation": "CPython", "version": "3.10.12",
+                         "executable": "/opt/ilan/.venv/bin/python",
+                         "prefix": "/opt/ilan/.venv", "cache_tag": "cpython-310",
+                         "sys_platform": "linux", "machine": "x86_64",
+                         "soabi": "cpython-310-x86_64-linux-gnu"},
+            "stdlib_allowlist": [], "modules": [], "resources": [],
+            "external_dependencies": [
+                {"dependency_id": "dep-runtime", "distribution_name": "runtime-lib",
+                 "version": "1.0", "wheel_artifact_id": "wheel-runtime",
+                 "wheel_sha256": h("2"), "import_names": ["runtime_lib"]},
+                {"dependency_id": "dep-tool", "distribution_name": "tool-lib",
+                 "version": "1.0", "wheel_artifact_id": "wheel-tool",
+                 "wheel_sha256": h("3"), "import_names": ["tool_lib"]},
+            ],
+            "runtime_dependency_ids": ["dep-runtime"],
+            "inventory_artifact_id": "inventory",
+        },
+    }
+
+
+def test_v2_execution_fingerprint_binds_runtime_and_tool_external_dependencies():
+    manifest = valid_v2_manifest_for_fingerprint()
+    original = compute_execution_fingerprint(manifest, "tool_a", {})
+    changed_runtime = copy.deepcopy(manifest)
+    changed_runtime["artifacts"][1]["sha256"] = "a" * 64
+    changed_runtime["python_runtime"]["external_dependencies"][0]["wheel_sha256"] = "a" * 64
+    assert compute_execution_fingerprint(changed_runtime, "tool_a", {}) != original
+    changed_tool = copy.deepcopy(manifest)
+    changed_tool["artifacts"][2]["sha256"] = "b" * 64
+    changed_tool["python_runtime"]["external_dependencies"][1]["wheel_sha256"] = "b" * 64
+    assert compute_execution_fingerprint(changed_tool, "tool_a", {}) != original

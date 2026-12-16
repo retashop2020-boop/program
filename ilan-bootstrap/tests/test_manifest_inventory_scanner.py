@@ -131,3 +131,49 @@ def test_scanner_rejects_symlink_scan_root_and_invalid_root_path(tmp_path):
 
     with pytest.raises(InventoryScanError, match="absolute"):
         scan("relative/environment", inventory, manifest)
+
+
+
+def test_scanner_ignores_only_unrecorded_pycache_bytecode(tmp_path):
+    root, manifest, inventory, _ = make_environment(tmp_path)
+    cache = root / "lib/python3.10/site-packages/jsonschema/__pycache__/module.cpython-310.pyc"
+    cache.parent.mkdir(parents=True)
+    cache.write_bytes(b"generated cache")
+    result = scan(root, inventory, manifest)
+    assert all(not item.path.endswith(".pyc") for item in result.files)
+
+    root, manifest, inventory, _ = make_environment(tmp_path / "rogue")
+    rogue = root / "lib/python3.10/site-packages/jsonschema/rogue.pyc"
+    rogue.write_bytes(b"untracked bytecode")
+    with pytest.raises(InventoryScanError, match="Unlisted file"):
+        scan(root, inventory, manifest)
+
+
+def test_scanner_verifies_exact_inventory_file_outside_scan_roots(tmp_path):
+    root, manifest, inventory, _ = make_environment(tmp_path)
+    external = root / "bin/jsonschema"
+    external.parent.mkdir(parents=True)
+    external.write_bytes(b"console script")
+    inventory["files"].append({
+        "path": "bin/jsonschema",
+        "distribution_id": "dep-jsonschema",
+        "sha256": hashlib.sha256(b"console script").hexdigest(),
+    })
+    result = scan(root, inventory, manifest)
+    assert "bin/jsonschema" in {item.path for item in result.files}
+
+
+def test_scanner_rejects_symlink_for_exact_inventory_file_outside_scan_roots(tmp_path):
+    root, manifest, inventory, _ = make_environment(tmp_path)
+    target = root / "outside-target"
+    target.write_bytes(b"console script")
+    external = root / "bin/jsonschema"
+    external.parent.mkdir(parents=True)
+    external.symlink_to(target)
+    inventory["files"].append({
+        "path": "bin/jsonschema",
+        "distribution_id": "dep-jsonschema",
+        "sha256": hashlib.sha256(b"console script").hexdigest(),
+    })
+    with pytest.raises(InventoryScanError, match="Not a regular file|Cannot securely open exact Inventory file"):
+        scan(root, inventory, manifest)

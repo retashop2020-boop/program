@@ -199,6 +199,10 @@ def validate_manifest_v2(manifest: dict[str, Any]) -> None:
     if set(dependency_nodes) != set(tools):
         _fail(ManifestV2ValidationError, "REF-001",
               "Dependency graph must contain exactly one node for each Tool")
+    runtime_dependency_ids = runtime.get("runtime_dependency_ids", [])
+    _check_refs(runtime_dependency_ids, set(external_by_id), "DEP-003",
+                "Python Runtime external dependency", ManifestV2ValidationError)
+    runtime_dependency_set = set(runtime_dependency_ids)
     referenced_external_dependencies: set[str] = set()
     for tool_name, node in dependency_nodes.items():
         _check_refs(node["artifact_ids"], set(artifact_by_id), "REF-001",
@@ -213,10 +217,15 @@ def validate_manifest_v2(manifest: dict[str, Any]) -> None:
         if set(node["artifact_ids"]) != set(tools[tool_name]["artifact_ids"]):
             _fail(ManifestV2ValidationError, "REF-001",
                   f"Tool and dependency Artifact lists disagree for {tool_name!r}")
-    unused_external = set(external_by_id) - referenced_external_dependencies
+    overlap = runtime_dependency_set & referenced_external_dependencies
+    if overlap:
+        _fail(ManifestV2ValidationError, "DEP-003",
+              f"External dependencies have multiple ownership scopes: {sorted(overlap)}")
+    assigned_external = runtime_dependency_set | referenced_external_dependencies
+    unused_external = set(external_by_id) - assigned_external
     if unused_external:
         _fail(ManifestV2ValidationError, "DEP-003",
-              f"External dependencies are not assigned to any Tool: {sorted(unused_external)}")
+              f"External dependencies have no Runtime or Tool owner: {sorted(unused_external)}")
 
 
 def parse_python_runtime_inventory_v1_json(raw: bytes | str) -> dict[str, Any]:
@@ -255,9 +264,12 @@ def validate_python_runtime_inventory_v1(
     for item in files:
         path, owner = item["path"], item["distribution_id"]
         matches = [root for root in roots if path.startswith(root.rstrip("/") + "/")]
-        if len(matches) != 1:
+        if len(matches) > 1:
             _fail(PythonRuntimeInventoryValidationError, "INV-003",
-                  f"Inventory path {path!r} must belong to exactly one scan root")
+                  f"Inventory path {path!r} belongs to overlapping scan roots")
+        # A path outside Scan Roots is permitted only as an exact Inventory
+        # entry. The scanner opens it without following symlinks, and the
+        # DistributionOwnershipVerifier must prove its RECORD ownership.
         if path in owner_by_path:
             _fail(PythonRuntimeInventoryValidationError, "INV-004",
                   f"Ambiguous file ownership for {path!r}")
