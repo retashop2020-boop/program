@@ -1,6 +1,6 @@
 # نقشهٔ راه یکپارچهٔ پروژهٔ Igor–Ilan
 
-**نسخه:** 3.38  
+**نسخه:** 3.39  
 **تاریخ:** ۱۶ دسامبر ۲۰۲۶  
 **وضعیت:** مرجع یکپارچهٔ پروژه؛ ترکیب نقشهٔ اجرایی میزکار ایلان و یادداشت اکتشافی هسته و حافظهٔ Igor  
 **مالک پروژه و تصمیم‌گیر نهایی:** کاربر  
@@ -5332,4 +5332,53 @@ Release Verifier v2، فایل Inventory امضاشده در Manifest را از 
 **مرز تغییرات:** Manifest v1، Validator و Release Verifier v1، Release Assembler v1، `main.py`، Runtime، Finder/Loader، کلیدها و محیط مجازی تغییر نکردند. هیچ شاخه‌ای Merge نشده است.
 
 **گام بعدی:** ساخت Inventory Scanner مستقل برای Python Environment زنده؛ تطبیق دقیق فهرست فایل‌ها، Hashها، مالکیت Distribution، Scan Rootها، نوع فایل‌ها و رد Symlink/فایل اضافه/مفقود/تغییرکرده. پس از آن، تطبیق هویت Interpreter و طراحی اتصال امن به Runtime.
+
+## ۱۷.۷۵. پیاده‌سازی مستقل Python Runtime Inventory Scanner ــ ۱۶ دسامبر ۲۰۲۶
+
+### ۱۷.۷۵.۱. اجزا
+
+در شاخهٔ مستقل `feature/manifest-v2-contract` اضافه شد:
+
+- `ilan-bootstrap/manifest_core/inventory_scanner.py`: `PythonInventoryScanner`، `InventoryScanResult`، `ScannedFile` و `InventoryScanError`.
+- `ilan-bootstrap/tests/test_manifest_inventory_scanner.py`: تست‌های مثبت و منفی.
+- `manifest_core/__init__.py`: Export API جدید.
+- `docs/manifest-v2-validation-contract.md`: مستند رفتار و محدودیت‌ها.
+
+### ۱۷.۷۵.۲. رفتار و کنترل‌ها
+
+1. اعتبارسنجی اولیهٔ Manifest و Inventory با Validator v2.
+2. الزام POSIX و `O_NOFOLLOW`؛ Environment Root باید absolute و normalized باشد.
+3. بازکردن Environment Root و Scan Rootها با file descriptor و بدون دنبال‌کردن Symlink.
+4. پیمایش فایل‌ها از طریق directory FD؛ رد Symlink و ورودی غیر-Regular.
+5. رد فایل واقعی که در Inventory ثبت نشده است.
+6. محاسبهٔ SHA-256 بایت واقعی و رد هر اختلاف با Inventory.
+7. رد فایل مفقود از مجموعهٔ مورد انتظار.
+8. بازگرداندن نتیجهٔ مرتب شامل مسیر، Hash، اندازه و Distribution ID متناظر با رکورد Inventory.
+
+Hard Link به‌خودی‌خود رد نمی‌شود؛ ولی نام اضافهٔ آن در Scan Root، چون در Inventory ثبت نشده، رد خواهد شد.
+
+### ۱۷.۷۵.۳. آزمون و نتیجه
+
+تست‌ها محیط معتبر، فایل مفقود، فایل تغییرکرده، فایل اضافه، Symlink، FIFO، Scan Root دارای Symlink و Environment Root نامعتبر را پوشش می‌دهند.
+
+GitHub Actions با Python 3.10 روی Commit زیر موفق شد:
+
+`ff8124856aaee1fb4dd13074b7a6d516eb7ba535`
+
+- Workflow run: `49787749406`
+- نتیجه: **279 passed in 2.73s**
+
+گزارش CI: https://github.com/retashop2020-boop/program/actions/runs/49787749406
+
+### ۱۷.۷۵.۴. محدودیت‌های صریح
+
+- Distribution ID هر فایل از Inventory امضاشده گرفته می‌شود؛ مالکیت واقعی هنوز مستقلاً از `*.dist-info/RECORD` و metadata توزیع اثبات نمی‌شود.
+- Scanner Snapshot اتمیک از کل Environment نمی‌سازد. Environment باید در تمام مدت اسکن immutable یا تحت قفل انحصاری قابل‌اعتماد باشد و تا زمان مصرف نیز تغییر نکند.
+- Runtime identity verification و اتصال به Finder/Loader انجام نشده است.
+
+بنابراین Scanner به‌تنهایی مجوز اجرای Runtime v2 نیست.
+
+**مرز تغییرات:** Manifest v1، Release Verifier v1، Release Assembler v1، `main.py`، Runtime، Finder/Loader، کلیدها و محیط مجازی تغییر نکردند. هیچ شاخه‌ای Merge نشده است.
+
+**گام بعدی:** پیاده‌سازی مستقل Distribution Ownership Verifier بر پایهٔ `RECORD` و سپس Runtime Identity Verification؛ پس از تکمیل آن‌ها می‌توان اتصال کنترل‌شده به Runtime را طراحی کرد.
 
