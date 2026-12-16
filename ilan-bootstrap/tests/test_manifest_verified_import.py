@@ -32,7 +32,7 @@ def make_bundle(prefix=None):
             root + ".broken": "broken",
         },
         resource_artifacts={},
-        package_names=frozenset({root, root + ".pkg"}),
+        package_names=frozenset({root + ".pkg"}),
     ), root
 
 
