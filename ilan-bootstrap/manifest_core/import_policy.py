@@ -144,15 +144,19 @@ class VerifiedImportPolicyFinder(importlib.abc.MetaPathFinder):
                 + ", ".join(missing_or_replaced[:10])
             )
         known_stdlib = set(getattr(sys, "stdlib_module_names", ())) | set(sys.builtin_module_names)
+        preloaded_protected = sorted(
+            name for name in baseline
+            if name.split(".", 1)[0] in self._ilan_roots
+            or name.split(".", 1)[0] in self._external
+        )
+        if preloaded_protected:
+            raise ImportPolicyError(
+                "Ilan and external modules must not be loaded before Import Policy: "
+                + ", ".join(preloaded_protected[:10])
+            )
         unexpected = sorted(
             name for name in tuple(sys.modules)
-            if isinstance(name, str)
-            and name not in baseline
-            and (
-                name.split(".", 1)[0] in known_stdlib
-                or name.split(".", 1)[0] in self._ilan_roots
-                or name.split(".", 1)[0] in self._external
-            )
+            if isinstance(name, str) and name not in baseline
         )
         if unexpected:
             raise ImportPolicyError(
