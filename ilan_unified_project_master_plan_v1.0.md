@@ -6019,3 +6019,36 @@ GitHub Actions با Python 3.10 روی Head فعلی PR شمارهٔ ۹ موفق
 **گام بعدی:** ساخت Manifest Staging با قرار دادن تمام وابستگی‌های مشترک واقعاً نصب‌شده در `runtime_dependency_ids` و اجرای مجدد `DistributionOwnershipVerifier` روی همان محیط. تا عبور مستقل Producer و Verifier، کلید خصوصی واقعی و Release امضاشده تولید نمی‌شوند.
 
 **مرز ایمنی:** Manifest v1، `main.py`، Startup، Relay، Runtime فعال، venv اصلی و کلیدها تغییر نکرده‌اند. هیچ Merge یا فعال‌سازی Production انجام نشده است.
+
+
+
+### ۱۷.۸۳.۱۶. ممیزی مستقل Preview و مالکیت Staging ــ ۱۶ دسامبر ۲۰۲۶
+
+ممیزی مستقل Manifest v2 Preview در محیط مجزای `release-staging-direct` تکمیل شد. نتیجه‌ها فقط به همین Preview و محیط Staging مربوط‌اند و به معنی Release امضاشده یا تأیید Production نیستند.
+
+**Manifest و Inventory:**
+- Schema و اعتبارسنجی Manifest/Inventory موفق شد؛ Manifest به‌صورت Canonical ذخیره شده و Hash خام فایل Inventory با Hash ثبت‌شده برای Artifact آن برابر است.
+- Inventory شامل ۴۸۸ فایل در Scan Root صریح `lib/python3.10/site-packages` و ۱۱ Distribution است.
+- هویت Interpreter و Runtime با محیط Staging تطبیق داده شد؛ Source Commit در Manifest برابر Head شاخهٔ ممیزی‌شده است.
+
+**Artifactهای Wheel:**
+- ۱۱ Wheel بدون حذف یا جابه‌جایی فایل‌های مبدأ، به `release-staging-direct/wheelhouse` کپی شدند.
+- SHA-256 هر ۱۱ Wheel با Artifact متناظر Manifest برابر است.
+- آزمون ZIP هر ۱۱ Wheel موفق بود و هر کدام دقیقاً یک فایل `dist-info/METADATA` داشتند.
+- نام Distribution و نسخهٔ Metadata با Manifest پس از نرمال‌سازی نام Distribution مطابق است؛ هر ۱۱ مورد تأیید شدند.
+
+**مالکیت Inventory:**
+- اجرای مستقل `DistributionOwnershipVerifier` روی venv هدف موفق شد.
+- هر ۱۱ Distribution شناسایی و تأیید شدند؛ مجموعاً ۴۸۸ فایل اسکن‌شده با RECORDها تطبیق یافتند.
+- فایل بدون مالک، مالکیت مبهم یا اختلاف Hash/Size گزارش نشد.
+
+**آزمون‌ها و CI:**
+- پنج ماژول تست Builder، Validation، Fingerprints، Inventory Producer و Distribution Ownership در محیط محلی با نتیجهٔ **۶۵ passed in 0.44s** اجرا شدند.
+- GitHub Actions، Workflow «Ilan Bootstrap Tests» روی Head فعلی `37d98db758c6612e81bdf4b538a3cc1a145ed1e5` با Run ID `49833703499` موفق شد.
+
+**محدودیت امضا و گام بعدی:**
+- Preview فعلی عمداً امضای رمزنگاری‌شده ندارد؛ مقدار `key_id=staging-preview-unverified` صرفاً Metadata است و امضای واقعی محسوب نمی‌شود.
+- اجرای Release Verification نهایی شامل Trust و امضای Ed25519 انجام نشده است. تولید کلید خصوصی، امضا و هرگونه انتشار تا تأیید مستقل مالکیت و اخذ مجوز جداگانه برای فاز کلید/امضا متوقف می‌ماند.
+- این ممیزی فقط صحت اجزای بدون امضا را تأیید می‌کند؛ تأیید Trust، امضای نهایی و انتشار همچنان خارج از دامنهٔ این مرحله‌اند.
+
+**وضعیت و مرز ایمنی:** تغییرات مستندشده مربوط به شاخهٔ `feature/manifest-v2-release-builder` و Staging مستقل‌اند. PR #10 همچنان Open و Draft است و Merge نشده. venv اصلی، Runtime فعال، `main.py`، Startup، Relay و کلید خصوصی تغییر نکرده‌اند. Wheelhouse مبدأ نیز حفظ شده است.
