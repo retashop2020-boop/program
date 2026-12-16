@@ -6225,3 +6225,30 @@ GitHub Actions با Python 3.10 روی Head فعلی PR شمارهٔ ۹ موفق
 - بررسی Verifier از طریق بازگشت بدون Exception موفق محسوب می‌شود؛ نوع نتیجه فیلد بولی `ok` ندارد و شامل `environment_scan` و `distributions` است.
 - این مرحله فایل Inventory یا Manifest را بازنویسی نکرد و هیچ تغییر جدیدی در Release، کلید خصوصی، Trust، venv اصلی یا Runtime فعال ایجاد نکرد.
 - این شواهد به‌تنهایی مجوز Merge PR، انتشار Production، نصب یا فعال‌سازی Runtime نیستند. PR #10 همچنان نیازمند بازبینی انسانی مستقل و تأیید صریح مالک پروژه است.
+
+### ۱۷.۸۳.۲۵. ساخت Release امضاشده و ممیزی مستقل فایل‌ها و کلیدها ــ ۱۷ دسامبر ۲۰۲۶
+
+پس از تکمیل Inventory و تأیید مستقل مالکیت در بخش ۱۷.۸۳.۲۴، Build از روی Manifest و Inventory موجود و با خواندن Artifactها از طریق `ArtifactReader.read_verified` بازسازی شد.
+
+**تطبیق Build بازسازی‌شده:**
+- `BUILD_RECONSTRUCTED=True`؛ Builder با ورودی‌های صریح و ۱۱ Artifact جمع‌آوری‌شده اجرا شد.
+- `BUILD_MANIFEST_MATCH=True`؛ بایت‌های Manifest بازسازی‌شده دقیقاً با `manifest.json` موجود برابر بود.
+- `BUILD_INVENTORY_MATCH=True`؛ بایت‌های Inventory بازسازی‌شده دقیقاً با فایل موجود برابر بود.
+- Build شامل ۱۲ محتوای Artifact (۱۱ فایل Wheel و یک Inventory) بود.
+
+**ساخت و تأیید Release امضاشده:**
+- `ReleaseV2Assembler.assemble` با کلید Ed25519 محلی و Trust Config معتبر اجرا شد و Release جدید را در `release-staging-direct/releases/ilan-staging-direct-signed-release-20261217` ساخت.
+- امضای detached در `manifest.sig` قرار گرفت.
+- Assembler پیش از انتشار اتمیک، Release را با `ReleaseVerifierV2` مستقل بررسی کرد؛ سپس یک اجرای تازه و جداگانهٔ Verifier نیز موفق شد: `FRESH_VERIFY_OK=True`.
+- نتیجهٔ Verifier: ۱۲ Artifact و ۴۸۸ فایل Inventory.
+
+**ممیزی فقط‌خواندنی فایل‌ها و کلیدها:**
+- Release شامل ۱۴ فایل و صفر Symlink بود.
+- مجوز پوشهٔ Release برابر `0700`، کلید خصوصی برابر `0600` و Trust Config برابر `0600` گزارش شد.
+- جست‌وجوی `git ls-files` هیچ فایل Track‌شده‌ای با نام `manifest-ed25519-private.pem`، `manifest-ed25519-public.pem` یا `trusted-keys.json` پیدا نکرد.
+- محتوای کلید خصوصی چاپ یا به Git اضافه نشد؛ کلید و Trust در مسیر محلی `~/.config/ilan/release-keys` باقی ماندند.
+
+**مرز اعتبار و ایمنی:**
+- این نتیجه اثبات ساخت و تأیید یک Release امضاشده در محیط Staging محلی است؛ نه Production Release، انتشار عمومی، نصب، Rollback یا فعال‌سازی Runtime.
+- venv اصلی، `main.py`، Startup، Relay و Runtime فعال تغییر نکردند.
+- PR #10 همچنان Open و Merge‌نشده است؛ CI مربوط به Commit مستندات جدید باید جداگانه بررسی شود. این ثبت مستندات به‌منزلهٔ Review انسانی یا مجوز Merge نیست.
