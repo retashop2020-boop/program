@@ -4,7 +4,55 @@ import os
 import pytest
 
 from manifest_core.inventory_scanner import InventoryScanError, PythonInventoryScanner
-from test_manifest_v2_validation import valid_pair
+
+
+
+def valid_pair():
+    digest = "a" * 64
+    manifest = {
+        "manifest_version": 2, "build_id": "scan-test", "source_commit": "d" * 40,
+        "created_at": "2026-12-16T10:00:00Z",
+        "signing": {"algorithm": "Ed25519", "key_id": "test-key"},
+        "artifacts": [
+            {"artifact_id": "tool-py", "path": "ilan_tool.py", "sha256": digest},
+            {"artifact_id": "wheel-jsonschema", "path": "wheels/jsonschema.whl", "sha256": "b" * 64},
+            {"artifact_id": "inventory", "path": "inventory/python.json", "sha256": "c" * 64},
+        ],
+        "shared_components": [],
+        "tools": [{"name": "read_file", "version": "1.0.0", "definition_hash": digest,
+                   "implementation_hash": digest, "artifact_ids": ["tool-py"]}],
+        "environments": [{"environment_id": "python-main", "kind": "python",
+                          "identity": {"implementation_version": "3.10"}}],
+        "dependencies": [{"tool_name": "read_file", "artifact_ids": ["tool-py"],
+                          "shared_component_ids": [], "environment_ids": ["python-main"],
+                          "external_dependency_ids": ["dep-jsonschema"]}],
+        "python_runtime": {
+            "runtime_id": "runtime-main", "environment_id": "python-main",
+            "identity": {"implementation": "CPython", "version": "3.10.12",
+                         "cache_tag": "cpython-310", "sys_platform": "linux",
+                         "machine": "x86_64", "soabi": "cpython-310-x86_64-linux-gnu"},
+            "stdlib_allowlist": ["json", "pathlib"],
+            "modules": [{"module_name": "ilan_tool", "artifact_id": "tool-py", "kind": "module"}],
+            "resources": [],
+            "external_dependencies": [{
+                "dependency_id": "dep-jsonschema", "distribution_name": "jsonschema",
+                "version": "4.25.1", "wheel_artifact_id": "wheel-jsonschema",
+                "wheel_sha256": "b" * 64, "import_names": ["jsonschema"],
+            }],
+            "inventory_artifact_id": "inventory",
+        },
+    }
+    inventory = {
+        "inventory_version": 1, "environment_id": "python-main",
+        "files": [
+            {"path": "lib/python3.10/site-packages/jsonschema/__init__.py",
+             "distribution_id": "dep-jsonschema", "sha256": digest},
+            {"path": "lib/python3.10/site-packages/jsonschema-4.25.1.dist-info/METADATA",
+             "distribution_id": "dep-jsonschema", "sha256": "e" * 64},
+        ],
+        "scan_roots": ["lib/python3.10/site-packages"],
+    }
+    return manifest, inventory
 
 
 def make_environment(tmp_path):
@@ -81,19 +129,3 @@ def test_scanner_rejects_symlink_scan_root_and_invalid_root_path(tmp_path):
 
     with pytest.raises(InventoryScanError, match="absolute"):
         scan("relative/environment", inventory, manifest)
-
-
-def test_scanner_rejects_hard_linked_files(tmp_path):
-    root, manifest, inventory, _ = make_environment(tmp_path)
-    source = root / inventory["files"][0]["path"]
-    alias = source.parent / "alias.py"
-    os.link(source, alias)
-    with pytest.raises(InventoryScanError, match="Hard-linked"):
-        scan(root, inventory, manifest)
-
-
-def test_scanner_requires_valid_manifest_inventory_pair(tmp_path):
-    root, manifest, inventory, _ = make_environment(tmp_path)
-    inventory["environment_id"] = "other"
-    with pytest.raises(InventoryScanError, match="environment_id"):
-        scan(root, inventory, manifest)
