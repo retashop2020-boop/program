@@ -1,0 +1,430 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ilan.local/schemas/manifest-v2.schema.json",
+  "title": "Ilan Build Manifest v2",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "manifest_version",
+    "build_id",
+    "source_commit",
+    "created_at",
+    "signing",
+    "artifacts",
+    "shared_components",
+    "tools",
+    "environments",
+    "dependencies",
+    "python_runtime"
+  ],
+  "properties": {
+    "manifest_version": {
+      "const": 2
+    },
+    "build_id": {
+      "$ref": "#/$defs/id"
+    },
+    "source_commit": {
+      "type": "string",
+      "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$"
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "Z$"
+    },
+    "signing": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "algorithm",
+        "key_id"
+      ],
+      "properties": {
+        "algorithm": {
+          "const": "Ed25519"
+        },
+        "key_id": {
+          "$ref": "#/$defs/id"
+        }
+      }
+    },
+    "artifacts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "artifact_id",
+          "path",
+          "sha256"
+        ],
+        "properties": {
+          "artifact_id": {
+            "$ref": "#/$defs/id"
+          },
+          "path": {
+            "$ref": "#/$defs/releasePath"
+          },
+          "sha256": {
+            "$ref": "#/$defs/sha256"
+          }
+        }
+      }
+    },
+    "shared_components": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "component_id",
+          "version",
+          "fingerprint"
+        ],
+        "properties": {
+          "component_id": {
+            "$ref": "#/$defs/id"
+          },
+          "version": {
+            "type": "string",
+            "minLength": 1
+          },
+          "fingerprint": {
+            "$ref": "#/$defs/sha256"
+          }
+        }
+      }
+    },
+    "tools": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "version",
+          "definition_hash",
+          "implementation_hash",
+          "artifact_ids"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "version": {
+            "type": "string",
+            "minLength": 1
+          },
+          "definition_hash": {
+            "$ref": "#/$defs/sha256"
+          },
+          "implementation_hash": {
+            "$ref": "#/$defs/sha256"
+          },
+          "artifact_ids": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/id"
+            },
+            "uniqueItems": true
+          }
+        }
+      }
+    },
+    "environments": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "environment_id",
+          "kind",
+          "identity"
+        ],
+        "properties": {
+          "environment_id": {
+            "$ref": "#/$defs/id"
+          },
+          "kind": {
+            "enum": [
+              "docker",
+              "python",
+              "system"
+            ]
+          },
+          "identity": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "kind": {
+                  "const": "docker"
+                }
+              },
+              "required": [
+                "kind"
+              ]
+            },
+            "then": {
+              "properties": {
+                "identity": {
+                  "required": [
+                    "image_digest"
+                  ],
+                  "properties": {
+                    "image_digest": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    "dependencies": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "tool_name",
+          "artifact_ids",
+          "shared_component_ids",
+          "environment_ids",
+          "external_dependency_ids"
+        ],
+        "properties": {
+          "tool_name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "artifact_ids": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/id"
+            },
+            "uniqueItems": true
+          },
+          "shared_component_ids": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/id"
+            },
+            "uniqueItems": true
+          },
+          "environment_ids": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/id"
+            },
+            "uniqueItems": true
+          },
+          "external_dependency_ids": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/id"
+            },
+            "uniqueItems": true
+          }
+        }
+      }
+    },
+    "python_runtime": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "runtime_id",
+        "environment_id",
+        "identity",
+        "stdlib_allowlist",
+        "modules",
+        "resources",
+        "external_dependencies",
+        "inventory_artifact_id"
+      ],
+      "properties": {
+        "runtime_id": {
+          "$ref": "#/$defs/id"
+        },
+        "environment_id": {
+          "$ref": "#/$defs/id"
+        },
+        "identity": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "implementation",
+            "version",
+            "cache_tag",
+            "sys_platform",
+            "machine",
+            "soabi"
+          ],
+          "properties": {
+            "implementation": {
+              "const": "CPython"
+            },
+            "version": {
+              "type": "string",
+              "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+            },
+            "cache_tag": {
+              "type": "string",
+              "minLength": 1
+            },
+            "sys_platform": {
+              "type": "string",
+              "minLength": 1
+            },
+            "machine": {
+              "type": "string",
+              "minLength": 1
+            },
+            "soabi": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "stdlib_allowlist": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/pythonTopLevelName"
+          },
+          "uniqueItems": true
+        },
+        "modules": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "module_name",
+              "artifact_id",
+              "kind"
+            ],
+            "properties": {
+              "module_name": {
+                "$ref": "#/$defs/pythonModuleName"
+              },
+              "artifact_id": {
+                "$ref": "#/$defs/id"
+              },
+              "kind": {
+                "enum": [
+                  "module",
+                  "package"
+                ]
+              }
+            }
+          }
+        },
+        "resources": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "package_name",
+              "relative_path",
+              "artifact_id"
+            ],
+            "properties": {
+              "package_name": {
+                "$ref": "#/$defs/pythonModuleName"
+              },
+              "relative_path": {
+                "$ref": "#/$defs/resourcePath"
+              },
+              "artifact_id": {
+                "$ref": "#/$defs/id"
+              }
+            }
+          }
+        },
+        "external_dependencies": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "dependency_id",
+              "distribution_name",
+              "version",
+              "wheel_artifact_id",
+              "wheel_sha256",
+              "import_names"
+            ],
+            "properties": {
+              "dependency_id": {
+                "$ref": "#/$defs/id"
+              },
+              "distribution_name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "version": {
+                "type": "string",
+                "minLength": 1
+              },
+              "wheel_artifact_id": {
+                "$ref": "#/$defs/id"
+              },
+              "wheel_sha256": {
+                "$ref": "#/$defs/sha256"
+              },
+              "import_names": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/pythonTopLevelName"
+                },
+                "minItems": 1,
+                "uniqueItems": true
+              }
+            }
+          }
+        },
+        "inventory_artifact_id": {
+          "$ref": "#/$defs/id"
+        }
+      }
+    }
+  },
+  "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$"
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "releasePath": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.?(/|$))(?!.*//)(?!.*\\\\)(?!.*:)(?!.*[\\u0000-\\u001f\\u007f]).+$(?<!/)$"
+    },
+    "resourcePath": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.?(/|$))(?!.*//)(?!.*\\\\)(?!.*:)(?!.*[\\u0000-\\u001f\\u007f]).+$(?<!/)$"
+    },
+    "pythonTopLevelName": {
+      "type": "string",
+      "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+    },
+    "pythonModuleName": {
+      "type": "string",
+      "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*$"
+    }
+  }
+}
