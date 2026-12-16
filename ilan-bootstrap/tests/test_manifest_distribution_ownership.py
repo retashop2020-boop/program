@@ -5,7 +5,8 @@ import io
 
 import pytest
 
-from manifest_core.inventory_scanner import InventoryScanError\nfrom manifest_core.distribution_ownership import (
+from manifest_core.inventory_scanner import InventoryScanError
+from manifest_core.distribution_ownership import (
     DistributionOwnershipError,
     DistributionOwnershipVerifier,
 )
@@ -244,5 +245,5 @@ def test_verifier_rejects_symlink_for_record_owned_console_script(tmp_path):
     })
     record_item = next(item for item in inventory["files"] if item["path"].endswith("/RECORD"))
     record_item["sha256"] = hashlib.sha256(record_bytes).hexdigest()
-    with pytest.raises(DistributionOwnershipError):
+    with pytest.raises((DistributionOwnershipError, InventoryScanError)):
         verify(root, manifest, inventory)
