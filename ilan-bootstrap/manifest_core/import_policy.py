@@ -61,6 +61,7 @@ class VerifiedImportPolicyFinder(importlib.abc.MetaPathFinder):
         self._stdlib = frozenset(bundle.stdlib_allowlist)
         self._external = dict(bundle.external_import_owners)
         self._stdlib_roots = self._resolve_stdlib_roots()
+        self._stdlib_search_paths = self._resolve_stdlib_search_paths(self._stdlib_roots)
         known_stdlib = set(getattr(sys, "stdlib_module_names", ())) | set(sys.builtin_module_names)
         unknown_stdlib = self._stdlib - known_stdlib
         if unknown_stdlib:
@@ -97,6 +98,16 @@ class VerifiedImportPolicyFinder(importlib.abc.MetaPathFinder):
         if not roots:
             raise ImportPolicyError("Cannot determine trusted interpreter standard-library roots")
         return tuple(roots)
+
+    @staticmethod
+    def _resolve_stdlib_search_paths(roots: tuple[str, ...]) -> tuple[str, ...]:
+        paths = list(roots)
+        shared = sysconfig.get_config_var("DESTSHARED")
+        if isinstance(shared, str) and os.path.isabs(shared):
+            real = os.path.realpath(shared)
+            if VerifiedImportPolicyFinder._is_within(real, roots) and real not in paths:
+                paths.append(real)
+        return tuple(paths)
 
     @staticmethod
     def _is_within(path: str, roots: tuple[str, ...]) -> bool:
@@ -149,7 +160,7 @@ class VerifiedImportPolicyFinder(importlib.abc.MetaPathFinder):
             spec = finder.find_spec(fullname, path, target)
             if spec is not None:
                 return spec
-        spec = importlib.machinery.PathFinder.find_spec(fullname, path if path is not None else self._stdlib_roots, target)
+        spec = importlib.machinery.PathFinder.find_spec(fullname, path if path is not None else self._stdlib_search_paths, target)
         if spec is None:
             raise ModuleNotFoundError(
                 f"Allowlisted standard-library module {fullname!r} was not found",
