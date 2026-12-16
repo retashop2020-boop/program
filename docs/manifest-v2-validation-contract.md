@@ -407,3 +407,16 @@ Verifier وجود فایل اجرایی Regular و Prefix از نوع Directory 
 تست‌ها تطبیق و عدم تطبیق executable/prefix، مسیرهای غیر Canonical، اتصال Environment Scan به sys.prefix، رد Preflight ناقص، بازبینی دوبارهٔ هویت، Grant یک‌بارمصرف، immutable بودن Artifact mapping و رد Module/Resource اعلام‌نشده را پوشش می‌دهند.
 
 این Gate مرز امنیتی در برابر کد مخرب درون همان Process نیست؛ Python objectها و ماژول‌های داخلی Process را نمی‌توان در برابر کدی که قبلاً کنترل اجرای Process را دارد، به‌عنوان Sandbox تلقی کرد. Runtime و Finder/Loader واقعی، کنترل preloaded `sys.modules`، محدودسازی `sys.meta_path` و سیاست Import هنوز باید جداگانه طراحی و پیاده‌سازی شوند.
+
+
+### 13.5. نتیجهٔ CI برای Runtime Path Binding و Activation Gate
+
+GitHub Actions با Python 3.10 روی Commit زیر موفق شد:
+
+`36bfcc7b5433a4e8850c22272cd667a98163dde0`
+
+- Workflow run: `49791518839`
+- نتیجه: **318 passed in 2.02s**
+- گزارش: https://github.com/retashop2020-boop/program/actions/runs/49791518839
+
+آزمون‌ها علاوه بر موارد بالا، مصرف هم‌زمان Grant را نیز بررسی می‌کنند و تضمین می‌کنند فقط یک Thread بتواند آن را Claim کند.
