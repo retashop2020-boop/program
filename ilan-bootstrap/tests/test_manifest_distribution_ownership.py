@@ -205,7 +205,7 @@ def test_verifier_accepts_record_owned_console_script_outside_scan_root(tmp_path
     script.write_bytes(script_bytes)
     record = root / site / "jsonschema-4.25.1.dist-info/RECORD"
     with record.open("a", encoding="utf-8", newline="") as stream:
-        csv.writer(stream, lineterminator="\\n").writerow([
+        csv.writer(stream, lineterminator="\n").writerow([
             "../../../bin/jsonschema",
             "sha256=" + base64.urlsafe_b64encode(hashlib.sha256(script_bytes).digest()).decode().rstrip("="),
             str(len(script_bytes)),
@@ -231,7 +231,7 @@ def test_verifier_rejects_symlink_for_record_owned_console_script(tmp_path):
     script.symlink_to(target)
     record = root / site / "jsonschema-4.25.1.dist-info/RECORD"
     with record.open("a", encoding="utf-8", newline="") as stream:
-        csv.writer(stream, lineterminator="\\n").writerow([
+        csv.writer(stream, lineterminator="\n").writerow([
             "../../../bin/jsonschema",
             "sha256=" + base64.urlsafe_b64encode(hashlib.sha256(b"console script").digest()).decode().rstrip("="),
             str(len(b"console script")),
