@@ -101,3 +101,19 @@ def test_gate_does_not_expose_release_paths_as_loader_sources():
     bundle = RuntimeActivationGate(identity_verifier=SameIdentity()).authorize(make_result()).claim()
     assert not hasattr(bundle, "release_path")
     assert not hasattr(bundle, "open")
+
+
+def test_activation_grant_claim_is_thread_safe():
+    from concurrent.futures import ThreadPoolExecutor
+
+    grant = RuntimeActivationGate(identity_verifier=SameIdentity()).authorize(make_result())
+
+    def claim():
+        try:
+            return grant.claim()
+        except RuntimeActivationError:
+            return None
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        results = list(pool.map(lambda _: claim(), range(8)))
+    assert sum(item is not None for item in results) == 1
