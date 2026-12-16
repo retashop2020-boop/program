@@ -1,6 +1,7 @@
-"""Manifest v1 trust and validation primitives."""
+"Manifest v1 trust, build, and validation primitives."
 
 from .artifact_reader import ArtifactReadError, ArtifactReader, VerifiedArtifact
+from .build import ArtifactCollector, BuildManifestError, BuildResult, ManifestBuilder
 from .canonical import canonical_hash, canonical_json
 from .fingerprints import (
     FingerprintError,
@@ -11,11 +12,7 @@ from .fingerprints import (
     compute_tool_fingerprint,
     verify_artifact_bytes,
 )
-from .signature import (
-    ManifestSignatureError,
-    sign_manifest,
-    verify_manifest_signature,
-)
+from .signature import ManifestSignatureError, sign_manifest, verify_manifest_signature
 from .trust import (
     TrustConfigurationError,
     get_active_trusted_key,
@@ -25,20 +22,24 @@ from .trust import (
 from .validation import ManifestValidationError, parse_manifest_json, validate_manifest
 
 __all__ = [
+    "ArtifactCollector",
     "ArtifactReadError",
     "ArtifactReader",
+    "BuildManifestError",
+    "BuildResult",
     "FingerprintError",
+    "ManifestBuilder",
     "ManifestSignatureError",
     "ManifestValidationError",
     "TrustConfigurationError",
     "VerifiedArtifact",
     "artifact_hash_bytes",
     "canonical_hash",
+    "canonical_json",
     "compute_definition_hash",
     "compute_execution_fingerprint",
     "compute_shared_runtime_fingerprint",
     "compute_tool_fingerprint",
-    "canonical_json",
     "get_active_trusted_key",
     "parse_manifest_json",
     "parse_trusted_keys_json",
