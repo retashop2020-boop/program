@@ -25,6 +25,13 @@ from .fingerprints import (
     verify_artifact_bytes,
 )
 from .release import ReleaseAssembler, ReleaseAssemblyError, ReleaseResult
+from .preflight import PreflightVerificationError, PythonRuntimePreflight, PythonRuntimePreflightResult
+from .runtime_identity import (
+    PythonRuntimeIdentity,
+    RuntimeIdentityError,
+    RuntimeIdentityVerification,
+    RuntimeIdentityVerifier,
+)
 from .release_verifier import ReleaseVerificationError, ReleaseVerifier, VerifiedRelease
 from .release_verifier_v2 import (
     ReleaseV2VerificationError,
@@ -42,6 +49,9 @@ from .validation import ManifestValidationError, parse_manifest_json, validate_m
 
 __all__ = [
     "ArtifactCollector",
+    "PreflightVerificationError",
+    "PythonRuntimePreflight",
+    "PythonRuntimePreflightResult",
     "ArtifactReadError",
     "ArtifactReader",
     "BuildManifestError",
