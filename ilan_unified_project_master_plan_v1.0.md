@@ -1,6 +1,6 @@
 # نقشهٔ راه یکپارچهٔ پروژهٔ Igor–Ilan
 
-**نسخه:** 3.48  
+**نسخه:** 3.49  
 **تاریخ:** ۱۶ دسامبر ۲۰۲۶  
 **وضعیت:** مرجع یکپارچهٔ پروژه؛ ترکیب نقشهٔ اجرایی میزکار ایلان و یادداشت اکتشافی هسته و حافظهٔ Igor  
 **مالک پروژه و تصمیم‌گیر نهایی:** کاربر  
@@ -6108,3 +6108,21 @@ GitHub Actions با Python 3.10 روی Head فعلی PR شمارهٔ ۹ موفق
 - این ممیزی همراه با نتیجهٔ قبلی `FRESH_PROCESS_VERIFY PASS` شواهد ساخت و صحت Release امضاشده در Staging را تکمیل می‌کند؛ اما نصب، Rollback، فعال‌سازی Runtime عملیاتی یا انتشار Production را تأیید نمی‌کند.
 - هیچ تغییری در Release، کلید خصوصی، Trust، venv اصلی، Runtime فعال، `main.py`، Startup یا Relay انجام نشد.
 - PR #10 همچنان در شاخهٔ `feature/manifest-v2-release-builder` و در وضعیت Open/Draft و Merge‌نشده نگه داشته می‌شود؛ این ثبت مستندات مجوز Merge یا Rollout نیست.
+
+
+### ۱۷.۸۳.۱۹. اصلاح Bytecode Cache و تأیید مستقل Release امضاشده ــ ۱۶ دسامبر ۲۰۲۶
+
+**اصلاح کد و آزمون‌ها:**
+- در Commit `ca66884` با پیام `Exclude bytecode caches from manifest ownership`، فایل‌های `.pyc` داخل `__pycache__` از Inventory امضاشده و مجموعهٔ فایل‌های تحت مالکیت Distribution کنار گذاشته می‌شوند؛ در عین حال مسیرهای ثبت‌شدهٔ RECORD همچنان از نظر تکراری‌بودن اعتبارسنجی می‌شوند.
+- آزمون‌های هدف مالکیت Distribution و Inventory و سپس کل مجموعهٔ Manifest با نتیجهٔ **۲۲۹ passed in 0.99s** موفق شدند. `git diff --check` نیز بدون خطا پایان یافت.
+- Commit روی شاخهٔ `feature/manifest-v2-release-builder` ثبت شد. تغییرات Track‌شدهٔ دیگری باقی نماند؛ دو پوشهٔ Staging خارج از Git و دست‌نخورده باقی ماندند.
+
+**تأیید Release موجود در Staging ــ فقط‌خواندنی:**
+- Release در مسیر `release-staging-direct/releases/ilan-staging-direct-release-20261216` با Trust Configuration محلی و کلید فعال `ilan-staging-direct-ed25519-20261216` به‌وسیلهٔ `ReleaseVerifierV2.verify` بررسی شد.
+- نتیجهٔ اجرای واقعی Verifier: **`RELEASE_VERIFY_OK VerifiedReleaseV2`**. بنابراین امضای Ed25519 با کلید مورد اعتماد معتبر بود؛ Manifest v2 و Canonical بودن آن، مجموعهٔ دقیق فایل‌های Release، Hash Artifactها، Wheelها و کنترل‌های Inventory/Runtime نیز از مسیر Verifier عبور کردند.
+- این نتیجه تأیید رمزنگاری‌شدهٔ همین بستهٔ Staging است؛ نصب، Rollback، فعال‌سازی Runtime عملیاتی یا انتشار Production را اثبات نمی‌کند.
+
+**شناسهٔ منشأ و وضعیت انتشار:**
+- مقدار `source_commit` داخل Manifest برابر `37d98db758c6612e81bdf4b538a3cc1a145ed1e5` است؛ Commit فعلی کد Release Builder برابر `ca66884` است. این دو شناسه لزوماً به یک مخزن/نقش اشاره نمی‌کنند؛ پیش از هر انتشار نهایی باید معنای دقیق `source_commit` و رابطهٔ آن با سورس بسته مستند و تأیید شود. این تفاوت به‌تنهایی شکست Verifier نیست.
+- PR #10 در شاخهٔ `feature/manifest-v2-release-builder` همچنان Open و Draft و Merge‌نشده باقی می‌ماند. این تأیید مجوز Merge یا Rollout نیست.
+- Stagingها، کلید خصوصی و Trust، venv اصلی، Runtime فعال، `main.py`، Startup و Relay تغییر نکردند.
