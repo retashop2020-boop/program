@@ -183,7 +183,7 @@ def test_inventory_rejects_paths_outside_scan_roots():
     inventory["files"][0]["path"] = "other/path.py"
     with pytest.raises(PythonRuntimeInventoryValidationError) as exc:
         validate_python_runtime_inventory_v1(inventory, manifest)
-    assert exc.value.code == "SCH-002"
+    assert exc.value.code == "INV-003"
 
 
 def test_inventory_rejects_overlapping_scan_roots():
