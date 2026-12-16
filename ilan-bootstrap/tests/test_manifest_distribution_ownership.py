@@ -147,3 +147,51 @@ def test_rejects_non_sha256_record_entry(tmp_path):
     inventory["files"][-1]["sha256"] = hashlib.sha256(record.read_bytes()).hexdigest()
     with pytest.raises(DistributionOwnershipError, match="must use sha256"):
         verify(root, manifest, inventory)
+
+
+
+def test_verifier_accepts_recorded_bytecode_without_hash_or_size(tmp_path):
+    root, manifest, inventory, files, site = make_owned_environment(tmp_path)
+    bytecode_path = f"{site}/jsonschema/__pycache__/__init__.cpython-310.pyc"
+    bytecode = b"compiled bytecode"
+    target = root / bytecode_path
+    target.parent.mkdir(parents=True)
+    target.write_bytes(bytecode)
+    record = root / site / "jsonschema-4.25.1.dist-info/RECORD"
+    with record.open("a", encoding="utf-8", newline="") as stream:
+        csv.writer(stream, lineterminator="\\n").writerow(
+            ["jsonschema/__pycache__/__init__.cpython-310.pyc", "", ""]
+        )
+    record_bytes = record.read_bytes()
+    inventory["files"].append({
+        "path": bytecode_path,
+        "distribution_id": "dep-jsonschema",
+        "sha256": hashlib.sha256(bytecode).hexdigest(),
+    })
+    record_item = next(item for item in inventory["files"] if item["path"].endswith("/RECORD"))
+    record_item["sha256"] = hashlib.sha256(record_bytes).hexdigest()
+    result = verify(root, manifest, inventory)
+    assert bytecode_path in result.distributions[0].file_paths
+
+
+def test_verifier_ignores_unrecorded_bytecode_cache(tmp_path):
+    root, manifest, inventory, _, site = make_owned_environment(tmp_path)
+    bytecode = root / site / "jsonschema/__pycache__/__init__.cpython-310.pyc"
+    bytecode.parent.mkdir(parents=True)
+    bytecode.write_bytes(b"generated cache")
+    result = verify(root, manifest, inventory)
+    assert len(result.distributions) == 1
+
+
+def test_verifier_rejects_empty_hash_or_size_for_regular_file(tmp_path):
+    root, manifest, inventory, _, site = make_owned_environment(tmp_path)
+    record = root / site / "jsonschema-4.25.1.dist-info/RECORD"
+    rows = list(csv.reader(record.open(encoding="utf-8", newline="")))
+    rows[0][1] = ""
+    stream = io.StringIO(newline="")
+    csv.writer(stream, lineterminator="\\n").writerows(rows)
+    record.write_text(stream.getvalue(), encoding="utf-8")
+    record_item = next(item for item in inventory["files"] if item["path"].endswith("/RECORD"))
+    record_item["sha256"] = hashlib.sha256(record.read_bytes()).hexdigest()
+    with pytest.raises(DistributionOwnershipError, match="lacks hash or size"):
+        verify(root, manifest, inventory)
