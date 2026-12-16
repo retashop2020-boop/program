@@ -35,7 +35,7 @@ def make_bundle(prefix=None):
         "build_id": "finder-test",
         "python_runtime": {
             "runtime_id": "runtime-test", "environment_id": "environment-test",
-            "identity": identity.as_dict(),
+            "identity": identity.as_dict(),\n            "stdlib_allowlist": ["math", "json"],\n            "external_dependencies": [],
             "modules": [
                 {"module_name": root, "artifact_id": "root", "kind": "package"},
                 {"module_name": root + ".pkg", "artifact_id": "package", "kind": "package"},
