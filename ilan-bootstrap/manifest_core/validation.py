@@ -63,6 +63,10 @@ def validate_manifest(manifest: dict[str, Any]) -> None:
     """Validate Manifest v1 schema and cross-reference/path invariants."""
     if not isinstance(manifest, dict):
         raise ManifestValidationError("Manifest root must be a JSON object")
+    try:
+        canonical_json(manifest)
+    except (TypeError, ValueError) as exc:
+        raise ManifestValidationError(f"Manifest is not RFC 8785 canonicalizable: {exc}") from exc
 
     errors = sorted(
         _VALIDATOR.iter_errors(manifest),
