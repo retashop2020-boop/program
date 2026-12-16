@@ -5794,6 +5794,7 @@ GitHub Actions با Python 3.10 روی Commit زیر موفق شد:
 - عنوان: `Isolate Manifest v2 verified import lifecycle`
 - وضعیت هنگام ثبت: Open، Draft و قابل Merge از نظر GitHub؛ **ادغام نشده است**.
 - مبنای شاخه: Commit فعلی `main` در زمان ایجاد شاخه؛ مقایسهٔ ثبت‌شده صفر Commit عقب و دو Commit جلو بود.
+- **مقایسهٔ فعلی پس از به‌روزرسانی همین سند در `main`:** شاخهٔ PR دو Commit جلو و یک Commit عقب است؛ GitHub در آخرین بررسی `mergeable=true` گزارش کرد. عقب‌بودن یک Commit ناشی از Commit به‌روزرسانی سند اصلی پس از ساخت شاخه است؛ این وضعیت به‌تنهایی به معنی Conflict نیست.
 - محدودهٔ PR: ۴۵ فایل، شامل کد و آزمون‌های Manifest v2، قراردادها و مستندات مرتبط، وابستگی‌های لازم و Workflow آزمون Bootstrap.
 - Approval Manager، Telegram، Reply Watcher و تغییرات Startup در این PR وارد نشده‌اند.
 - PR شمارهٔ ۸ با عنوان `Complete verified Python import policy boundaries` باز و دست‌نخورده باقی مانده است؛ این PR مستقل جایگزین یا ادغام‌کنندهٔ PR شمارهٔ ۸ نیست.
