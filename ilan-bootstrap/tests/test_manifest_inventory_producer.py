@@ -134,3 +134,17 @@ def test_inventory_producer_rejects_empty_hash_or_size_for_regular_file(tmp_path
             [{"dependency_id": "dep-demo", "distribution_name": "demo", "version": "1.0"}],
             [site],
         )
+
+
+
+def test_inventory_producer_rejects_unrecorded_bytecode_outside_cache_directory(tmp_path):
+    root = tmp_path / "venv"
+    site = create_environment(root)
+    (root / site / "demo_pkg/rogue.pyc").write_bytes(b"untracked bytecode")
+    with pytest.raises(InventoryProductionError, match="no declared RECORD owner"):
+        PythonInventoryProducer().produce(
+            root,
+            "python-main",
+            [{"dependency_id": "dep-demo", "distribution_name": "demo", "version": "1.0"}],
+            [site],
+        )
