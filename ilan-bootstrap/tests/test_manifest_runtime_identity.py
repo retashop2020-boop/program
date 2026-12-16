@@ -61,7 +61,7 @@ def test_verifier_accepts_exact_current_interpreter(monkeypatch):
 
 @pytest.mark.parametrize(
     "field",
-    ["implementation", "version", "cache_tag", "sys_platform", "machine", "soabi"],
+    ["implementation", "version", "cache_tag", "sys_platform", "machine", "soabi", "executable", "prefix"],
 )
 def test_verifier_rejects_each_identity_mismatch(monkeypatch, field):
     actual = PythonRuntimeIdentity(
@@ -120,3 +120,18 @@ def test_capture_rejects_missing_interpreter_identity(monkeypatch):
     monkeypatch.setattr(identity_module.sysconfig, "get_config_var", lambda name: None)
     with pytest.raises(RuntimeIdentityError, match="soabi"):
         identity_module._current_python_identity()
+
+
+@pytest.mark.parametrize("field", ["executable", "prefix"])
+def test_verifier_rejects_interpreter_path_mismatch(monkeypatch, field):
+    actual = PythonRuntimeIdentity(
+        implementation="CPython", version="3.10.12", cache_tag="cpython-310",
+        sys_platform="linux", machine="x86_64", soabi="cpython-310-x86_64-linux-gnu",
+        executable="/opt/ilan/.venv/bin/python3.10", prefix="/opt/ilan/.venv",
+    )
+    expected = actual.as_dict()
+    expected[field] = "/opt/other/python" if field == "executable" else "/opt/other/env"
+    monkeypatch.setattr(identity_module, "_current_python_identity", lambda: actual)
+    with pytest.raises(RuntimeIdentityError) as error:
+        RuntimeIdentityVerifier().verify(valid_manifest(expected))
+    assert field in error.value.mismatches
