@@ -120,6 +120,7 @@ def test_cleanup_failure_retains_policy_and_reports_failed_closed(monkeypatch):
         lifecycle.close()
 
     assert lifecycle.state == lifecycle.FAILED_CLOSED
+    assert lifecycle.installed is True
     assert lifecycle.policy in sys.meta_path
     assert lifecycle.finder in sys.meta_path
 
