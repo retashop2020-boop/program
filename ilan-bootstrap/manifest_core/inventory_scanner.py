@@ -64,6 +64,10 @@ class PythonInventoryScanner:
                                         f"Non-regular file in scan root: {relative_path}"
                                     )
                                 record = expected.get(relative_path)
+                                if record is None and relative_path.endswith(".pyc"):
+                                    # Unrecorded bytecode caches are mutable,
+                                    # interpreter-generated files, not release inputs.
+                                    continue
                                 if record is None:
                                     raise InventoryScanError(
                                         f"Unlisted file found in Environment: {relative_path}"
