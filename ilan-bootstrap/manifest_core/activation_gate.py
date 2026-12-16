@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from threading import Lock
 from types import MappingProxyType
 from typing import Mapping
 
@@ -54,7 +55,7 @@ _GRANT_AUTHORITY = object()
 class RuntimeActivationGrant:
     """Single-use handoff from successful Preflight to a future Finder/Loader."""
 
-    __slots__ = ("_bundle", "_claimed")
+    __slots__ = ("_bundle", "_claimed", "_lock")
 
     def __init__(self, bundle: VerifiedRuntimeBundle, *, _authority=None):
         if _authority is not _GRANT_AUTHORITY:
@@ -63,12 +64,14 @@ class RuntimeActivationGrant:
             )
         self._bundle = bundle
         self._claimed = False
+        self._lock = Lock()
 
     def claim(self) -> VerifiedRuntimeBundle:
-        if self._claimed:
-            raise RuntimeActivationError("Runtime activation grant has already been consumed")
-        self._claimed = True
-        return self._bundle
+        with self._lock:
+            if self._claimed:
+                raise RuntimeActivationError("Runtime activation grant has already been consumed")
+            self._claimed = True
+            return self._bundle
 
 
 class RuntimeActivationGate:
