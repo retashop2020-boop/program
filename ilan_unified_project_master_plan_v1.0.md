@@ -6052,3 +6052,30 @@ GitHub Actions با Python 3.10 روی Head فعلی PR شمارهٔ ۹ موفق
 - این ممیزی فقط صحت اجزای بدون امضا را تأیید می‌کند؛ تأیید Trust، امضای نهایی و انتشار همچنان خارج از دامنهٔ این مرحله‌اند.
 
 **وضعیت و مرز ایمنی:** تغییرات مستندشده مربوط به شاخهٔ `feature/manifest-v2-release-builder` و Staging مستقل‌اند. PR #10 همچنان Open و Draft است و Merge نشده. venv اصلی، Runtime فعال، `main.py`، Startup، Relay و کلید خصوصی تغییر نکرده‌اند. Wheelhouse مبدأ نیز حفظ شده است.
+
+### ۱۷.۸۳.۱۷. ساخت و تأیید مستقل Release امضاشده در Staging ــ ۱۶ دسامبر ۲۰۲۶
+
+فاز تولید کلید و امضای Staging پس از تأیید مستقل Inventory و مالکیت آغاز شد. این ثبت فقط به Release آزمایشی در مسیر release-staging-direct مربوط است و مجوز Merge یا فعال‌سازی Production نیست.
+
+**کلید و Trust:**
+- کلید Ed25519 واقعی در WSL و خارج از مخزن Git ساخته شد: /home/zardakh/.local/share/ilan/manifest-v2-staging-keys/manifest-v2-staging-ed25519.pem.
+- مجوز پوشهٔ کلیدها 700 و مجوز فایل کلید خصوصی 600 مشاهده شد. کلید خصوصی در خروجی‌ها چاپ نشد.
+- Trust Configuration مستقل در trusted-keys-v1.json با مجوز 600 ایجاد و با parse_trusted_keys_json اعتبارسنجی شد.
+- شناسهٔ کلید: ilan-staging-direct-ed25519-20261216. کلید عمومی با SHA-256 برابر f838d8f4bd7780678e15067b53c112c27c5a3f581928cbbb11f472a0f7579a6c ثبت شد. کلید خصوصی خارج از Git باقی ماند.
+
+**ساخت Release:**
+- هر ۱۲ Artifact اعلام‌شده در Preview، شامل ۱۱ Wheel و Inventory، در Staging موجود بودند و SHA-256 همگی با Manifest Preview مطابقت داشت.
+- ArtifactCollector فایل‌های واقعی را جمع‌آوری کرد و ManifestV2Builder، BuildResultV2 را با همان محتوای Preview بازسازی کرد؛ Manifest بازسازی‌شده دقیقاً به‌جز signing.key_id با Preview برابر بود. Inventory و Manifest هر دو Canonical بودند.
+- ReleaseV2Assembler Release را در مسیر جدید release-staging-direct/releases/ilan-staging-direct-release-20261216 ساخت، امضای Ed25519 را تولید کرد و پیش از انتشار در مقصد، ReleaseVerifierV2 را روی درخت Staging اجرا کرد.
+- نتیجهٔ اولیهٔ Assembler: VERIFIER_STATUS PASS، تعداد Artifactهای تأییدشده ۱۲ و تعداد فایل‌های Inventory برابر ۴۸۸.
+- SHA-256 فایل Manifest نهایی: a569cd7378c4b9e7f8deddb89182ee4fb6c01fd68e3695dc3e1d8d31a462e8a0.
+- SHA-256 فایل Signature: 126a9dbb776a7a833f8af76f30b56bb5107c22a9ea789acc7be422ab783f58cd.
+
+**تأیید مستقل در فرایند تازه:**
+- در اجرای جداگانهٔ Python، فقط Trust Configuration عمومی و فایل‌های Release خوانده شدند؛ کلید خصوصی بارگذاری نشد.
+- ReleaseVerifierV2 نتیجهٔ FRESH_PROCESS_VERIFY PASS داد؛ شناسهٔ کلید صحیح، ۱۲ Artifact و ۴۸۸ فایل Inventory دوباره تأیید شدند.
+
+**مرز اعتبار و ایمنی:**
+- این نتیجه ساخت و اعتبارسنجی رمزنگاری‌شدهٔ یک Release در Staging را اثبات می‌کند؛ نصب یا فعال‌سازی در Runtime عملیاتی، انتشار عمومی و آزمون Rollback را اثبات نمی‌کند.
+- Preview و Inventory مبدأ حفظ شدند. Runtime فعال، venv اصلی، main.py، Startup و Relay تغییر نکردند.
+- PR #10 در شاخهٔ feature/manifest-v2-release-builder همچنان Open و Draft باقی می‌ماند؛ هیچ Merge یا انتشار Production انجام نشده است.
