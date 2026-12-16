@@ -85,6 +85,17 @@ def test_rejects_symlink_release_root(tmp_path):
         ArtifactReader(linked_root)
 
 
+def test_rejects_symlink_in_release_root_ancestor(tmp_path):
+    real_parent = tmp_path / "real-parent"
+    real_parent.mkdir()
+    release = real_parent / "release"
+    release.mkdir()
+    linked_parent = tmp_path / "linked-parent"
+    linked_parent.symlink_to(real_parent, target_is_directory=True)
+    with pytest.raises(ArtifactReadError):
+        ArtifactReader(linked_parent / "release")
+
+
 def test_reader_rejects_use_after_close(tmp_path):
     reader = ArtifactReader(tmp_path)
     reader.close()
