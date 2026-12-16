@@ -132,3 +132,11 @@ def test_manifest_rejects_artifact_file_directory_prefix_conflict():
     manifest["dependencies"][0]["artifact_ids"].append("nested")
     with pytest.raises(ManifestValidationError, match="directory prefix"):
         validate_manifest(manifest)
+
+
+@pytest.mark.parametrize("reserved_path", ["manifest.json", "manifest.sig"])
+def test_manifest_rejects_reserved_release_control_paths(reserved_path):
+    manifest = valid_manifest()
+    manifest["artifacts"][0]["path"] = reserved_path
+    with pytest.raises(ManifestValidationError, match="reserved Release control"):
+        validate_manifest(manifest)
