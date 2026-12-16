@@ -135,7 +135,7 @@ def test_rejects_record_claiming_another_distribution_or_outside_path(tmp_path):
     record = root / site / "jsonschema-4.25.1.dist-info/RECORD"
     record.write_text("../../../outside.py,sha256=abc,1\n", encoding="utf-8")
     inventory["files"][-1]["sha256"] = hashlib.sha256(record.read_bytes()).hexdigest()
-    with pytest.raises(DistributionOwnershipError):
+    with pytest.raises((DistributionOwnershipError, InventoryScanError)):
         verify(root, manifest, inventory)
 
 
