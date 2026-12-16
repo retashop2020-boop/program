@@ -5830,13 +5830,33 @@ GitHub Actions با Python 3.10 روی Commit زیر موفق شد:
 
 GitHub Actions با Python 3.10 روی Head فعلی PR شمارهٔ ۹ موفق شد:
 
-- Commit: `15620664041408399a416c25521eca3de7832e32`
-- Workflow run: `49808799111`
-- نتیجه: **303 passed in 1.11s**
-- همهٔ مراحل Job از جمله نصب وابستگی‌ها و اجرای `python -m pytest -q` موفق شدند.
-- گزارش: https://github.com/retashop2020-boop/program/actions/runs/49808799111
+- Commit اولیهٔ پیش از اصلاح: `15620664041408399a416c25521eca3de7832e32`
+- Workflow run اولیه: `49808799111`
+- نتیجهٔ اولیه: **303 passed in 1.11s**
+- پس از بازبینی، نقص تأیید واقعی Rollback اصلاح شد؛ جزئیات در بخش ۱۷.۸۳.۶ آمده است.
+- Commit اصلاح Lifecycle و آزمون‌ها: `e09b5be00c504f6844ce23f6c3fa933e4068a0c4`
+- Workflow run اصلاح: `49811571664`
+- نتیجهٔ اصلاح: **305 passed in 1.42s**
+- گزارش: https://github.com/retashop2020-boop/program/actions/runs/49811571664
 
 این نتیجه فقط آزمون‌های اجراشده در همین Workflow و همین Commit را اثبات می‌کند؛ جایگزین بررسی امنیتی مستقل یا آزمون Runtime تولیدی نیست.
+
+
+### ۱۷.۸۳.۶. اصلاح تأیید واقعی Rollback ــ ۱۶ دسامبر ۲۰۲۶
+
+بازبینی نهایی نشان داد که متد `_rollback_install()` پیش از اصلاح فقط خطاهای پرتاب‌شده از `uninstall()` را بررسی می‌کرد؛ بنابراین اگر پاک‌سازی بدون Exception برمی‌گشت ولی Hook عملاً در `sys.meta_path` باقی می‌ماند، امکان اعلام نادرست `CLOSED` وجود داشت.
+
+اصلاح انجام‌شده:
+- پس از تلاش برای حذف Finder و Policy، حضور واقعی هر دو Object در `sys.meta_path` مستقلاً بررسی می‌شود.
+- باقی‌ماندن هر Hook به‌عنوان خطای Rollback ثبت می‌شود و Lifecycle به `FAILED_CLOSED` می‌رود.
+- ترتیب پاک‌سازی Finder سپس Policy حفظ شده است؛ اگر Finder باقی بماند، Policy عمداً حذف نمی‌شود تا مرز Fail-Closed شکسته نشود.
+- هیچ موفقیت کاذبی برای Rollback ناقص گزارش نمی‌شود.
+
+دو آزمون پارامتری افزوده شد که `uninstall()` را عمداً بدون Exception و بدون حذف Hook برمی‌گردانند: یک سناریو برای Finder و یک سناریو برای Policy. هر دو باید `FAILED_CLOSED` و گزارش Rollback ناقص تولید کنند؛ آزمون‌ها Hookهای موقت را نیز از `sys.meta_path` پاک می‌کنند.
+
+**CI پس از اصلاح:** Commit `e09b5be00c504f6844ce23f6c3fa933e4068a0c4`، Workflow run `49811571664`، نتیجهٔ **305 passed in 1.42s** با Python 3.10. این نتیجه شامل دو آزمون جدید است.
+
+**مرز تغییر:** فقط Lifecycle و آزمون‌های آن تغییر کردند؛ Gate، Import Policy، `main.py`، Startup، Runtime تولیدی، کلیدها و venv واقعی دست‌نخورده‌اند. PR شمارهٔ ۹ همچنان Draft و Merge نشده است؛ PR شمارهٔ ۸ نیز بدون تغییر باقی مانده است.
 
 ### ۱۷.۸۳.۵. مرز تغییرات و وضعیت ادغام
 
