@@ -1,6 +1,6 @@
 # نقشهٔ راه یکپارچهٔ پروژهٔ Igor–Ilan
 
-**نسخه:** 3.37  
+**نسخه:** 3.38  
 **تاریخ:** ۱۶ دسامبر ۲۰۲۶  
 **وضعیت:** مرجع یکپارچهٔ پروژه؛ ترکیب نقشهٔ اجرایی میزکار ایلان و یادداشت اکتشافی هسته و حافظهٔ Igor  
 **مالک پروژه و تصمیم‌گیر نهایی:** کاربر  
@@ -5286,4 +5286,50 @@ GitHub Actions workflow با Python 3.10 روی Commit زیر موفق شد:
 **مرز تغییرات:** Manifest v1 و Validator آن، Release Verifier فعلی v1، `main.py`، Runtime، Finder/Loader، کلیدها و محیط مجازی تغییر نکرده‌اند. هیچ شاخه‌ای Merge نشده است.
 
 **گام بعدی:** طراحی و پیاده‌سازی مستقل Release Verifier v2 که Manifest v2 را فقط از مسیر VerifiedRelease بپذیرد و Wheel/Inventory Artifactها را پیش از هر مصرف Runtime تأیید کند؛ سپس Inventory Scanner محیط Python.
+
+## ۱۷.۷۴. پیاده‌سازی مستقل Release Verifier v2 ــ ۱۶ دسامبر ۲۰۲۶
+
+### ۱۷.۷۴.۱. اجزای جدید
+
+در شاخهٔ مستقل `feature/manifest-v2-contract` پیاده‌سازی شد:
+
+- `ilan-bootstrap/manifest_core/release_verifier_v2.py`: `ReleaseVerifierV2`، `VerifiedReleaseV2` و `ReleaseV2VerificationError`.
+- `ilan-bootstrap/tests/test_manifest_release_verifier_v2.py`: آزمون‌های مثبت و منفی.
+- `ilan-bootstrap/manifest_core/__init__.py`: Export API جدید؛ ReleaseVerifier v1 دست‌نخورده باقی ماند.
+- `docs/manifest-v2-validation-contract.md`: مستند ترتیب بررسی، نتیجه و محدودیت‌ها.
+
+### ۱۷.۷۴.۲. زنجیرهٔ اعتبارسنجی
+
+1. Parse و اعتبارسنجی Trust Configuration.
+2. بازکردن امن Release Root با ArtifactReader و رد Symlink/ورودی غیر-Regular.
+3. Parse و اعتبارسنجی مستقل Manifest v2؛ رد Manifest v1، JSON دارای کلید تکراری و بایت‌های غیرCanonical.
+4. بررسی Detached Ed25519 با کلید فعال مورداعتماد و کنترل Revocation و بازهٔ اعتبار.
+5. تطبیق دقیق مجموعهٔ فایل‌های واقعی Release با Manifest و فایل‌های کنترلی.
+6. خواندن تمام Artifactها و تطبیق SHA-256 بایت واقعی.
+7. کنترل پسوند Wheel و تطبیق بایت واقعی Wheel با `wheel_sha256`.
+8. Parse Inventory فقط از بایت Verified Artifact و اعتبارسنجی Schema و قواعد معنایی آن در برابر Manifest.
+9. بازگرداندن `VerifiedReleaseV2` شامل بایت‌های تأییدشدهٔ Manifest، Signature، Artifactها و Inventory.
+
+Verifier v2 از Signature helper v1 استفاده نمی‌کند؛ زیرا آن helper اعتبارسنج Manifest v1 را فراخوانی می‌کند. مسیر Ed25519 نسخهٔ ۲ مستقل است و از Canonical JCS و Trust primitives مشترک استفاده می‌کند.
+
+### ۱۷.۷۴.۳. آزمون و نتیجهٔ CI
+
+GitHub Actions با Python 3.10 روی Commit زیر موفق شد:
+
+`24a514415c077219c6c0bb5aede433d6788ce3fe`
+
+- Workflow run: `49787287852`
+- نتیجه: **275 passed in 1.64s**
+
+گزارش CI: https://github.com/retashop2020-boop/program/actions/runs/49787287852
+
+### ۱۷.۷۴.۴. محدودیت‌ها و مرز تغییرات
+
+Release Verifier v2، فایل Inventory امضاشده در Manifest را از Release تأیید می‌کند؛ اما هنوز Python Environment زنده را اسکن نمی‌کند و هویت Interpreter در حال اجرا را تطبیق نمی‌دهد. Runtime، Finder/Loader و مصرف اجرایی Manifest v2 فعال نشده‌اند.
+
+مصرف‌کنندهٔ آینده باید فقط از بایت‌های داخل `VerifiedReleaseV2` استفاده کند و Artifact را دوباره از مسیر Release باز نکند. Release Root در زمان Verify و مصرف باید immutable و خارج از دسترس نوشتن عامل غیرمطمئن باشد؛ محدودیت TOCTOU مربوط به دایرکتوری Release همچنان برقرار است.
+
+**مرز تغییرات:** Manifest v1، Validator و Release Verifier v1، Release Assembler v1، `main.py`، Runtime، Finder/Loader، کلیدها و محیط مجازی تغییر نکردند. هیچ شاخه‌ای Merge نشده است.
+
+**گام بعدی:** ساخت Inventory Scanner مستقل برای Python Environment زنده؛ تطبیق دقیق فهرست فایل‌ها، Hashها، مالکیت Distribution، Scan Rootها، نوع فایل‌ها و رد Symlink/فایل اضافه/مفقود/تغییرکرده. پس از آن، تطبیق هویت Interpreter و طراحی اتصال امن به Runtime.
 
