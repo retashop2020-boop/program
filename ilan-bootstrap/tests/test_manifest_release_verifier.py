@@ -56,7 +56,7 @@ def test_verifier_accepts_valid_release_and_returns_verified_bytes(tmp_path):
 def test_verifier_rejects_modified_artifact(tmp_path):
     release=build_release(tmp_path)
     (release/"pkg"/"tool.py").write_bytes(b"changed")
-    with pytest.raises(ReleaseVerificationError,match="hash mismatch"):
+    with pytest.raises(ReleaseVerificationError,match="does not match"):
         ReleaseVerifier().verify(release,trust(),now=NOW)
 
 def test_verifier_rejects_extra_and_missing_files(tmp_path):
