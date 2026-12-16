@@ -104,7 +104,7 @@ def test_bundle_requires_declared_parent_package():
         runtime_id=bundle.runtime_id,
         environment_id=bundle.environment_id,
         artifacts=bundle.artifacts,
-        module_artifacts={root + ".child": "child"},
+        module_artifacts={root + ".missing.child": "child"},
         resource_artifacts={},
         package_names=frozenset(),
     )
