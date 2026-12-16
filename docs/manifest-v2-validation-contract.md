@@ -475,3 +475,69 @@ GitHub Actions با Python 3.10 روی Commit زیر موفق شد:
 - گزارش: https://github.com/retashop2020-boop/program/actions/runs/49793608691
 
 تست‌ها علاوه بر Import و Fallback، Gate-issued Bundle provenance و رد ساخت مستقیم Bundle را نیز بررسی می‌کنند.
+
+
+## 15. Verified Python Import Policy
+
+### 15.1. API و ورودی
+
+فایل جدید:
+
+- `ilan-bootstrap/manifest_core/import_policy.py`
+- `ilan-bootstrap/tests/test_manifest_verified_import.py` (آزمون‌های Import Policy)
+
+API عمومی:
+
+- `VerifiedImportPolicyFinder(bundle, module_finder)`
+- `VerifiedImportPolicyFinder.install()`
+- `VerifiedImportPolicyFinder.uninstall()`
+- `ImportPolicyError`
+
+Activation Gate اکنون در `VerifiedRuntimeBundle` این داده‌های immutable را نیز قرار می‌دهد:
+
+- `stdlib_allowlist`: نام‌های Top-level مجاز Standard Library.
+- `external_import_owners`: نگاشت نام Import به شناسهٔ Distribution.
+- `external_file_hashes`: نگاشت مسیر Inventory به Distribution ID و SHA-256 اسکن‌شده.
+- `external_search_paths`: Scan Rootهای Environment که برای جست‌وجوی External Dependency مجازند.
+- `environment_prefix`: Prefix تأییدشدهٔ Interpreter.
+
+### 15.2. سه منبع Import
+
+1. **Ilan:** Policy درخواست را مستقیماً به همان `VerifiedModuleFinder` متصل به Bundle واگذار می‌کند. اگر Finder نصب نباشد، Import در Namespace رزروشده رد می‌شود. هیچ Finder عادی جایگزین آن نمی‌شود.
+2. **Standard Library:** نام Top-level باید در `stdlib_allowlist` باشد و با فهرست Standard Library/Builtinهای همان Interpreter شناخته شود. Builtin و Frozen از Importer متناظر Python دریافت می‌شوند؛ سایر Moduleها فقط از `stdlib`، `platstdlib` و مسیر Extension استاندارد متعلق به همان Interpreter resolve می‌شوند. Namespace Package یا Origin خارج از این ریشه‌ها رد می‌شود.
+3. **External Dependencies:** نام Top-level باید در `import_names` یکی از Dependencyهای Manifest باشد. جست‌وجو فقط از Scan Rootهای ثبت‌شده در Bundle انجام می‌شود. فایل باید در Inventory موجود و به همان Distribution منتسب باشد؛ مالکیت آن قبلاً با RECORD/METADATA تأیید شده است. هنگام Import، فایل با مسیر نسبی زیر Environment و FDهای `O_NOFOLLOW` باز می‌شود، Regular بودن و سقف ۱۶ MiB کنترل می‌شود، SHA-256 دوباره با Inventory تطبیق داده می‌شود و سپس دقیقاً همان بایت‌های خوانده‌شده با `compile()` اجرا می‌شوند.
+
+هر نام Import خارج از این سه منبع، Fail-Closed با `ModuleNotFoundError` رد می‌شود. External Dependency نمی‌تواند نام Standard Library شناخته‌شده را تصاحب کند و تعارض نام با Namespaceهای Ilan نیز رد می‌شود.
+
+### 15.3. ترتیب نصب و حفاظت از Meta Path
+
+- `VerifiedModuleFinder` باید ابتدا نصب شده باشد.
+- Policy در ابتدای `sys.meta_path` نصب می‌شود و تمام درخواست‌های Import آینده را قبل از Finderهای دیگر بررسی می‌کند.
+- برای Namespaceهای Ilan، Policy مستقیماً Finder تأییدشده را صدا می‌زند؛ بنابراین حتی تغییر ترتیب Finderهای بعدی باعث Fallback نمی‌شود.
+- حذف Policy تا زمانی که Finder Ilan نصب است ممنوع است. ابتدا باید Finder حذف شود؛ Policy تا آن لحظه همچنان Namespace Ilan را Fail-Closed نگه می‌دارد.
+- `sys.path` و `sys.path_hooks` تغییر نمی‌کنند؛ برای Standard Library و External Dependency، جست‌وجوی Top-level با ریشه‌های کنترل‌شده انجام می‌شود.
+- اگر Namespace یک External Dependency از قبل در `sys.modules` بارگذاری شده باشد، نصب Policy رد می‌شود.
+
+### 15.4. محدودیت‌های صریح
+
+- در این نسخه فقط External Moduleهای Pure-Python با پسوند `.py` پشتیبانی می‌شوند. Extensionهای باینری مانند `.so` و `.pyd` و Namespace Packageها رد می‌شوند؛ برای آن‌ها قرارداد جداگانهٔ مصرف و تمامیت لازم است.
+- Standard Library از ریشه‌های متعلق به Interpreter جاری خوانده می‌شود و فایل‌های آن جداگانه در Inventory امضاشدهٔ Environment ثبت نشده‌اند؛ اعتماد به نصب و تمامیت خود Interpreter همچنان لازم است.
+- Importهایی که پیش از نصب Policy در `sys.modules` حاضرند، با این Finder قابل رهگیری یا پس‌گرفتن نیستند. در این نسخه تعارض Namespaceهای External از قبل بارگذاری‌شده رد می‌شود؛ مدیریت جامع ماژول‌های از قبل بارگذاری‌شدهٔ Standard Library باید پیش از اتصال تولیدی و با تعریف Bootstrap baseline تکمیل شود.
+- کدی که پس از نصب، عمداً `sys.meta_path` یا `sys.modules` را در همان Process تغییر دهد، خارج از تضمین این Policy است. این مؤلفه Sandbox نیست.
+- فایل‌های Resource در این مرحله از طریق Import Policy باز نمی‌شوند؛ API بایت‌محور Resource در `VerifiedRuntimeBundle` همچنان مسیر مورد اعتماد Ilan است.
+
+### 15.5. آزمون و CI
+
+آزمون‌ها Allowlist کتابخانهٔ استاندارد، رد نام ناشناخته، جلوگیری از Shadowing استاندارد، Import بستهٔ خارجی Pure-Python و زیرماژول آن، تطبیق Hash در لحظهٔ Import، رد تغییر بایت پس از Preflight، جلوگیری از Fallback Finder عادی، ترتیب نصب/حذف و پیوند شواهد Import Policy به Activation Bundle را پوشش می‌دهند.
+
+GitHub Actions با Python 3.10 روی Commit زیر موفق شد:
+
+`f7e7f0770a1bdebfc4afdae98129ad896a4e5376`
+
+- Workflow run: `49796322363`
+- نتیجه: **333 passed in 2.31s**
+- گزارش: https://github.com/retashop2020-boop/program/actions/runs/49796322363
+
+### 15.6. مرز تغییرات
+
+این مرحله فقط Import Policy مستقل را اضافه می‌کند. `main.py`، Startup، Runtime تولیدی، کلیدها و venv واقعی تغییر نکردند؛ Policy یا Finder در مسیر تولید نصب نشده‌اند و هیچ شاخه‌ای Merge نشده است.
