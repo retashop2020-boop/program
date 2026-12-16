@@ -6252,3 +6252,15 @@ GitHub Actions با Python 3.10 روی Head فعلی PR شمارهٔ ۹ موفق
 - این نتیجه اثبات ساخت و تأیید یک Release امضاشده در محیط Staging محلی است؛ نه Production Release، انتشار عمومی، نصب، Rollback یا فعال‌سازی Runtime.
 - venv اصلی، `main.py`، Startup، Relay و Runtime فعال تغییر نکردند.
 - PR #10 همچنان Open و Merge‌نشده است؛ CI مربوط به Commit مستندات جدید باید جداگانه بررسی شود. این ثبت مستندات به‌منزلهٔ Review انسانی یا مجوز Merge نیست.
+
+
+### ۱۷.۸۳.۲۶. تکمیل CI برای مستندات Release امضاشده ــ ۱۷ دسامبر ۲۰۲۶
+
+پس از ثبت بخش ۱۷.۸۳.۲۵ و به‌روزرسانی توضیحات PR، اجرای CI مربوط به همان Commit مستندات نیز بررسی شد:
+- Workflow: `Ilan Bootstrap Tests`
+- Run `49927943011` (Run #291) روی Head برابر `1d3816f673a8df5b2bed827f0328c3822f51cccd` با وضعیت نهایی `completed` و نتیجهٔ **success** خاتمه یافت.
+- این نتیجه تأیید می‌کند که CI برای Commit مستندات ساخت و تأیید Release امضاشده نیز سبز است.
+- این موفقیت جایگزین Review انسانی مستقل یا مجوز Merge نیست؛ PR #10 همچنان Open و Merge‌نشده باقی می‌ماند.
+
+- CI: https://github.com/retashop2020-boop/program/actions/runs/49927943011
+- PR: https://github.com/retashop2020-boop/program/pull/10
