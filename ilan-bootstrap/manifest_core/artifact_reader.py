@@ -46,14 +46,20 @@ class ArtifactReader:
         if os.name != "posix" or not hasattr(os, "O_NOFOLLOW"):
             raise ArtifactReadError("Secure ArtifactReader currently requires POSIX O_NOFOLLOW")
         root = Path(release_root)
-        if not root.is_absolute():
-            raise ArtifactReadError("Release root must be an absolute path")
+        if not root.is_absolute() or any(part in {".", ".."} for part in root.parts[1:]):
+            raise ArtifactReadError("Release root must be an absolute normalized path")
         flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
         if hasattr(os, "O_CLOEXEC"):
             flags |= os.O_CLOEXEC
+        current_fd = os.open("/", flags)
         try:
-            self._root_fd = os.open(os.fspath(root), flags)
+            for part in root.parts[1:]:
+                next_fd = os.open(part, flags, dir_fd=current_fd)
+                os.close(current_fd)
+                current_fd = next_fd
+            self._root_fd = current_fd
         except OSError as exc:
+            os.close(current_fd)
             raise ArtifactReadError(f"Cannot securely open release root: {exc}") from exc
         self._closed = False
 
