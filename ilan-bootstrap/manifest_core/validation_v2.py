@@ -182,6 +182,7 @@ def validate_manifest_v2(manifest: dict[str, Any]) -> None:
     if set(dependency_nodes) != set(tools):
         _fail(ManifestV2ValidationError, "REF-001",
               "Dependency graph must contain exactly one node for each Tool")
+    referenced_external_dependencies: set[str] = set()
     for tool_name, node in dependency_nodes.items():
         _check_refs(node["artifact_ids"], set(artifact_by_id), "REF-001",
                     f"{tool_name} Artifact", ManifestV2ValidationError)
@@ -191,9 +192,14 @@ def validate_manifest_v2(manifest: dict[str, Any]) -> None:
                     f"{tool_name} Environment", ManifestV2ValidationError)
         _check_refs(node["external_dependency_ids"], set(external_by_id), "DEP-003",
                     f"{tool_name} external dependency", ManifestV2ValidationError)
+        referenced_external_dependencies.update(node["external_dependency_ids"])
         if set(node["artifact_ids"]) != set(tools[tool_name]["artifact_ids"]):
             _fail(ManifestV2ValidationError, "REF-001",
                   f"Tool and dependency Artifact lists disagree for {tool_name!r}")
+    unused_external = set(external_by_id) - referenced_external_dependencies
+    if unused_external:
+        _fail(ManifestV2ValidationError, "DEP-003",
+              f"External dependencies are not assigned to any Tool: {sorted(unused_external)}")
 
 
 def parse_python_runtime_inventory_v1_json(raw: bytes | str) -> dict[str, Any]:
