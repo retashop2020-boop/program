@@ -6,14 +6,13 @@ from os import PathLike
 from typing import Any
 
 from .distribution_ownership import (
+    DistributionOwnershipError,
     DistributionOwnershipResult,
     DistributionOwnershipVerifier,
 )
+from .inventory_scanner import InventoryScanError
 from .release_verifier_v2 import ReleaseVerifierV2, VerifiedReleaseV2
-from .runtime_identity import (
-    RuntimeIdentityVerification,
-    RuntimeIdentityVerifier,
-)
+from .runtime_identity import RuntimeIdentityVerification, RuntimeIdentityVerifier
 
 
 class PreflightVerificationError(ValueError):
@@ -27,7 +26,7 @@ class PreflightVerificationError(ValueError):
 
 @dataclass(frozen=True)
 class PythonRuntimePreflightResult:
-    """Complete preflight evidence; no Runtime or Loader is activated."""
+    """Complete evidence produced before any Runtime/Finder/Loader activation."""
 
     verified_release: VerifiedReleaseV2
     runtime_identity: RuntimeIdentityVerification
@@ -39,18 +38,7 @@ class PythonRuntimePreflightResult:
 
 
 class PythonRuntimePreflight:
-    """Run all trust gates in fail-closed order before a future Runtime startup.
-
-    Order:
-      1. Verify signed Release and obtain its immutable verified-byte snapshot.
-      2. Compare the active interpreter identity to the verified Manifest.
-      3. Scan the live Environment against the verified Inventory.
-      4. Verify installed Distribution ownership using RECORD/METADATA.
-
-    The DistributionOwnershipVerifier currently performs steps 3 and 4
-    internally and returns the scan evidence with its ownership result.
-    This orchestrator deliberately does not activate Runtime/Finder/Loader.
-    """
+    """Run Release, Interpreter, Inventory, and Ownership gates in fail-closed order."""
 
     def __init__(
         self,
@@ -72,24 +60,18 @@ class PythonRuntimePreflight:
         now: datetime | None = None,
     ) -> PythonRuntimePreflightResult:
         try:
-            verified_release = self._release_verifier.verify(
-                release_root, trusted_keys, now=now
-            )
+            verified_release = self._release_verifier.verify(release_root, trusted_keys, now=now)
         except Exception as exc:
             raise PreflightVerificationError("release", exc) from exc
 
         try:
-            runtime_identity = self._identity_verifier.verify(
-                verified_release.manifest
-            )
+            runtime_identity = self._identity_verifier.verify(verified_release.manifest)
         except Exception as exc:
             raise PreflightVerificationError("runtime_identity", exc) from exc
 
         try:
             ownership = self._ownership_verifier.verify(
-                environment_root,
-                verified_release.inventory,
-                verified_release.manifest,
+                environment_root, verified_release.inventory, verified_release.manifest
             )
         except InventoryScanError as exc:
             raise PreflightVerificationError("inventory_scan", exc) from exc
