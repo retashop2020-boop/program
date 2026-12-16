@@ -1,5 +1,6 @@
 """Manifest v1 trust and validation primitives."""
 
+from .artifact_reader import ArtifactReadError, ArtifactReader, VerifiedArtifact
 from .canonical import canonical_hash, canonical_json
 from .fingerprints import (
     FingerprintError,
@@ -24,10 +25,13 @@ from .trust import (
 from .validation import ManifestValidationError, parse_manifest_json, validate_manifest
 
 __all__ = [
+    "ArtifactReadError",
+    "ArtifactReader",
     "FingerprintError",
     "ManifestSignatureError",
     "ManifestValidationError",
     "TrustConfigurationError",
+    "VerifiedArtifact",
     "artifact_hash_bytes",
     "canonical_hash",
     "compute_definition_hash",
