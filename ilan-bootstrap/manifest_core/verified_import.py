@@ -7,7 +7,9 @@ import sys
 from threading import RLock
 from types import ModuleType
 
-from .activation_gate import RuntimeActivationError, VerifiedRuntimeBundle
+from .activation_gate import (
+    RuntimeActivationError, VerifiedRuntimeBundle, _BUNDLE_AUTHORITY,
+)
 
 
 _MODULE_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*$")
@@ -21,8 +23,8 @@ class VerifiedModuleLoader(importlib.abc.Loader):
     """Compile and execute only the exact bytes held by VerifiedRuntimeBundle."""
 
     def __init__(self, bundle: VerifiedRuntimeBundle):
-        if not isinstance(bundle, VerifiedRuntimeBundle):
-            raise TypeError("VerifiedRuntimeBundle is required")
+        if not isinstance(bundle, VerifiedRuntimeBundle) or bundle._authority is not _BUNDLE_AUTHORITY:
+            raise TypeError("A Gate-issued VerifiedRuntimeBundle is required")
         self._bundle = bundle
 
     def create_module(self, spec):
