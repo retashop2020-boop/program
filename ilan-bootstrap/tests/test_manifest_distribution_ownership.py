@@ -159,7 +159,7 @@ def test_verifier_accepts_recorded_bytecode_without_hash_or_size(tmp_path):
     target.write_bytes(bytecode)
     record = root / site / "jsonschema-4.25.1.dist-info/RECORD"
     with record.open("a", encoding="utf-8", newline="") as stream:
-        csv.writer(stream, lineterminator="\\n").writerow(
+        csv.writer(stream, lineterminator="\n").writerow(
             ["jsonschema/__pycache__/__init__.cpython-310.pyc", "", ""]
         )
     record_bytes = record.read_bytes()
@@ -189,7 +189,7 @@ def test_verifier_rejects_empty_hash_or_size_for_regular_file(tmp_path):
     rows = list(csv.reader(record.open(encoding="utf-8", newline="")))
     rows[0][1] = ""
     stream = io.StringIO(newline="")
-    csv.writer(stream, lineterminator="\\n").writerows(rows)
+    csv.writer(stream, lineterminator="\n").writerows(rows)
     record.write_text(stream.getvalue(), encoding="utf-8")
     record_item = next(item for item in inventory["files"] if item["path"].endswith("/RECORD"))
     record_item["sha256"] = hashlib.sha256(record.read_bytes()).hexdigest()
