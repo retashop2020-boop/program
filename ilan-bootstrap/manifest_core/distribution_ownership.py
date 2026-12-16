@@ -111,6 +111,7 @@ class DistributionOwnershipVerifier:
                     )
                     _verify_metadata(
                         metadata_bytes,
+                        expected[metadata_path]["sha256"],
                         dependency["distribution_name"],
                         dependency["version"],
                         distribution_id,
@@ -271,9 +272,13 @@ def _decode_record_sha256(value: str, distribution_id: str, path: str) -> str:
         raise DistributionOwnershipError(
             f"{distribution_id}: RECORD must use sha256 for {path!r}"
         )
+    if not re.fullmatch(r"[A-Za-z0-9_-]+", encoded):
+        raise DistributionOwnershipError(
+            f"{distribution_id}: invalid RECORD SHA-256 encoding for {path!r}"
+        )
     try:
         padded = encoded + "=" * (-len(encoded) % 4)
-        digest = base64.urlsafe_b64decode(padded.encode("ascii"))
+        digest = base64.b64decode(padded.encode("ascii"), altchars=b"-_", validate=True)
     except (ValueError, UnicodeEncodeError) as exc:
         raise DistributionOwnershipError(
             f"{distribution_id}: invalid RECORD SHA-256 for {path!r}"
@@ -286,8 +291,10 @@ def _decode_record_sha256(value: str, distribution_id: str, path: str) -> str:
 
 
 def _verify_metadata(
-    raw: bytes, distribution_name: str, version: str, distribution_id: str
+    raw: bytes, expected_sha256: str, distribution_name: str, version: str, distribution_id: str
 ) -> None:
+    if hashlib.sha256(raw).hexdigest() != expected_sha256:
+        raise DistributionOwnershipError(f"{distribution_id}: METADATA bytes differ from Inventory")
     try:
         message = BytesParser(policy=compat32).parsebytes(raw)
     except Exception as exc:
@@ -310,7 +317,7 @@ def _read_regular_file(root_fd: int, relative_path: str, limit: int) -> bytes:
     import os
     parts = _validate_parts(relative_path)
     directory_fd = os.dup(root_fd)
-    opened = []
+    opened = [directory_fd]
     try:
         for part in parts[:-1]:
             next_fd = os.open(
