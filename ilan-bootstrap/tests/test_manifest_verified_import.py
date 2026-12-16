@@ -354,18 +354,26 @@ def test_import_policy_rejects_external_binary_extensions(tmp_path):
     site = tmp_path / "site-packages"
     package = site / "binary_only"
     package.mkdir(parents=True)
+    init = package / "__init__.py"
+    init_bytes = b"VALUE = 1\\n"
+    init.write_bytes(init_bytes)
     suffix = importlib.machinery.EXTENSION_SUFFIXES[0]
     binary = package / ("module" + suffix)
     binary.write_bytes(b"not-a-real-extension")
-    relative = "site-packages/binary_only/module" + suffix
+    init_relative = "site-packages/binary_only/__init__.py"
+    binary_relative = "site-packages/binary_only/module" + suffix
     bundle = replace(
         bundle,
         environment_prefix=str(tmp_path),
         external_search_paths=(str(site),),
         external_import_owners={"binary_only": "dep-bin"},
-        external_file_hashes={relative: ("dep-bin", hashlib.sha256(binary.read_bytes()).hexdigest())},
+        external_file_hashes={
+            init_relative: ("dep-bin", hashlib.sha256(init_bytes).hexdigest()),
+            binary_relative: ("dep-bin", hashlib.sha256(binary.read_bytes()).hexdigest()),
+        },
     )
     finder = VerifiedModuleFinder(bundle)
     policy = VerifiedImportPolicyFinder(bundle, finder)
+    package_spec = policy.find_spec("binary_only")
     with pytest.raises(ImportPolicyError, match="Only pure-Python"):
-        policy.find_spec("binary_only.module")
+        policy.find_spec("binary_only.module", package_spec.submodule_search_locations)
