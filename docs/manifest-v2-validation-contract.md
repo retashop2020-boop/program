@@ -565,3 +565,34 @@ Gate هنگام صدور `VerifiedRuntimeBundle` یک Snapshot immutable از Ma
 - Workflow run: `49802588987`
 - نتیجه: **340 passed in 1.90s**
 - گزارش: https://github.com/retashop2020-boop/program/actions/runs/49802588987
+
+## 15.9. Runtime Activation Lifecycle
+
+در شاخهٔ `feature/manifest-v2-contract` هماهنگ‌کنندهٔ مستقل چرخهٔ عمر اضافه شده است:
+
+- `ilan-bootstrap/manifest_core/activation_lifecycle.py`
+- `ilan-bootstrap/tests/test_manifest_activation_lifecycle.py`
+- API: `RuntimeActivationLifecycle(grant)`، سپس `install()` و `close()`.
+
+### ترتیب فعال‌سازی
+
+1. Preflight و صدور Grant توسط Gate باید پیش از ساخت Lifecycle و خارج از این کلاس انجام شده باشد.
+2. ماژول Lifecycle باید پیش از صدور Grant/گرفتن Snapshot مربوط به Gate وارد شود؛ در زمان Import، تنظیمات lazy مربوط به `sysconfig` resolve می‌شوند تا ماژول‌های آن در Bootstrap baseline حضور داشته باشند.
+3. `install()` فقط در Thread اصلی و زمانی مجاز است که هیچ Thread دیگری فعال نباشد. این شرط باید پیش از مصرف Grant برقرار باشد.
+4. Grant یک‌بار مصرف Claim می‌شود؛ سپس Finder ساخته و نصب می‌شود و بعد Import Policy نصب می‌شود.
+5. نصب فقط وقتی موفق اعلام می‌شود که هر دو Hook واقعاً در `sys.meta_path` حاضر باشند و Policy در جایگاه صفر قرار گرفته باشد.
+
+### Rollback و بستن
+
+- در شکست نصب Policy، Finder ابتدا حذف می‌شود و سپس Policy؛ در طول این ترتیب Policy همچنان Namespace ایلان را Fail-Closed نگه می‌دارد.
+- در `close()` نیز ابتدا Finder و سپس Policy حذف می‌شوند. حذف Policy در حالی که Finder جفت‌شده هنوز نصب است، مجاز نیست.
+- اگر پاک‌سازی کامل نشود، وضعیت `FAILED_CLOSED` باقی می‌ماند و خطا گزارش می‌شود؛ Lifecycle موفقیت کاذب اعلام نمی‌کند. پس از رفع علت، `close()` قابل تلاش مجدد است.
+- Grant مصرف‌شده حتی پس از بستن Lifecycle قابل استفادهٔ مجدد نیست؛ چرخهٔ تازه به Preflight و Grant تازه نیاز دارد.
+
+### وضعیت‌ها و محدودیت اجرایی
+
+وضعیت‌ها عبارت‌اند از `NEW`، `PREPARED`، `FINDER_INSTALLED`، `ACTIVE`، `STOPPING`، `CLOSED` و `FAILED_CLOSED`. وضعیت `installed` با بررسی واقعی Hookها محاسبه می‌شود، نه صرفاً با اتکا به پرچم داخلی.
+
+کنترل `threading.active_count() == 1` یک پیش‌شرط محافظه‌کارانه برای Bootstrap تک‌ریسمانی است؛ این بررسی قفل سراسری برای جلوگیری از ایجاد Thread جدید پس از لحظهٔ بررسی نیست. بنابراین فراخواننده باید تضمین کند تا پایان نصب هیچ Thread دیگری راه‌اندازی نمی‌شود و Import هم‌زمان رخ نمی‌دهد. این Lifecycle Sandbox نیست و نباید پس از شروع Workerها یا اجرای کد غیرقابل‌اعتماد فعال شود.
+
+این مرحله فقط هماهنگ‌کننده و آزمون‌های آن را اضافه می‌کند؛ `main.py`، Startup، Runtime تولیدی، کلیدها و venv واقعی تغییر نکرده‌اند و هیچ شاخه‌ای Merge نشده است.
