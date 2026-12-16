@@ -370,4 +370,4 @@ Scanner درون Distribution Ownership Verifier اجرا می‌شود؛ بنا
 
 تست‌ها ترتیب دقیق مراحل و Fail-Closed را در شکست Release، Runtime Identity و مرحلهٔ Inventory/Ownership بررسی می‌کنند. آزمون‌ها از وابستگی‌های تزریقی استفاده می‌کنند تا بدون ساخت Release امضاشده یا تغییر Environment واقعی، رفتار Orchestrator را جداگانه بسنجند.
 
-نتیجهٔ CI برای این Commit پس از اجرای GitHub Actions ثبت خواهد شد؛ تا دریافت نتیجه، موفقیت کل مجموعهٔ تست‌ها ادعا نمی‌شود.
+GitHub Actions با Python 3.10 روی Commit زیر موفق شد:\n\n`75250427050bccd8aa4db5c3cb59e84358d66c25`\n\n- Workflow run: `49789779679`\n- نتیجه: **300 passed in 1.65s**\n\nگزارش CI: https://github.com/retashop2020-boop/program/actions/runs/49789779679
