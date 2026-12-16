@@ -77,18 +77,17 @@ def validate_manifest(manifest: dict[str, Any]) -> None:
         location = ".".join(str(part) for part in first.absolute_path) or "$"
         raise ManifestValidationError(f"{location}: {first.message}")
 
-    artifact_paths = [item["path"] for item in manifest["artifacts"]]
-    _require_unique("artifact path", artifact_paths)
-    for index, path in enumerate(sorted(artifact_paths)):
-        if any(other.startswith(path + "/") for other in artifact_paths):
-            raise ManifestValidationError(f"Artifact path conflicts with a directory prefix: {path}")
-
     artifact_ids = [item["artifact_id"] for item in manifest["artifacts"]]
     component_ids = [item["component_id"] for item in manifest["shared_components"]]
     environment_ids = [item["environment_id"] for item in manifest["environments"]]
     tool_names = [item["name"] for item in manifest["tools"]]
 
     _require_unique("artifact_id", artifact_ids)
+    artifact_paths = [item["path"] for item in manifest["artifacts"]]
+    _require_unique("artifact path", artifact_paths)
+    for path in artifact_paths:
+        if any(other.startswith(path + "/") for other in artifact_paths):
+            raise ManifestValidationError(f"Artifact path conflicts with a directory prefix: {path}")
     _require_unique("component_id", component_ids)
     _require_unique("environment_id", environment_ids)
     _require_unique("tool name", tool_names)
