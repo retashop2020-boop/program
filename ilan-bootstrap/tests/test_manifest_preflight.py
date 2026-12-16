@@ -85,3 +85,17 @@ def test_preflight_fails_closed_at_first_failed_stage(
         preflight.verify("/release", {}, "/environment")
     assert caught.value.stage == stage
     assert events == expected_events
+
+
+def test_preflight_public_api_is_exported():
+    from manifest_core import (
+        PreflightVerificationError as ExportedError,
+        PythonRuntimePreflight as ExportedPreflight,
+        PythonRuntimePreflightResult as ExportedResult,
+        RuntimeIdentityVerifier,
+    )
+
+    assert ExportedError is PreflightVerificationError
+    assert ExportedPreflight is PythonRuntimePreflight
+    assert ExportedResult.__name__ == "PythonRuntimePreflightResult"
+    assert RuntimeIdentityVerifier.__name__ == "RuntimeIdentityVerifier"
