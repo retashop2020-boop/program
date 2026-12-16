@@ -55,6 +55,10 @@ from .validation import ManifestValidationError, parse_manifest_json, validate_m
 
 __all__ = [
     "ArtifactCollector",
+    "RuntimeActivationError",
+    "RuntimeActivationGate",
+    "RuntimeActivationGrant",
+    "VerifiedRuntimeBundle",
     "PreflightVerificationError",
     "PythonRuntimePreflight",
     "PythonRuntimePreflightResult",
