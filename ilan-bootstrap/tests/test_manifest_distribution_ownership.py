@@ -175,6 +175,27 @@ def test_verifier_accepts_recorded_bytecode_without_hash_or_size(tmp_path):
     assert bytecode_path in result.distributions[0].file_paths
 
 
+
+def test_verifier_rejects_recorded_bytecode_outside_cache_without_hash_or_size(tmp_path):
+    root, manifest, inventory, _, site = make_owned_environment(tmp_path)
+    path = f"{site}/jsonschema/__init__.pyc"
+    target = root / path
+    target.write_bytes(b"compiled bytecode")
+    record = root / site / "jsonschema-4.25.1.dist-info/RECORD"
+    with record.open("a", encoding="utf-8", newline="") as stream:
+        csv.writer(stream, lineterminator="\\n").writerow(
+            ["jsonschema/__init__.pyc", "", ""]
+        )
+    inventory["files"].append({
+        "path": path,
+        "distribution_id": "dep-jsonschema",
+        "sha256": hashlib.sha256(target.read_bytes()).hexdigest(),
+    })
+    record_item = next(item for item in inventory["files"] if item["path"].endswith("/RECORD"))
+    record_item["sha256"] = hashlib.sha256(record.read_bytes()).hexdigest()
+    with pytest.raises(DistributionOwnershipError, match="lacks hash or size"):
+        verify(root, manifest, inventory)
+
 def test_verifier_ignores_unrecorded_bytecode_cache(tmp_path):
     root, manifest, inventory, _, site = make_owned_environment(tmp_path)
     bytecode = root / site / "jsonschema/__pycache__/__init__.cpython-310.pyc"
