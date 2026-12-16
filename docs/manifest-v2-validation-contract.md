@@ -550,7 +550,7 @@ Gate هنگام صدور `VerifiedRuntimeBundle` یک Snapshot immutable از Ma
 هنگام نصب Policy:
 
 - هر Entry ثبت‌شده باید همچنان دقیقاً به همان Object در `sys.modules` اشاره کند؛ حذف یا جایگزینی هر Entry باعث رد نصب می‌شود.
-- هر Module تازه‌واردشده پس از صدور Gate، اگر در Namespaceهای شناخته‌شدهٔ Standard Library، Ilan یا External Dependency باشد، باعث رد نصب می‌شود. در نتیجه فاصلهٔ Gate تا نصب Policy نمی‌تواند بی‌صدا یک نسخهٔ دیگر از این Namespaceها را وارد Cache کند.
+- هر Module تازه‌واردشده پس از صدور Gate، فارغ از Namespace آن، باعث رد نصب می‌شود. همچنین اگر در Snapshot اولیه نامی از Namespaceهای رزروشدهٔ Ilan یا External Dependency حاضر باشد، نصب Policy رد می‌شود؛ این دو منبع باید فقط پس از نصب Policy وارد شوند. ماژول‌های Standard Library حاضر در Snapshot به‌عنوان بخشی از Bootstrap baseline پذیرفته می‌شوند.
 - این baseline یک **مرز اعتماد Bootstrap** است: تمام ماژول‌های حاضر در Snapshot از قبل در Process بارگذاری شده‌اند و هویت آن‌ها در زمان Handoff حفظ می‌شود. سلامت کد یا State داخلی آن‌ها را اثبات نمی‌کند. بنابراین Gate باید پیش از اجرای کد غیرقابل‌اعتماد و در Process تحت کنترل اجرا شود. این مکانیزم Sandbox یا دفاع در برابر کد مخربِ از قبل اجراشده نیست.
 
 ### 15.8. دامنهٔ Standard Library و انواع پشتیبانی‌نشده
@@ -560,4 +560,4 @@ Gate هنگام صدور `VerifiedRuntimeBundle` یک Snapshot immutable از Ma
 - External Dependency در این نسخه فقط Package/Moduleهای Pure-Python با فایل‌های `.py` و مالکیت Inventory تأییدشده را پشتیبانی می‌کند. Extensionهای باینری `.so` و `.pyd` عمداً پشتیبانی نمی‌شوند و پیش از Load رد می‌شوند.
 - External Namespace Packageها نیز رد می‌شوند؛ Package خارجی باید مرز مالکیت روشن و فایل `__init__.py` ثبت‌شده داشته باشد. پشتیبانی احتمالی از Native Extension یا Namespace Package نیازمند قرارداد جداگانه برای مالکیت، Hash، بارگذاری و جلوگیری از Fallback است.
 
-آزمون‌های جدید، جایگزینی ماژول Bootstrap، تزریق ماژول Standard Library بین صدور Gate و نصب Policy، رد External Namespace Package و رد Extension باینری را پوشش می‌دهند. نتیجهٔ CI برای این تغییرات هنوز در انتظار اجرای Workflow روی Commit نهایی است.
+آزمون‌های جدید، جایگزینی ماژول Bootstrap، تزریق هر نوع ماژول پس از صدور Gate، رد Ilan/External از پیش بارگذاری‌شده، resolve زیرماژول خصوصی Standard Library، رد External Namespace Package و رد Extension باینری را پوشش می‌دهند. نتیجهٔ CI برای این تغییرات هنوز در انتظار اجرای Workflow روی Commit نهایی است.
