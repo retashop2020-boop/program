@@ -301,3 +301,71 @@ def test_import_policy_owns_first_meta_path_slot_and_uninstalls_fail_closed():
     with pytest.raises(ImportPolicyError, match="not installed"):
         policy.find_spec(root + ".missing")
     policy.uninstall()
+
+
+def test_import_policy_rejects_replaced_bootstrap_module_identity():
+    bundle, _ = make_bundle()
+    finder = VerifiedModuleFinder(bundle).install()
+    policy = VerifiedImportPolicyFinder(bundle, finder)
+    import json
+    original = sys.modules["json"]
+    try:
+        sys.modules["json"] = object()
+        with pytest.raises(ImportPolicyError, match="Bootstrap baseline module identity changed"):
+            policy.install()
+    finally:
+        sys.modules["json"] = original
+        finder.uninstall()
+
+
+def test_import_policy_rejects_new_stdlib_module_loaded_between_gate_and_install():
+    bundle, _ = make_bundle()
+    finder = VerifiedModuleFinder(bundle).install()
+    policy = VerifiedImportPolicyFinder(bundle, finder)
+    name = "json._ilan_bootstrap_probe"
+    try:
+        sys.modules[name] = object()
+        with pytest.raises(ImportPolicyError, match="loaded after Gate issuance"):
+            policy.install()
+    finally:
+        sys.modules.pop(name, None)
+        finder.uninstall()
+
+
+def test_import_policy_rejects_external_namespace_packages(tmp_path):
+    bundle, _ = make_bundle()
+    site = tmp_path / "site-packages"
+    (site / "namespace_only").mkdir(parents=True)
+    bundle = replace(
+        bundle,
+        environment_prefix=str(tmp_path),
+        external_search_paths=(str(site),),
+        external_import_owners={"namespace_only": "dep-ns"},
+    )
+    finder = VerifiedModuleFinder(bundle)
+    policy = VerifiedImportPolicyFinder(bundle, finder)
+    with pytest.raises(ImportPolicyError, match="External namespace packages are not permitted"):
+        policy.find_spec("namespace_only")
+
+
+def test_import_policy_rejects_external_binary_extensions(tmp_path):
+    import importlib.machinery
+    bundle, _ = make_bundle()
+    site = tmp_path / "site-packages"
+    package = site / "binary_only"
+    package.mkdir(parents=True)
+    suffix = importlib.machinery.EXTENSION_SUFFIXES[0]
+    binary = package / ("module" + suffix)
+    binary.write_bytes(b"not-a-real-extension")
+    relative = "site-packages/binary_only/module" + suffix
+    bundle = replace(
+        bundle,
+        environment_prefix=str(tmp_path),
+        external_search_paths=(str(site),),
+        external_import_owners={"binary_only": "dep-bin"},
+        external_file_hashes={relative: ("dep-bin", hashlib.sha256(binary.read_bytes()).hexdigest())},
+    )
+    finder = VerifiedModuleFinder(bundle)
+    policy = VerifiedImportPolicyFinder(bundle, finder)
+    with pytest.raises(ImportPolicyError, match="Only pure-Python"):
+        policy.find_spec("binary_only.module")
