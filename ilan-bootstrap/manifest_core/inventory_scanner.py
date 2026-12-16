@@ -92,6 +92,28 @@ class PythonInventoryScanner:
                     finally:
                         os.close(root_dir_fd)
 
+                # Inventory entries outside directory Scan Roots are exact,
+                # individually opened files. They are never recursively enumerated.
+                external_paths = sorted(
+                    path for path in set(expected) - set(observed)
+                    if not any(path.startswith(root.rstrip("/") + "/") for root in roots)
+                )
+                for relative_path in external_paths:
+                    file_fd = _open_regular_file_beneath(root_fd, relative_path)
+                    try:
+                        record = expected[relative_path]
+                        digest, size = _hash_fd(file_fd)
+                        if digest != record["sha256"]:
+                            raise InventoryScanError(f"File hash mismatch: {relative_path}")
+                        observed[relative_path] = ScannedFile(
+                            path=relative_path,
+                            sha256=digest,
+                            size=size,
+                            distribution_id=record["distribution_id"],
+                        )
+                    finally:
+                        os.close(file_fd)
+
                 missing = sorted(set(expected) - set(observed))
                 if missing:
                     raise InventoryScanError(f"Inventory files are missing: {missing}")
@@ -161,6 +183,44 @@ def _open_directory_beneath(root_fd: int, relative_path: str) -> int:
         raise InventoryScanError(
             f"Cannot securely open Scan Root {relative_path!r}: {exc}"
         ) from exc
+
+
+def _open_regular_file_beneath(root_fd: int, relative_path: str) -> int:
+    """Open one exact regular file beneath root without following any symlink."""
+    parts = _validate_parts(relative_path)
+    directory_fd = os.dup(root_fd)
+    try:
+        for part in parts[:-1]:
+            next_fd = os.open(
+                part,
+                os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0),
+                dir_fd=directory_fd,
+            )
+            os.close(directory_fd)
+            directory_fd = next_fd
+        before = os.stat(parts[-1], dir_fd=directory_fd, follow_symlinks=False)
+        if not stat.S_ISREG(before.st_mode):
+            raise InventoryScanError(f"Not a regular file: {relative_path}")
+        fd = os.open(
+            parts[-1],
+            os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0)
+            | getattr(os, "O_NONBLOCK", 0),
+            dir_fd=directory_fd,
+        )
+        after = os.fstat(fd)
+        if (before.st_dev, before.st_ino) != (after.st_dev, after.st_ino):
+            os.close(fd)
+            raise InventoryScanError(f"File changed while opening: {relative_path}")
+        if not stat.S_ISREG(after.st_mode):
+            os.close(fd)
+            raise InventoryScanError(f"Not a regular file: {relative_path}")
+        return fd
+    except OSError as exc:
+        raise InventoryScanError(
+            f"Cannot securely open exact Inventory file {relative_path!r}: {exc}"
+        ) from exc
+    finally:
+        os.close(directory_fd)
 
 
 def _walk_files(directory_fd: int, prefix: str):
