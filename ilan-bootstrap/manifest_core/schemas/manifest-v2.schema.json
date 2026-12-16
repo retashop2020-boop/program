@@ -264,6 +264,8 @@
           "required": [
             "implementation",
             "version",
+            "executable",
+            "prefix",
             "cache_tag",
             "sys_platform",
             "machine",
@@ -276,6 +278,14 @@
             "version": {
               "type": "string",
               "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+            },
+            "executable": {
+              "type": "string",
+              "pattern": "^/[^\\u0000-\\u001f\\u007f]+$"
+            },
+            "prefix": {
+              "type": "string",
+              "pattern": "^/[^\\u0000-\\u001f\\u007f]+$"
             },
             "cache_tag": {
               "type": "string",
