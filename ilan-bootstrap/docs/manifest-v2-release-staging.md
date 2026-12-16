@@ -17,7 +17,7 @@ This procedure creates an isolated, non-editable staging venv. It does not touch
 Run from PowerShell:
 
 ```powershell
-wsl.exe -d Ubuntu --exec bash -lc "set -eu; ROOT=/home/zardakh/ilan-lab; SRC=\$ROOT/ilan-bootstrap; STAGE=\$ROOT/release-staging; PY=\$SRC/.venv/bin/python; mkdir -p \$STAGE/wheelhouse \$STAGE/output; test ! -e \$STAGE/.venv; \$PY -m venv --without-pip \$STAGE/.venv; \$PY -m pip wheel --wheel-dir \$STAGE/wheelhouse -r \$SRC/requirements-release-staging.txt; \$PY -m pip wheel --no-deps --wheel-dir \$STAGE/wheelhouse \$ROOT/igor-input-handler/igor-input-handler-v1.0rc2"
+wsl.exe -d Ubuntu --exec bash -lc 'set -eu; ROOT=/home/zardakh/ilan-lab; SRC="$ROOT/ilan-bootstrap"; STAGE="$ROOT/release-staging"; PY="$SRC/.venv/bin/python"; mkdir -p "$STAGE/wheelhouse" "$STAGE/output"; test ! -e "$STAGE/.venv"; "$PY" -m venv --without-pip "$STAGE/.venv"; "$PY" -m pip wheel --wheel-dir "$STAGE/wheelhouse" -r "$SRC/requirements-release-staging.txt"; "$PY" -m pip wheel --no-deps --wheel-dir "$STAGE/wheelhouse" "$ROOT/igor-input-handler/igor-input-handler-v1.0rc2"'
 ```
 
 This command builds/downloads wheels only. It does not install anything into the canonical venv.
@@ -25,7 +25,7 @@ This command builds/downloads wheels only. It does not install anything into the
 ## 2. Install wheels into staging only
 
 ```powershell
-wsl.exe -d Ubuntu --exec bash -lc "set -eu; ROOT=/home/zardakh/ilan-lab; SRC=\$ROOT/ilan-bootstrap; STAGE=\$ROOT/release-staging; \$SRC/.venv/bin/python -m pip --python \$STAGE/.venv/bin/python install --no-index --find-links \$STAGE/wheelhouse -r \$SRC/requirements-release-staging.txt igor-input-handler==1.0.0rc2"
+wsl.exe -d Ubuntu --exec bash -lc 'set -eu; ROOT=/home/zardakh/ilan-lab; SRC="$ROOT/ilan-bootstrap"; STAGE="$ROOT/release-staging"; "$SRC/.venv/bin/python" -m pip --python "$STAGE/.venv/bin/python" install --no-index --find-links "$STAGE/wheelhouse" -r "$SRC/requirements-release-staging.txt" igor-input-handler==1.0.0rc2'
 ```
 
 If the installed pip does not support `--python`, stop and report its version; do not fall back to installing into the canonical venv.
