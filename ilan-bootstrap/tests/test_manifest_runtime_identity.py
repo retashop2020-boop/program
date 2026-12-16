@@ -49,6 +49,7 @@ def test_verifier_accepts_exact_current_interpreter(monkeypatch):
     actual = PythonRuntimeIdentity(
         implementation="CPython", version="3.10.12", cache_tag="cpython-310",
         sys_platform="linux", machine="x86_64", soabi="cpython-310-x86_64-linux-gnu",
+        executable="/opt/ilan/.venv/bin/python3.10", prefix="/opt/ilan/.venv",
     )
     monkeypatch.setattr(identity_module, "_current_python_identity", lambda: actual)
     manifest = valid_manifest(actual.as_dict())
@@ -66,6 +67,7 @@ def test_verifier_rejects_each_identity_mismatch(monkeypatch, field):
     actual = PythonRuntimeIdentity(
         implementation="CPython", version="3.10.12", cache_tag="cpython-310",
         sys_platform="linux", machine="x86_64", soabi="cpython-310-x86_64-linux-gnu",
+        executable="/opt/ilan/.venv/bin/python3.10", prefix="/opt/ilan/.venv",
     )
     expected = actual.as_dict()
     if field == "implementation":
@@ -84,6 +86,7 @@ def test_verifier_reports_all_mismatches_together(monkeypatch):
     actual = PythonRuntimeIdentity(
         implementation="CPython", version="3.10.12", cache_tag="cpython-310",
         sys_platform="linux", machine="x86_64", soabi="cpython-310-x86_64-linux-gnu",
+        executable="/opt/ilan/.venv/bin/python3.10", prefix="/opt/ilan/.venv",
     )
     expected = actual.as_dict()
     expected["version"] = "3.11.0"
@@ -104,6 +107,8 @@ def test_verifier_rejects_invalid_manifest_before_reading_runtime(monkeypatch):
     manifest = valid_manifest({
         "implementation": "CPython", "version": "3.10.12", "cache_tag": "cpython-310",
         "sys_platform": "linux", "machine": "x86_64", "soabi": "cpython-310-x86_64-linux-gnu",
+                "executable": "/opt/ilan/.venv/bin/python3.10",
+                "prefix": "/opt/ilan/.venv",
     })
     manifest["manifest_version"] = 1
     with pytest.raises(ValueError):
