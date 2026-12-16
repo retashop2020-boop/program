@@ -149,6 +149,8 @@ class PythonInventoryProducer:
                                 raise InventoryProductionError(
                                     f"{dependency_id}: RECORD self-entry must have empty hash and size"
                                 )
+                        elif not row_hash and not row_size and installed_path.endswith(".pyc"):
+                            pass
                         else:
                             if not row_hash or not row_size:
                                 raise InventoryProductionError(
@@ -166,11 +168,19 @@ class PythonInventoryProducer:
                             )
                         owners[installed_path] = dependency_id
 
-                unowned = sorted(set(observed) - set(owners))
+                # Unrecorded bytecode caches are interpreter-generated and
+                # intentionally excluded from the signed Inventory. A .pyc
+                # explicitly listed by RECORD remains required and owned.
+                unowned_bytecode = {
+                    path for path in set(observed) - set(owners) if path.endswith(".pyc")
+                }
+                unowned = sorted((set(observed) - set(owners)) - unowned_bytecode)
                 if unowned:
                     raise InventoryProductionError(
                         f"Scan-root files have no declared RECORD owner: {unowned}"
                     )
+                for path in unowned_bytecode:
+                    observed.pop(path)
                 inventory = {
                     "inventory_version": 1,
                     "environment_id": environment_id,
