@@ -5887,3 +5887,24 @@ GitHub Actions با Python 3.10 روی Head فعلی PR شمارهٔ ۹ موفق
 **مرز پس از ادغام:** ادغام کد و آزمون‌های Manifest v2 به `main` به معنی فعال‌سازی Runtime نیست. `main.py`، Startup و مسیر Production به Lifecycle متصل نشده‌اند؛ کلید واقعی یا venv واقعی تغییر نکرده و هیچ Runtime تولیدی فعال نشده است. Gate، Finder و Import Policy صرفاً در کد و آزمون‌های مستقل موجودند.
 
 **گام بعدی:** پیش از هر اتصال به Runtime تولیدی، باید طراحی و تأیید مستقل کاربر انجام شود؛ این ادغام به‌تنهایی مجوز فعال‌سازی یا تغییر Startup محسوب نمی‌شود.
+
+
+
+### ۱۷.۸۳.۸. پیاده‌سازی Builder و Inventory برای Release v2 ــ ۱۶ دسامبر ۲۰۲۶
+
+در شاخهٔ مستقل `feature/manifest-v2-release-builder`، نخستین پیاده‌سازی عملی ساخت Release v2 انجام شد:
+
+- `manifest_core/build_v2.py`: ساخت Manifest v2 از Artifactهای جمع‌آوری‌شده؛ هش Wheelها از بایت واقعی Artifact استخراج می‌شود و Inventory به‌صورت RFC 8785 canonical به Artifact مجموعه افزوده می‌شود.
+- `manifest_core/inventory_producer.py`: تولید Inventory از فایل‌های نصب‌شده با اتکا به PEP 376 `RECORD` و `METADATA`. مسیرهای خارج از Scan Root، فایل بدون مالک، مالکیت مبهم، Hash/Size ناسازگار و فایل Metadata نامعتبر با Fail-Closed رد می‌شوند.
+- `manifest_core/release_v2.py`: امضای Manifest با Ed25519، ساخت Release در پوشهٔ موقت، Verify مستقل کامل با `ReleaseVerifierV2` و انتشار اتمیک پس از موفقیت Verify.
+- آزمون‌های جدید Builder، Inventory Producer و Release Assembler به مجموعهٔ تست افزوده شدند.
+
+**CI:** روی Commit نهایی کد `b49c327a4b63033c60c6a66a9418bcf2fdba0fc9`، GitHub Actions با Python 3.10 نتیجهٔ **312 passed in 1.77s** را گزارش کرد. اجرای قبلی روی Commit `17066bc7f36f08e521c3f66ad2ea39bdfa33204a` نیز **312 passed in 1.40s** داشت.
+
+**PR:** شمارهٔ ۱۰، عنوان `Add Manifest v2 Release builder and verified assembler`، در وضعیت Open و Draft باقی است: https://github.com/retashop2020-boop/program/pull/10. هیچ Merge انجام نشده است.
+
+**محدودیت Inventory Producer:** فایل‌های قابل اسکن باید همگی در Scan Rootهای صریح باشند و دقیقاً با RECORD توزیع‌های اعلام‌شده مالکیت‌سنجی شوند. نصب Editable یا RECORDهایی که فایل خارج از Scan Root دارند عمداً پذیرفته نمی‌شوند؛ بنابراین محیط فعلی نباید بدون بررسی به‌عنوان محیط Release استفاده شود.
+
+**مرز ایمنی:** هیچ کلید خصوصی واقعی، `trusted_keys.json` تولیدی، Release تولیدی، venv اصلی، `main.py`، Startup، Relay یا Runtime فعال تغییر نکرده است. این مرحله فقط Builder و ابزارهای تولید/اعتبارسنجی را در شاخهٔ مستقل آماده کرده است.
+
+**گام بعدی:** آماده‌سازی یک venv staging مستقل با نصب Wheelهای غیر-Editable، استخراج فهرست دقیق توزیع‌ها و Wheelهای قابل‌انتساب، سپس اجرای Inventory Producer و آزمون `DistributionOwnershipVerifier` روی همان محیط. پیش از امضای Release واقعی، محل امن نگهداری کلید خصوصی و سیاست Trust باید جداگانه تثبیت شود. هیچ فعال‌سازی Production از این ثبت نتیجه نمی‌شود.
