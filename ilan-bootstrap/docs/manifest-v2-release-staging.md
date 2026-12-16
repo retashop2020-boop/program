@@ -49,3 +49,16 @@ A successful producer run alone is not final acceptance: the independent ownersh
 Only after steps 1–4 pass, create the private Ed25519 key under a dedicated WSL-only directory outside the repository, with directory mode `700` and key file mode `600`. The public key is exported separately for the trusted-keys configuration. Never print or paste the private key, include it in Git, or place it in logs.
 
 No production Release is published or Runtime activated by this procedure.
+
+
+## 6. Rebuild after a pip --target installation
+
+Do not repair or reuse a staging tree whose installed RECORD paths disagree with the actual script locations. Preserve the earlier tree for diagnosis and create a fresh sibling environment:
+
+```powershell
+wsl.exe -d Ubuntu --exec bash -lc 'set -eu; R=/home/zardakh/ilan-lab; S=$R/release-staging-direct; test ! -e $S; mkdir -p $S; $R/ilan-bootstrap/.venv/bin/python -m venv --without-pip $S/.venv; $R/ilan-bootstrap/.venv/bin/python -m pip --python $S/.venv/bin/python install --no-index --find-links $R/release-staging/wheelhouse -r $R/ilan-bootstrap/requirements-release-staging.txt igor-input-handler==1.0.0rc2; echo DIRECT_INSTALL_OK'
+```
+
+This command uses pip's target-interpreter mode and deliberately does **not** use `--target`. It creates a new environment at `/home/zardakh/ilan-lab/release-staging-direct/.venv`; it does not modify the earlier staging tree or the canonical runtime venv.
+
+After installation, inspect the target `bin` directory and every RECORD entry referring to `bin/`. Do not proceed to Inventory production until each RECORD path resolves to the exact observed file under the declared environment root and every scanned file has an unambiguous owner. The environment's interpreter and activation support files must not be silently treated as distribution-owned files.
