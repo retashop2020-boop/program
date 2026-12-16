@@ -189,13 +189,21 @@ class VerifiedImportPolicyFinder(importlib.abc.MetaPathFinder):
                 f"Only pure-Python external modules are supported by this policy: {fullname}"
             )
         try:
-            info = os.stat(origin, follow_symlinks=False)
-            if not stat.S_ISREG(info.st_mode):
-                raise ImportPolicyError(f"External module is not a regular file: {fullname}")
-            with open(origin, "rb") as stream:
-                source = stream.read()
+            raw_origin = os.path.abspath(spec.origin)
+            if raw_origin != origin:
+                raise ImportPolicyError(f"External module path contains a symlink: {fullname}")
+            flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0)
+            descriptor = os.open(origin, flags)
+            try:
+                info = os.fstat(descriptor)
+                if not stat.S_ISREG(info.st_mode):
+                    raise ImportPolicyError(f"External module is not a regular file: {fullname}")
+                with os.fdopen(descriptor, "rb", closefd=False) as stream:
+                    source = stream.read()
+            finally:
+                os.close(descriptor)
         except OSError as exc:
-            raise ImportPolicyError(f"Cannot read external module {fullname}: {exc}") from exc
+            raise ImportPolicyError(f"Cannot securely read external module {fullname}: {exc}") from exc
         actual_hash = hashlib.sha256(source).hexdigest()
         if actual_hash != expected[1]:
             raise ImportPolicyError(
