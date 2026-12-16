@@ -85,6 +85,8 @@ def validate_manifest(manifest: dict[str, Any]) -> None:
     _require_unique("artifact_id", artifact_ids)
     artifact_paths = [item["path"] for item in manifest["artifacts"]]
     _require_unique("artifact path", artifact_paths)
+    if any(path in {"manifest.json", "manifest.sig"} for path in artifact_paths):
+        raise ManifestValidationError("Artifact path conflicts with reserved Release control file")
     for path in artifact_paths:
         if any(other.startswith(path + "/") for other in artifact_paths):
             raise ManifestValidationError(f"Artifact path conflicts with a directory prefix: {path}")
