@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from manifest_core.preflight import (
+from manifest_core.distribution_ownership import DistributionOwnershipError\nfrom manifest_core.inventory_scanner import InventoryScanError\nfrom manifest_core.preflight import (
     PreflightVerificationError,
     PythonRuntimePreflight,
 )
