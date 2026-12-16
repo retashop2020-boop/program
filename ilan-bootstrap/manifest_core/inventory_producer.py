@@ -19,6 +19,7 @@ from .inventory_scanner import (
     _hash_fd,
     _open_absolute_directory,
     _open_directory_beneath,
+    _open_regular_file_beneath,
     _walk_files,
     _is_unrecorded_bytecode_cache,
 )
@@ -32,9 +33,10 @@ class InventoryProductionError(ValueError):
 class PythonInventoryProducer:
     """Produce Inventory v1 from installed distributions' PEP 376 RECORD files.
 
-    All scan-root files must be owned by exactly one declared distribution. Files
-    outside declared roots, unowned files, editable installs with external sources,
-    and RECORD entries that escape a scan root are rejected rather than guessed.
+    All scan-root files must be owned by exactly one declared distribution.
+    Exact RECORD-owned files outside scan roots are opened individually and never
+    discovered by directory traversal. Unowned files and paths escaping the
+    Environment root are rejected rather than guessed.
     """
 
     def produce(
@@ -142,9 +144,27 @@ class PythonInventoryProducer:
                         listed.add(installed_path)
                         actual = observed.get(installed_path)
                         if actual is None:
-                            raise InventoryProductionError(
-                                f"{dependency_id}: RECORD path is outside scan roots or missing: {row_path!r}"
-                            )
+                            # A RECORD may own an exact file outside Scan Roots
+                            # (for example venv/bin console scripts). Open only
+                            # this named path; never enumerate its parent directory.
+                            if any(
+                                installed_path.startswith(root.rstrip("/") + "/")
+                                for root in scan_roots
+                            ):
+                                raise InventoryProductionError(
+                                    f"{dependency_id}: RECORD path is missing: {row_path!r}"
+                                )
+                            try:
+                                external_fd = _open_regular_file_beneath(root_fd, installed_path)
+                                try:
+                                    actual = _hash_fd(external_fd)
+                                finally:
+                                    os.close(external_fd)
+                            except InventoryScanError as exc:
+                                raise InventoryProductionError(
+                                    f"{dependency_id}: cannot verify RECORD path {row_path!r}: {exc}"
+                                ) from exc
+                            observed[installed_path] = actual
                         if installed_path == record_path:
                             if row_hash or row_size:
                                 raise InventoryProductionError(
