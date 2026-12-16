@@ -1,6 +1,6 @@
 # نقشهٔ راه یکپارچهٔ پروژهٔ Igor–Ilan
 
-**نسخه:** 3.36  
+**نسخه:** 3.37  
 **تاریخ:** ۱۶ دسامبر ۲۰۲۶  
 **وضعیت:** مرجع یکپارچهٔ پروژه؛ ترکیب نقشهٔ اجرایی میزکار ایلان و یادداشت اکتشافی هسته و حافظهٔ Igor  
 **مالک پروژه و تصمیم‌گیر نهایی:** کاربر  
@@ -5223,4 +5223,67 @@ Wheel و Inventory دو شاهد مکمل‌اند:
 **اعتبارسنجی اجرایی Schema و آزمون‌های خودکار هنوز باید در مرحلهٔ پیاده‌سازی انجام شوند.** الگوهای مسیر در Schema برای سازگاری قابل‌حمل نگه داشته شده‌اند؛ کنترل Canonical POSIX path، symlink، نوع فایل، confinement و مالکیت نهایی همچنان الزام Validator معنایی و اسکن‌کنندهٔ Runtime است.
 
 **گام بعدی:** بازبینی مستقل قرارداد و سپس پیاده‌سازی Validator v2 و Inventory validation در شاخه‌ای جداگانه، همراه با آزمون‌های مثبت و منفی؛ بدون تغییر رفتار v1.
+
+## ۱۷.۷۳. پیاده‌سازی مستقل Manifest v2 Validator و آزمون‌های واقعی ــ ۱۶ دسامبر ۲۰۲۶
+
+### ۱۷.۷۳.۱. شاخه و اجزای پیاده‌سازی
+
+پیاده‌سازی در شاخهٔ مستقل `feature/manifest-v2-contract` انجام شد؛ شاخهٔ Manifest v1/Release Build Core و شاخهٔ اصلی Merge یا تغییر داده نشد.
+
+- `ilan-bootstrap/manifest_core/validation_v2.py`: Validator مستقل Manifest v2 و Python Runtime Inventory v1.
+- `ilan-bootstrap/manifest_core/manifest_dispatch.py`: انتخاب صریح Validator بر اساس `manifest_version`؛ نسخهٔ ناشناخته رد می‌شود و هیچ تبدیل ضمنی v1 به v2 وجود ندارد.
+- `ilan-bootstrap/tests/test_manifest_v2_validation.py`: آزمون‌های مثبت و منفی.
+- `ilan-bootstrap/manifest_core/__init__.py`: Export APIهای جدید بدون تغییر منطق Validator v1.
+- `docs/manifest-v2-validation-contract.md`: دامنهٔ پیاده‌سازی و محدودیت‌های باقی‌مانده.
+
+### ۱۷.۷۳.۲. کنترل‌های پیاده‌سازی‌شده
+
+- JSON Schema Draft 2020-12 برای Manifest v2 و Inventory v1.
+- رد JSON دارای کلید تکراری، UTF-8 نامعتبر و ثابت‌های عددی غیر JSON.
+- کنترل ارجاعات، شناسه‌ها و مسیرهای Artifact و تعارض فایل/دایرکتوری.
+- الزام Python Environment و کنترل نگاشت Module/Package/Resource.
+- کنترل یکتایی Distribution پس از PEP 503 normalization.
+- الزام Wheel Artifact و تطبیق Hash ثبت‌شده با Artifact record.
+- کنترل Import nameهای متداخل بین Ilan، Standard Library و External Distributionها.
+- کنترل ارجاعات External Dependency در Dependency Node هر Tool.
+- کنترل ساختاری Inventory، یکتایی مسیرها، Scan Rootهای غیرهم‌پوشان، تعلق هر فایل به دقیقاً یک Root و مالکیت Distributionها.
+- کنترل تطبیق Environment Inventory با Python Runtime و پوشش External Dependencyها.
+
+### ۱۷.۷۳.۳. APIهای اضافه‌شده
+
+- `validate_manifest_v2(manifest)`
+- `parse_manifest_v2_json(raw)`
+- `validate_python_runtime_inventory_v1(inventory, manifest=None)`
+- `parse_python_runtime_inventory_v1_json(raw)`
+- `validate_manifest_and_inventory_v2(manifest, inventory)`
+- `validate_manifest_by_version(manifest)`
+
+### ۱۷.۷۳.۴. نتیجهٔ آزمون
+
+GitHub Actions workflow با Python 3.10 روی Commit زیر موفق شد:
+
+`10d0f2d5ae6ee4c9a5baee3023ec53ef6bddaee3`
+
+- Workflow run: `49786709118`
+- نتیجه: **268 passed in 1.78s**
+- اجرای کامل تست‌های موجود و تست‌های جدید با موفقیت پایان یافت.
+- آزمون Dispatch شامل مسیر v1 و v2 است؛ Validator v1 بدون تغییر باقی مانده است.
+
+گزارش CI: https://github.com/retashop2020-boop/program/actions/runs/49786709118
+
+### ۱۷.۷۳.۵. محدودیت‌ها و ممنوعیت فعال‌سازی Runtime v2
+
+این مرحله فقط Validator داده‌ای و Inventory ساختاری را پیاده‌سازی می‌کند. هنوز موارد زیر پیاده‌سازی نشده‌اند:
+
+1. Release Verifier مستقل v2 برای امضا، Trust، مجموعهٔ کامل فایل‌ها و مصرف Artifactهای Verified.
+2. تطبیق بایت واقعی Wheel و Inventory Artifact با Hashهای Manifest در مسیر Release v2.
+3. Inventory Scanner واقعی برای کشف فایل‌های اضافه/مفقود/تغییرکرده، Symlink و فایل غیر-Regular در Python Environment.
+4. تطبیق هویت Interpreter در حال اجرا با version/cache_tag/platform/SOABI.
+5. اتصال به Runtime و Finder/Loader.
+
+بنابراین Validator v2 فعلی به‌تنهایی تضمین تمامیت Release یا مجوز اجرای کد نیست و Python Runtime مبتنی بر Manifest v2 تا تکمیل مراحل فوق باید غیرفعال بماند.
+
+**مرز تغییرات:** Manifest v1 و Validator آن، Release Verifier فعلی v1، `main.py`، Runtime، Finder/Loader، کلیدها و محیط مجازی تغییر نکرده‌اند. هیچ شاخه‌ای Merge نشده است.
+
+**گام بعدی:** طراحی و پیاده‌سازی مستقل Release Verifier v2 که Manifest v2 را فقط از مسیر VerifiedRelease بپذیرد و Wheel/Inventory Artifactها را پیش از هر مصرف Runtime تأیید کند؛ سپس Inventory Scanner محیط Python.
 
