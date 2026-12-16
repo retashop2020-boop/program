@@ -27,10 +27,7 @@ def make_result():
         "python_runtime": {
             "runtime_id": "runtime-main", "environment_id": "python-main",
             "identity": identity.as_dict(),
-            "modules": [
-                {"module_name": "ilan_tool", "artifact_id": "module", "kind": "module"},
-                {"module_name": "ilan_pkg", "artifact_id": "package", "kind": "package"},
-            ],
+            "modules": [{"module_name": "ilan_tool", "artifact_id": "module"}],
             "resources": [{"package_name": "ilan_pkg", "relative_path": "data.json",
                            "artifact_id": "resource"}],
         },
@@ -40,7 +37,6 @@ def make_result():
         manifest_sha256="a" * 64, signature_sha256="b" * 64,
         artifacts={
             "module": SimpleNamespace(content=b"verified module bytes"),
-            "package": SimpleNamespace(content=b"verified package bytes"),
             "resource": SimpleNamespace(content=b"verified resource bytes"),
         },
         files=("manifest.json", "manifest.sig"),
