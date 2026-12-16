@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from threading import Lock
 from types import MappingProxyType
 from typing import Mapping
@@ -15,6 +15,9 @@ class RuntimeActivationError(RuntimeError):
     """Raised when a preflight result cannot authorize verified loader inputs."""
 
 
+_BUNDLE_AUTHORITY = object()
+
+
 @dataclass(frozen=True)
 class VerifiedRuntimeBundle:
     """Immutable loader input contract containing verified bytes only."""
@@ -26,6 +29,13 @@ class VerifiedRuntimeBundle:
     module_artifacts: Mapping[str, str]
     resource_artifacts: Mapping[tuple[str, str], str]
     package_names: frozenset[str] = frozenset()
+    _authority: object = field(default=None, repr=False, compare=False)
+
+    def __post_init__(self):
+        if self._authority is not _BUNDLE_AUTHORITY:
+            raise RuntimeActivationError(
+                "VerifiedRuntimeBundle can only be issued by RuntimeActivationGate"
+            )
 
     def read_artifact(self, artifact_id: str) -> bytes:
         try:
@@ -136,5 +146,6 @@ class RuntimeActivationGate:
                 item["module_name"] for item in runtime["modules"]
                 if item["kind"] == "package"
             ),
+            _authority=_BUNDLE_AUTHORITY,
         )
         return RuntimeActivationGrant(bundle, _authority=_GRANT_AUTHORITY)
