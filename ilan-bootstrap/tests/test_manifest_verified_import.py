@@ -414,6 +414,7 @@ def test_import_policy_allows_private_stdlib_submodules_under_allowlisted_root()
     bundle, _ = make_bundle()
     finder = VerifiedModuleFinder(bundle)
     policy = VerifiedImportPolicyFinder(bundle, finder)
-    spec = policy.find_spec("json.decoder")
+    package_spec = policy.find_spec("json")
+    spec = policy.find_spec("json.decoder", package_spec.submodule_search_locations)
     assert spec is not None
     assert spec.origin.startswith(policy._stdlib_roots)
