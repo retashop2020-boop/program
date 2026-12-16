@@ -1,6 +1,6 @@
 # نقشهٔ راه یکپارچهٔ پروژهٔ Igor–Ilan
 
-**نسخه:** 3.53  
+**نسخه:** 3.54  
 **تاریخ:** ۱۷ دسامبر ۲۰۲۶  
 **وضعیت:** مرجع یکپارچهٔ پروژه؛ ترکیب نقشهٔ اجرایی میزکار ایلان و یادداشت اکتشافی هسته و حافظهٔ Igor  
 **مالک پروژه و تصمیم‌گیر نهایی:** کاربر  
@@ -6206,3 +6206,22 @@ GitHub Actions با Python 3.10 روی Head فعلی PR شمارهٔ ۹ موفق
 - PR: https://github.com/retashop2020-boop/program/pull/10
 - Push CI: https://github.com/retashop2020-boop/program/actions/runs/49906823703
 - Pull Request CI: https://github.com/retashop2020-boop/program/actions/runs/49906835568
+
+
+### ۱۷.۸۳.۲۴. اجرای Inventory Producer و تأیید مستقل مالکیت در Staging Direct ــ ۱۷ دسامبر ۲۰۲۶
+
+برای تکمیل بررسی محیط مستقل `release-staging-direct/.venv`، Inventory از روی همان محیط و با فهرست دقیق ۱۱ وابستگی ثبت‌شده در `python_runtime.external_dependencies` و Scan Root برابر `lib/python3.10/site-packages` دوباره تولید شد.
+
+**نتایج مشاهده‌شده:**
+- `PythonInventoryProducer` با موفقیت Inventory شامل **۴۸۸ فایل** تولید کرد.
+- `DistributionOwnershipVerifier.verify` روی همان محیط، Inventory تولیدشده و Manifest موجود اجرا شد و بدون Exception نتیجهٔ `DistributionOwnershipResult` برگرداند.
+- نتیجه شامل **۱۱ Distribution** بود؛ هر ۱۱ مورد دارای `RECORD` و فایل‌های منتسب بودند: `NO_RECORD=0` و `NO_FILES=0`.
+- Inventory تولیدشده با فایل موجود `inventory/python-runtime.json` دقیقاً برابر بود: `INVENTORY_MATCH True`.
+- SHA-256 فایل Inventory با مقدار Artifact متناظر در Manifest برابر بود: `MANIFEST_HASH_MATCH True`.
+- شناسهٔ محیط `python-staging-direct` و Scan Root ثبت‌شده با محیط مورد بررسی تطبیق داشتند.
+
+**نتیجه و مرز اعتبار:**
+- تولید Inventory، تأیید مستقل مالکیت ۱۱ وابستگی و تطبیق محتوایی و هش Inventory در Staging Direct تأیید شدند.
+- بررسی Verifier از طریق بازگشت بدون Exception موفق محسوب می‌شود؛ نوع نتیجه فیلد بولی `ok` ندارد و شامل `environment_scan` و `distributions` است.
+- این مرحله فایل Inventory یا Manifest را بازنویسی نکرد و هیچ تغییر جدیدی در Release، کلید خصوصی، Trust، venv اصلی یا Runtime فعال ایجاد نکرد.
+- این شواهد به‌تنهایی مجوز Merge PR، انتشار Production، نصب یا فعال‌سازی Runtime نیستند. PR #10 همچنان نیازمند بازبینی انسانی مستقل و تأیید صریح مالک پروژه است.
