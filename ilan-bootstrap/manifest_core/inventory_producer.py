@@ -20,6 +20,7 @@ from .inventory_scanner import (
     _open_absolute_directory,
     _open_directory_beneath,
     _walk_files,
+    _is_unrecorded_bytecode_cache,
 )
 from .validation_v2 import validate_python_runtime_inventory_v1
 
@@ -172,7 +173,7 @@ class PythonInventoryProducer:
                 # intentionally excluded from the signed Inventory. A .pyc
                 # explicitly listed by RECORD remains required and owned.
                 unowned_bytecode = {
-                    path for path in set(observed) - set(owners) if path.endswith(".pyc")
+                    path for path in set(observed) - set(owners) if _is_unrecorded_bytecode_cache(path)
                 }
                 unowned = sorted((set(observed) - set(owners)) - unowned_bytecode)
                 if unowned:
