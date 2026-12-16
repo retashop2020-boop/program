@@ -15,6 +15,7 @@ from .verified_import import VerifiedModuleFinder
 from .inventory_scanner import _open_absolute_directory, _validate_parts
 
 
+_MISSING = object()
 _TOP_LEVEL = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
 
@@ -132,14 +133,31 @@ class VerifiedImportPolicyFinder(importlib.abc.MetaPathFinder):
             raise ImportPolicyError("VerifiedModuleFinder must be installed before Import Policy")
         if self._module_finder not in sys.meta_path:
             raise ImportPolicyError("VerifiedModuleFinder is not present in sys.meta_path")
-        preloaded = sorted(
-            name for name in tuple(sys.modules)
-            if isinstance(name, str) and name.split(".", 1)[0] in self._external
+        baseline = self._bundle.bootstrap_modules
+        missing_or_replaced = sorted(
+            name for name, module in baseline.items()
+            if sys.modules.get(name, _MISSING) is not module
         )
-        if preloaded:
+        if missing_or_replaced:
             raise ImportPolicyError(
-                "External import namespace was loaded before policy installation: "
-                + ", ".join(preloaded[:10])
+                "Bootstrap baseline module identity changed before policy installation: "
+                + ", ".join(missing_or_replaced[:10])
+            )
+        known_stdlib = set(getattr(sys, "stdlib_module_names", ())) | set(sys.builtin_module_names)
+        unexpected = sorted(
+            name for name in tuple(sys.modules)
+            if isinstance(name, str)
+            and name not in baseline
+            and (
+                name.split(".", 1)[0] in known_stdlib
+                or name.split(".", 1)[0] in self._ilan_roots
+                or name.split(".", 1)[0] in self._external
+            )
+        )
+        if unexpected:
+            raise ImportPolicyError(
+                "Controlled import namespace was loaded after Gate issuance but before policy installation: "
+                + ", ".join(unexpected[:10])
             )
         if self in sys.meta_path:
             return
@@ -172,7 +190,7 @@ class VerifiedImportPolicyFinder(importlib.abc.MetaPathFinder):
                 f"Allowlisted standard-library module {fullname!r} was not found",
                 name=fullname,
             )
-        if spec.origin is None or spec.submodule_search_locations is not None and spec.origin is None:
+        if spec.origin is None:
             raise ImportPolicyError(f"Namespace packages are not permitted: {fullname}")
         if not self._is_within(spec.origin, self._stdlib_roots):
             raise ImportPolicyError(
