@@ -246,3 +246,13 @@ def test_manifest_version_dispatch_keeps_v1_and_v2_separate():
     unsupported = dict(manifest, manifest_version=3)
     with pytest.raises(ManifestVersionError):
         validate_manifest_by_version(unsupported)
+
+
+@pytest.mark.parametrize("field", ["executable", "prefix"])
+@pytest.mark.parametrize("value", ["/opt/ilan/../escape", "/opt//ilan/python", "relative/python"])
+def test_manifest_v2_rejects_noncanonical_runtime_paths(field, value):
+    manifest, _ = valid_pair()
+    manifest["python_runtime"]["identity"][field] = value
+    with pytest.raises(ManifestV2ValidationError) as exc:
+        validate_manifest_v2(manifest)
+    assert exc.value.code in {"SCH-001", "PYR-002"}
