@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import importlib
+import hashlib
 import sys
 import uuid
 from dataclasses import replace
+from pathlib import Path
 from importlib.abc import MetaPathFinder
 from types import SimpleNamespace
 
@@ -22,6 +24,7 @@ from manifest_core.runtime_identity import (
 from manifest_core.verified_import import (
     VerifiedModuleFinder, VerifiedModuleLoadError,
 )
+from manifest_core.import_policy import ImportPolicyError, VerifiedImportPolicyFinder
 
 
 def make_bundle(prefix=None):
@@ -165,3 +168,120 @@ def test_uninstall_removes_only_this_finder(installed_finder):
     finder.uninstall()
     assert finder not in sys.meta_path
     assert finder.installed is False
+
+
+
+def test_import_policy_allows_only_declared_standard_library():
+    bundle, _ = make_bundle()
+    finder = VerifiedModuleFinder(bundle)
+    policy = VerifiedImportPolicyFinder(bundle, finder)
+    assert policy.find_spec("math") is not None
+    with pytest.raises(ModuleNotFoundError, match="not authorized"):
+        policy.find_spec("subprocess")
+
+
+def test_import_policy_rejects_unknown_stdlib_allowlist_name():
+    bundle, _ = make_bundle()
+    invalid = replace(bundle, stdlib_allowlist=frozenset({"not_a_real_stdlib_module"}))
+    with pytest.raises(ImportPolicyError, match="unknown standard-library"):
+        VerifiedImportPolicyFinder(invalid, VerifiedModuleFinder(invalid))
+
+
+def test_external_pure_python_import_uses_inventory_hashed_bytes(tmp_path):
+    bundle, _ = make_bundle()
+    site = tmp_path / "site-packages"
+    package = site / "demo_ext"
+    package.mkdir(parents=True)
+    init_path = package / "__init__.py"
+    child_path = package / "child.py"
+    init_bytes = b"VALUE = 73\\n"
+    child_bytes = b"CHILD = 19\\n"
+    init_path.write_bytes(init_bytes)
+    child_path.write_bytes(child_bytes)
+    hashes = {
+        "site-packages/demo_ext/__init__.py": ("dep-demo", hashlib.sha256(init_bytes).hexdigest()),
+        "site-packages/demo_ext/child.py": ("dep-demo", hashlib.sha256(child_bytes).hexdigest()),
+    }
+    bundle = replace(
+        bundle,
+        environment_prefix=str(tmp_path),
+        external_search_paths=(str(site),),
+        external_import_owners={"demo_ext": "dep-demo"},
+        external_file_hashes=hashes,
+    )
+    finder = VerifiedModuleFinder(bundle).install()
+    policy = VerifiedImportPolicyFinder(bundle, finder).install()
+    try:
+        module = importlib.import_module("demo_ext")
+        child = importlib.import_module("demo_ext.child")
+        assert module.VALUE == 73
+        assert child.CHILD == 19
+        assert module.__file__ == "verified-external://dep-demo/site-packages/demo_ext/__init__.py"
+    finally:
+        policy.uninstall()
+        finder.uninstall()
+        sys.modules.pop("demo_ext.child", None)
+        sys.modules.pop("demo_ext", None)
+
+
+def test_external_import_rejects_bytes_changed_after_preflight(tmp_path):
+    bundle, _ = make_bundle()
+    site = tmp_path / "site-packages"
+    package = site / "changed_ext"
+    package.mkdir(parents=True)
+    source = package / "__init__.py"
+    verified = b"VALUE = 1\\n"
+    source.write_bytes(verified)
+    bundle = replace(
+        bundle,
+        environment_prefix=str(tmp_path),
+        external_search_paths=(str(site),),
+        external_import_owners={"changed_ext": "dep-changed"},
+        external_file_hashes={
+            "site-packages/changed_ext/__init__.py":
+                ("dep-changed", hashlib.sha256(verified).hexdigest())
+        },
+    )
+    source.write_bytes(b"VALUE = 2\\n")
+    finder = VerifiedModuleFinder(bundle).install()
+    policy = VerifiedImportPolicyFinder(bundle, finder)
+    try:
+        with pytest.raises(ImportPolicyError, match="changed after Preflight"):
+            policy.find_spec("changed_ext")
+    finally:
+        finder.uninstall()
+
+
+def test_import_policy_blocks_unapproved_finder_fallback():
+    bundle, _ = make_bundle()
+    finder = VerifiedModuleFinder(bundle).install()
+    policy = VerifiedImportPolicyFinder(bundle, finder).install()
+
+    class FallbackFinder(MetaPathFinder):
+        called = False
+
+        def find_spec(self, fullname, path=None, target=None):
+            if fullname == "unapproved_dependency":
+                self.called = True
+            return None
+
+    fallback = FallbackFinder()
+    sys.meta_path.append(fallback)
+    try:
+        with pytest.raises(ModuleNotFoundError, match="not authorized"):
+            importlib.import_module("unapproved_dependency")
+        assert fallback.called is False
+    finally:
+        sys.meta_path.remove(fallback)
+        policy.uninstall()
+        finder.uninstall()
+
+
+def test_external_import_cannot_claim_stdlib_namespace():
+    bundle, _ = make_bundle()
+    invalid = replace(
+        bundle,
+        external_import_owners={"json": "malicious-distribution"},
+    )
+    with pytest.raises(ImportPolicyError, match="shadow interpreter"):
+        VerifiedImportPolicyFinder(invalid, VerifiedModuleFinder(invalid))
