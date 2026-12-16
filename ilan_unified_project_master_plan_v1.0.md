@@ -5982,3 +5982,19 @@ GitHub Actions با Python 3.10 روی Head فعلی PR شمارهٔ ۹ موفق
 نخستین Workflow مربوط به پیاده‌سازی فایل‌های RECORD-owned خارج از Scan Root در مرحلهٔ جمع‌آوری تست متوقف شد؛ علت، درج اشتباه newline در import یکی از فایل‌های تست بود و هنوز هیچ Assertion اجرا نشده بود. Import اصلاح شد و انتظار خطای تست Symlink نیز با نوع خطای واقعی Scanner هماهنگ شد.
 
 در زمان ثبت این یادداشت، برای Head اصلاح‌شده نتیجهٔ CI تازه‌ای مشاهده نشده است؛ بنابراین این اصلاح هنوز CI-verified محسوب نمی‌شود. اجرای موفق کل مجموعهٔ تست‌ها شرط ادامهٔ پذیرش این تغییر است. محیط Staging و Runtime اصلی تغییری نکرده‌اند و PR #10 همچنان Draft و Merge‌نشده باقی می‌ماند.
+
+
+
+### ۱۷.۸۳.۱۴. پذیرش CI برای فایل‌های RECORD-owned خارج از Scan Root ــ ۱۶ دسامبر ۲۰۲۶
+
+پس از اصلاح دو مورد ناسازگار در تست‌ها، اجرای کامل GitHub Actions روی Commit `70db1078d0d4c5f8756bcd59d9485ce2fefcfb1c` با Python 3.10 موفق شد: **۳۲۶ passed in 1.65s**.
+
+دو اصلاح انجام‌شده:
+- تست اعتبارسنجی Inventory اکنون ثبت یک مسیر دقیق خارج از Scan Roots را می‌پذیرد؛ مسیرهای غیر canonical و خارج از Environment Root همچنان با Fail-Closed رد می‌شوند.
+- Producer خطای مسیر ناامن RECORD را به خطای دامنه‌ای `InventoryProductionError` تبدیل می‌کند تا قرارداد خطا در مرز Producer پایدار باشد.
+
+**وضعیت PR:** PR #10 همچنان Open و Draft است؛ GitHub در بررسی فعلی `mergeable=true` گزارش می‌کند. هیچ Merge انجام نشده است.
+
+**گام بعدی:** همگام‌سازی محیط محلی با Head موفق CI، سپس اجرای Inventory Producer و DistributionOwnershipVerifier روی `release-staging-direct` با فهرست دقیق Distributionها و Scan Rootهای واقعی. تا موفقیت هر دو مرحله، تولید کلید خصوصی واقعی و Release امضاشده متوقف است.
+
+**مرز ایمنی:** هیچ تغییر در venv اصلی، Runtime فعال، `main.py`، Startup، Relay یا کلید خصوصی انجام نشده است. پوشه‌های Staging خارج از Git باقی می‌مانند.
