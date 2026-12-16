@@ -112,3 +112,19 @@ def test_verifier_rejects_symlinked_release_root(tmp_path):
     link.symlink_to(release,target_is_directory=True)
     with pytest.raises(ReleaseVerificationError):
         ReleaseVerifier().verify(link,trust(),now=NOW)
+
+def test_verifier_rejects_symlinked_parent_directory(tmp_path):
+    release=build_release(tmp_path)
+    real=tmp_path/"real"; real.mkdir()
+    (real/"linked").symlink_to(release/"pkg",target_is_directory=True)
+    (release/"pkg"/"tool.py").unlink()
+    (release/"linked").symlink_to(real/"linked",target_is_directory=True)
+    with pytest.raises(ReleaseVerificationError):
+        ReleaseVerifier().verify(release,trust(),now=NOW)
+
+def test_verifier_rejects_fifo_and_non_regular_entries(tmp_path):
+    import os
+    release=build_release(tmp_path)
+    os.mkfifo(release/"unexpected-pipe")
+    with pytest.raises(ReleaseVerificationError,match="Non-regular"):
+        ReleaseVerifier().verify(release,trust(),now=NOW)
