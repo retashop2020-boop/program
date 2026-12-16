@@ -128,6 +128,18 @@ class RuntimeActivationLifecycle:
                 self._policy.uninstall()
             except Exception as exc:
                 errors.append(exc)
+
+        # A non-raising uninstall is not proof that the hook was removed.
+        finder_present = self._finder is not None and self._finder in sys.meta_path
+        policy_present = self._policy is not None and self._policy in sys.meta_path
+        if finder_present:
+            errors.append(RuntimeActivationLifecycleError(
+                "VerifiedModuleFinder remains installed after rollback"
+            ))
+        if policy_present:
+            errors.append(RuntimeActivationLifecycleError(
+                "VerifiedImportPolicyFinder remains installed after rollback"
+            ))
         return errors
 
     def close(self) -> None:
