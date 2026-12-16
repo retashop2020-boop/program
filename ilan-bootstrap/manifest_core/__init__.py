@@ -1,4 +1,4 @@
-"Manifest v1 trust, build, and validation primitives."
+"Manifest trust, build, validation, and version-dispatch primitives."
 
 from .artifact_reader import ArtifactReadError, ArtifactReader, VerifiedArtifact
 from .build import ArtifactCollector, BuildManifestError, BuildResult, ManifestBuilder
@@ -39,6 +39,9 @@ __all__ = [
     "VerifiedRelease",
     "ManifestSignatureError",
     "ManifestValidationError",
+    "ManifestV2ValidationError",
+    "ManifestVersionError",
+    "PythonRuntimeInventoryValidationError",
     "TrustConfigurationError",
     "VerifiedArtifact",
     "artifact_hash_bytes",
@@ -50,10 +53,27 @@ __all__ = [
     "compute_tool_fingerprint",
     "get_active_trusted_key",
     "parse_manifest_json",
+    "parse_manifest_v2_json",
+    "parse_python_runtime_inventory_v1_json",
     "parse_trusted_keys_json",
     "sign_manifest",
     "validate_manifest",
+    "validate_manifest_by_version",
+    "validate_manifest_and_inventory_v2",
+    "validate_manifest_v2",
+    "validate_python_runtime_inventory_v1",
     "validate_trusted_keys",
     "verify_artifact_bytes",
     "verify_manifest_signature",
 ]
+
+from .manifest_dispatch import ManifestVersionError, validate_manifest_by_version
+from .validation_v2 import (
+    ManifestV2ValidationError,
+    PythonRuntimeInventoryValidationError,
+    parse_manifest_v2_json,
+    parse_python_runtime_inventory_v1_json,
+    validate_manifest_and_inventory_v2,
+    validate_manifest_v2,
+    validate_python_runtime_inventory_v1,
+)
