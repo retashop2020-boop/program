@@ -88,7 +88,7 @@ def test_inventory_producer_accepts_recorded_bytecode_without_hash_or_size(tmp_p
     site = create_environment(root)
     record = root / site / "demo-1.0.dist-info/RECORD"
     with record.open("a", encoding="utf-8", newline="") as stream:
-        csv.writer(stream, lineterminator="\\n").writerow(
+        csv.writer(stream, lineterminator="\n").writerow(
             ["demo_pkg/__pycache__/__init__.cpython-310.pyc", "", ""]
         )
     bytecode = root / site / "demo_pkg/__pycache__/__init__.cpython-310.pyc"
@@ -125,7 +125,7 @@ def test_inventory_producer_rejects_empty_hash_or_size_for_regular_file(tmp_path
     rows = list(csv.reader(record.open(encoding="utf-8", newline="")))
     rows[0][1] = ""
     stream = io.StringIO(newline="")
-    csv.writer(stream, lineterminator="\\n").writerows(rows)
+    csv.writer(stream, lineterminator="\n").writerows(rows)
     record.write_text(stream.getvalue(), encoding="utf-8")
     with pytest.raises(InventoryProductionError, match="lacks hash or size"):
         PythonInventoryProducer().produce(
