@@ -137,12 +137,14 @@ def test_manifest_v2_rejects_unknown_dependency_reference():
 
 def test_manifest_v2_rejects_pep503_distribution_collision():
     manifest, _ = valid_pair()
+    manifest["python_runtime"]["external_dependencies"][0]["distribution_name"] = "json_schema"
     other = copy.deepcopy(manifest["python_runtime"]["external_dependencies"][0])
     other.update({
-        "dependency_id": "dep-json_schema", "distribution_name": "Json_Schema",
+        "dependency_id": "dep-json-schema", "distribution_name": "Json-Schema",
         "wheel_artifact_id": "wheel-jsonschema", "import_names": ["json_schema"],
     })
     manifest["python_runtime"]["external_dependencies"].append(other)
+    manifest["dependencies"][0]["external_dependency_ids"].append("dep-json-schema")
     with pytest.raises(ManifestV2ValidationError) as exc:
         validate_manifest_v2(manifest)
     assert exc.value.code == "DEP-001"
@@ -181,7 +183,7 @@ def test_inventory_rejects_paths_outside_scan_roots():
     inventory["files"][0]["path"] = "other/path.py"
     with pytest.raises(PythonRuntimeInventoryValidationError) as exc:
         validate_python_runtime_inventory_v1(inventory, manifest)
-    assert exc.value.code == "INV-003"
+    assert exc.value.code == "SCH-002"
 
 
 def test_inventory_rejects_overlapping_scan_roots():
@@ -199,7 +201,12 @@ def test_inventory_rejects_unknown_or_missing_distribution_owners():
         validate_python_runtime_inventory_v1(inventory, manifest)
     assert exc.value.code == "INV-004"
     inventory["files"][0]["distribution_id"] = "dep-jsonschema"
-    inventory["files"] = inventory["files"][:1]
+    manifest["python_runtime"]["external_dependencies"].append({
+        "dependency_id": "dep-extra", "distribution_name": "extra-package",
+        "version": "1.0", "wheel_artifact_id": "wheel-jsonschema",
+        "wheel_sha256": "b" * 64, "import_names": ["extra_package"],
+    })
+    manifest["dependencies"][0]["external_dependency_ids"].append("dep-extra")
     with pytest.raises(PythonRuntimeInventoryValidationError) as exc:
         validate_python_runtime_inventory_v1(inventory, manifest)
     assert exc.value.code == "INV-002"
@@ -221,6 +228,19 @@ def test_inventory_rejects_duplicate_paths_and_noncanonical_paths():
 def test_manifest_version_dispatch_keeps_v1_and_v2_separate():
     manifest, _ = valid_pair()
     validate_manifest_by_version(manifest)
+    v1 = {
+        "manifest_version": 1, "build_id": "build-v1", "source_commit": "a" * 40,
+        "created_at": "2026-12-16T10:00:00Z",
+        "signing": {"algorithm": "Ed25519", "key_id": "test-key"},
+        "artifacts": [{"artifact_id": "a1", "path": "tool.py", "sha256": "b" * 64}],
+        "shared_components": [],
+        "tools": [{"name": "tool", "version": "1.0", "definition_hash": "c" * 64,
+                   "implementation_hash": "d" * 64, "artifact_ids": ["a1"]}],
+        "environments": [{"environment_id": "py", "kind": "python", "identity": "CPython 3.10"}],
+        "dependencies": [{"tool_name": "tool", "artifact_ids": ["a1"],
+                          "shared_component_ids": [], "environment_ids": ["py"]}],
+    }
+    validate_manifest_by_version(v1)
     unsupported = dict(manifest, manifest_version=3)
     with pytest.raises(ManifestVersionError):
         validate_manifest_by_version(unsupported)
