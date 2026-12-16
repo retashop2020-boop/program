@@ -1,1 +1,4 @@
 -e ../igor-input-handler/igor-input-handler-v1.0rc2
+rfc8785==0.1.4
+jsonschema==4.25.1
+cryptography==45.0.7
