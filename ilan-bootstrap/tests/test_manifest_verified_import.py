@@ -377,3 +377,43 @@ def test_import_policy_rejects_external_binary_extensions(tmp_path):
     package_spec = policy.find_spec("binary_only")
     with pytest.raises(ImportPolicyError, match="Only pure-Python"):
         policy.find_spec("binary_only.module", package_spec.submodule_search_locations)
+
+
+def test_import_policy_rejects_external_module_present_in_gate_baseline():
+    name = "ilan_external_preloaded_probe"
+    sys.modules[name] = object()
+    try:
+        bundle, _ = make_bundle()
+        bundle = replace(bundle, external_import_owners={name: "dep-probe"})
+        finder = VerifiedModuleFinder(bundle).install()
+        policy = VerifiedImportPolicyFinder(bundle, finder)
+        try:
+            with pytest.raises(ImportPolicyError, match="must not be loaded before Import Policy"):
+                policy.install()
+        finally:
+            finder.uninstall()
+    finally:
+        sys.modules.pop(name, None)
+
+
+def test_import_policy_rejects_any_module_loaded_after_gate_issuance():
+    bundle, _ = make_bundle()
+    finder = VerifiedModuleFinder(bundle).install()
+    policy = VerifiedImportPolicyFinder(bundle, finder)
+    name = "unapproved_after_gate_probe"
+    try:
+        sys.modules[name] = object()
+        with pytest.raises(ImportPolicyError, match="loaded after Gate issuance"):
+            policy.install()
+    finally:
+        sys.modules.pop(name, None)
+        finder.uninstall()
+
+
+def test_import_policy_allows_private_stdlib_submodules_under_allowlisted_root():
+    bundle, _ = make_bundle()
+    finder = VerifiedModuleFinder(bundle)
+    policy = VerifiedImportPolicyFinder(bundle, finder)
+    spec = policy.find_spec("json.decoder")
+    assert spec is not None
+    assert spec.origin.startswith(policy._stdlib_roots)
