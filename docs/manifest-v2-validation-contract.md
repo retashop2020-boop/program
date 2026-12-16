@@ -371,3 +371,39 @@ Scanner درون Distribution Ownership Verifier اجرا می‌شود؛ بنا
 تست‌ها ترتیب دقیق مراحل و Fail-Closed را در شکست Release، Runtime Identity و مرحلهٔ Inventory/Ownership بررسی می‌کنند. آزمون‌ها از وابستگی‌های تزریقی استفاده می‌کنند تا بدون ساخت Release امضاشده یا تغییر Environment واقعی، رفتار Orchestrator را جداگانه بسنجند.
 
 GitHub Actions با Python 3.10 روی Commit زیر موفق شد:\n\n`75250427050bccd8aa4db5c3cb59e84358d66c25`\n\n- Workflow run: `49789779679`\n- نتیجه: **300 passed in 1.65s**\n\nگزارش CI: https://github.com/retashop2020-boop/program/actions/runs/49789779679
+
+
+## 13. Runtime Identity Path Binding و قرارداد Runtime Activation Gate
+
+### 13.1. هویت Interpreter و Environment
+
+هویت Python Runtime در Manifest v2 اکنون علاوه بر implementation، version، cache_tag، sys_platform، machine و SOABI شامل دو مسیر Canonical مطلق POSIX نیز هست:
+
+- `executable`: مسیر واقعی فایل اجرایی Interpreter پس از `realpath`.
+- `prefix`: مسیر واقعی `sys.prefix` پس از `realpath`.
+
+Verifier وجود فایل اجرایی Regular و Prefix از نوع Directory را کنترل می‌کند. مسیرها باید مطلق، نرمال‌شده و بدون مؤلفه‌های خالی، `.` یا `..` باشند. این دو فیلد تحت امضای Manifest v2 قرار دارند. قرارداد فعلی برای Runtimeهای POSIX است؛ Inventory Scanner نیز به POSIX و `O_NOFOLLOW` نیاز دارد.
+
+### 13.2. اتصال Environment Scan به sys.prefix
+
+پس از Inventory و Ownership، Preflight الزام می‌کند که مسیر Canonical اسکن‌شده دقیقاً با `RuntimeIdentityVerification.identity.prefix` برابر باشد و Environment ID نیز با Runtime یکسان باشد. اختلاف مسیر، حتی اگر محتویات دو محیط مشابه باشد، با مرحلهٔ `environment_binding` رد می‌شود.
+
+### 13.3. Runtime Activation Gate
+
+فایل `ilan-bootstrap/manifest_core/activation_gate.py` قرارداد تحویل امن به Finder/Loader آینده را تعریف می‌کند:
+
+- `RuntimeActivationGate.authorize(preflight_result)` فقط `PythonRuntimePreflightResult` کامل و دارای `VerifiedReleaseV2` را می‌پذیرد.
+- هویت Interpreter را دوباره بررسی می‌کند تا تغییر هویت بین Preflight و Handoff رد شود.
+- Runtime ID و Environment ID و Scan Root را دوباره به Manifest و Prefix پیوند می‌دهد.
+- یک `RuntimeActivationGrant` یک‌بارمصرف صادر می‌کند؛ Grant فقط از خود Gate قابل صدور است.
+- `claim()` فقط یک بار Bundle را تحویل می‌دهد.
+- `VerifiedRuntimeBundle` فقط بایت‌های `VerifiedArtifact.content` را در Mappingهای immutable نگه می‌دارد؛ هیچ مسیر Release یا API بازکردن مجدد فایل را در اختیار Loader قرار نمی‌دهد.
+- Module و Resource فقط از Mappingهای صریح Manifest قابل دریافت‌اند؛ نام اعلام‌نشده رد می‌شود.
+
+این Gate هنوز Finder یا Loader را نصب نمی‌کند، هیچ Importای انجام نمی‌دهد و هیچ کدی را اجرا نمی‌کند. Bundle صرفاً قرارداد ورودی Loader آینده است. مصرف‌کنندهٔ آینده باید بایت‌ها را مستقیماً از `read_module` و `read_resource` دریافت کند و هرگز مسیر Release را دوباره باز نکند.
+
+### 13.4. آزمون‌ها و محدودیت‌ها
+
+تست‌ها تطبیق و عدم تطبیق executable/prefix، مسیرهای غیر Canonical، اتصال Environment Scan به sys.prefix، رد Preflight ناقص، بازبینی دوبارهٔ هویت، Grant یک‌بارمصرف، immutable بودن Artifact mapping و رد Module/Resource اعلام‌نشده را پوشش می‌دهند.
+
+این Gate مرز امنیتی در برابر کد مخرب درون همان Process نیست؛ Python objectها و ماژول‌های داخلی Process را نمی‌توان در برابر کدی که قبلاً کنترل اجرای Process را دارد، به‌عنوان Sandbox تلقی کرد. Runtime و Finder/Loader واقعی، کنترل preloaded `sys.modules`، محدودسازی `sys.meta_path` و سیاست Import هنوز باید جداگانه طراحی و پیاده‌سازی شوند.
