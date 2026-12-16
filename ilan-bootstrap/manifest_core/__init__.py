@@ -3,6 +3,12 @@
 from .artifact_reader import ArtifactReadError, ArtifactReader, VerifiedArtifact
 from .build import ArtifactCollector, BuildManifestError, BuildResult, ManifestBuilder
 from .canonical import canonical_hash, canonical_json
+from .inventory_scanner import (
+    InventoryScanError,
+    InventoryScanResult,
+    PythonInventoryScanner,
+    ScannedFile,
+)
 from .fingerprints import (
     FingerprintError,
     artifact_hash_bytes,
@@ -35,6 +41,10 @@ __all__ = [
     "BuildManifestError",
     "BuildResult",
     "FingerprintError",
+    "InventoryScanError",
+    "InventoryScanResult",
+    "PythonInventoryScanner",
+    "ScannedFile",
     "ManifestBuilder",
     "ReleaseAssembler",
     "ReleaseAssemblyError",
