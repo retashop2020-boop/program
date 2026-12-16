@@ -1,6 +1,6 @@
 # نقشهٔ راه یکپارچهٔ پروژهٔ Igor–Ilan
 
-**نسخه:** 3.46  
+**نسخه:** 3.47  
 **تاریخ:** ۱۶ دسامبر ۲۰۲۶  
 **وضعیت:** مرجع یکپارچهٔ پروژه؛ ترکیب نقشهٔ اجرایی میزکار ایلان و یادداشت اکتشافی هسته و حافظهٔ Igor  
 **مالک پروژه و تصمیم‌گیر نهایی:** کاربر  
@@ -5709,7 +5709,7 @@ Import Policy مستقل برای محدودکردن Importها به سه منب
 
 - در این نسخه فقط External Moduleهای Pure-Python با پسوند `.py` پشتیبانی می‌شوند. Extensionهای باینری و Namespace Packageها تا تعریف قرارداد مستقل رد می‌شوند.
 - Standard Library جداگانه در Inventory امضاشدهٔ Environment ثبت نشده و اعتماد به تمامیت Interpreter جاری لازم است.
-- ماژول‌هایی که پیش از نصب Policy در `sys.modules` بارگذاری شده‌اند، به‌طور جامع رهگیری نمی‌شوند؛ تکمیل Bootstrap baseline برای Standard Library پیش از اتصال تولیدی لازم است.
+- ماژول‌های موجود در `sys.modules` در لحظهٔ صدور Gate به‌عنوان Bootstrap baseline هویت‌سنجی می‌شوند؛ حذف/جایگزینی هر Entry و هر Import جدید بین Gate و نصب Policy باعث رد نصب می‌شود. Ilan و External نباید پیش از Policy در Cache حاضر باشند. اعتماد به baseline فقط وقتی معتبر است که Gate در Process کنترل‌شده و پیش از اجرای کد غیرقابل‌اعتماد صادر شود.
 - کد مخربِ از قبل اجراشده در همان Process می‌تواند ساختارهای Import را دست‌کاری کند؛ این Policy Sandbox نیست. برای کد غیرقابل‌اعتماد، Process/Container isolation مستقل لازم است.
 - Resourceها از API بایت‌محور `VerifiedRuntimeBundle` مصرف می‌شوند، نه از Import Policy.
 
@@ -5744,7 +5744,8 @@ GitHub Actions با Python 3.10 روی Commit زیر موفق شد:
 
 `VerifiedImportPolicyFinder.check_conflicts()` هنگام نصب کنترل می‌کند که:
 - هیچ Entry ثبت‌شده‌ای از `sys.modules` حذف یا با Object دیگری جایگزین نشده باشد.
-- بین صدور Gate و نصب Policy، Module جدیدی در Namespaceهای شناخته‌شدهٔ Standard Library، Ilan یا External Dependency وارد Cache نشده باشد.
+- بین صدور Gate و نصب Policy، هیچ Module جدیدی در هیچ Namespace وارد Cache نشده باشد.
+- اگر در Snapshot اولیه Moduleای از Namespaceهای Ilan یا External Dependency حاضر باشد، نصب Policy رد می‌شود؛ این دو منبع فقط پس از نصب Policy مجاز به بارگذاری‌اند.
 - هر مغایرت باعث رد نصب شود؛ Policy در وضعیت نیمه‌فعال نصب نمی‌شود.
 
 **مرز اعتماد:** این Snapshot تمام Moduleهای موجود در Process در لحظهٔ صدور Gate را Bootstrap مورد اعتماد فرض می‌کند. بنابراین Gate باید در Process تحت کنترل و پیش از اجرای کد غیرقابل‌اعتماد صادر شود. Snapshot، سلامت State داخلی ماژول‌ها را اثبات نمی‌کند و Sandbox نیست.
@@ -5769,13 +5770,14 @@ GitHub Actions با Python 3.10 روی Commit زیر موفق شد:
 
 آزمون‌های افزوده‌شده:
 - رد حذف یا جایگزینی Module ثبت‌شده در Bootstrap baseline.
-- رد تزریق Module جدید در Namespace Standard Library بین صدور Gate و نصب Policy.
-- رد External Namespace Package.
-- رد External Binary Extension.
+- رد تزریق هر نوع Module جدید بین صدور Gate و نصب Policy.
+- رد بارگذاری زودهنگام Namespaceهای Ilan و External در Baseline.
+- پذیرش زیرماژول خصوصی Standard Library در محدودهٔ ریشهٔ مجاز.
+- رد External Namespace Package و External Binary Extension.
 
 جزئیات قرارداد در بخش‌های ۱۵.۷ و ۱۵.۸ سند `docs/manifest-v2-validation-contract.md` ثبت شده است.
 
-**وضعیت CI:** آزمون‌های افزوده شده‌اند؛ اجرای CI روی Commit نهایی این مرحله هنوز باید تأیید شود و تا آن زمان این بخش را نباید «CI سبز» تلقی کرد.
+**وضعیت CI:** GitHub Actions با Python 3.10 روی Commit کد `e9d154f5dc3795262eed03b612572c08d06be870` موفق شد: **340 passed in 1.90s**. Workflow run: `49802588987` — https://github.com/retashop2020-boop/program/actions/runs/49802588987. به‌روزرسانی مستندات پس از این اجرای موفق انجام شد.
 
 ### ۱۷.۸۲.۵. مرز تغییرات
 
