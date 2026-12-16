@@ -136,7 +136,12 @@ class PythonInventoryProducer:
 
                     listed: set[str] = set()
                     for row_path, row_hash, row_size in _parse_record(record, dependency_id):
-                        installed_path = _resolve_record_path(scan_root, row_path)
+                        try:
+                            installed_path = _resolve_record_path(scan_root, row_path)
+                        except DistributionOwnershipError as exc:
+                            raise InventoryProductionError(
+                                f"{dependency_id}: invalid RECORD path {row_path!r}: {exc}"
+                            ) from exc
                         if installed_path in listed:
                             raise InventoryProductionError(
                                 f"{dependency_id}: duplicate RECORD path {row_path!r}"
