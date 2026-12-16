@@ -1,6 +1,6 @@
 # نقشهٔ راه یکپارچهٔ پروژهٔ Igor–Ilan
 
-**نسخه:** 3.35  
+**نسخه:** 3.36  
 **تاریخ:** ۱۶ دسامبر ۲۰۲۶  
 **وضعیت:** مرجع یکپارچهٔ پروژه؛ ترکیب نقشهٔ اجرایی میزکار ایلان و یادداشت اکتشافی هسته و حافظهٔ Igor  
 **مالک پروژه و تصمیم‌گیر نهایی:** کاربر  
@@ -5183,3 +5183,44 @@ Hash Wheel برای Provenance و شناسایی بسته است؛ Inventory ن�
 این بخش تصمیم‌های طراحی تصویب‌شده را ثبت می‌کند. تا زمان ثبت این اصلاحیه، هیچ Schema، Validator، Builder، Inventory Generator، Runtime، Finder/Loader، فایل Release، کلید، محیط مجازی یا تنظیم اجرایی به‌واسطهٔ این تصمیم‌ها تغییر نکرده است. Manifest v1 دست‌نخورده می‌ماند و هیچ ادغام شاخه‌ای انجام نشده است.
 
 **گام بعدی طراحی:** تدوین JSON Schema کامل Manifest v2 و Inventory، تعریف دقیق قواعد معنایی و خطاهای Validator، تعیین قرارداد Build برای جمع‌آوری فایل‌های Distribution و طراحی آزمون‌های مثبت/منفی؛ پس از بازبینی و تأیید قرارداد، پیاده‌سازی در مرحله‌ای جداگانه انجام می‌شود.
+
+## ۱۷.۷۲. قرارداد دقیق Manifest v2، Inventory و آزمون‌های اعتبارسنجی ــ ۱۶ دسامبر ۲۰۲۶
+
+### ۱۷.۷۲.۱. تصمیم تکمیلی Wheel Artifact
+
+کاربر تصمیم تکمیلی را تصویب کرد: هر عضو `python_runtime.external_dependencies` باید فیلد اجباری `wheel_artifact_id` داشته باشد. این شناسه به Artifact واقعی Wheel در Release اشاره می‌کند و Validator باید SHA-256 محتوای همان Artifact را با `wheel_sha256` مقایسه کند.
+
+Wheel و Inventory دو شاهد مکمل‌اند:
+- Wheel Artifact منشأ و هویت بستهٔ ورودی Build را ثبت می‌کند.
+- Inventory Artifact وضعیت دقیق فایل‌های نصب‌شده در Environment را ثبت می‌کند.
+- هر دو Artifact در Manifest ارجاع داده می‌شوند و Hash آن‌ها زیر پوشش امضای Ed25519 Manifest قرار می‌گیرد.
+
+### ۱۷.۷۲.۲. قراردادهای ثبت‌شده
+
+در شاخهٔ مستقل `feature/manifest-v2-contract` ثبت شده‌اند:
+
+- `ilan-bootstrap/manifest_core/schemas/manifest-v2.schema.json`: JSON Schema مستقل Manifest v2 با `additionalProperties=false` در ساختارهای اصلی و `wheel_artifact_id` اجباری.
+- `ilan-bootstrap/manifest_core/schemas/python-runtime-inventory-v1.schema.json`: JSON Schema مستقل Inventory نسخهٔ ۱ با فهرست فایل‌ها، مالک Distribution، SHA-256 و `scan_roots`.
+- `docs/manifest-v2-validation-contract.md`: قواعد معنایی SEM، کاتالوگ خطاهای SCH/REF/DUP/PYR/MOD/RES/DEP/INV/IMP/REL و ماتریس آزمون مثبت/منفی.
+
+قواعد معنایی علاوه بر Schema، ارجاعات، یکتایی و مالکیت، نگاشت Module/Package/Resource، PEP 503 normalization، تطبیق Wheel و Inventory، اسکن کامل Scan Rootها، جلوگیری از Import ambiguity و Fail Closed را پوشش می‌دهند.
+
+### ۱۷.۷۲.۳. ترتیب اعتبارسنجی
+
+1. تشخیص نسخه و انتخاب Validator مستقل؛ v1 با Validator v1 و v2 با Validator v2.
+2. اعتبارسنجی Schema و ساختار Canonical Manifest.
+3. بررسی Trust، امضا و مجموعهٔ فایل‌های Release.
+4. بررسی ارجاعات و قواعد معنایی Manifest.
+5. تطبیق Wheel Artifact و Hash ثبت‌شده.
+6. خواندن Inventory فقط از VerifiedRelease و اعتبارسنجی آن.
+7. تطبیق Python identity و اسکن کامل Environment پیش از فعال‌سازی Finder/Loader.
+8. فعال‌سازی Python Runtime فقط پس از موفقیت همهٔ مراحل.
+
+### ۱۷.۷۲.۴. وضعیت اجرایی و مرز تغییرات
+
+این Commitها صرفاً قراردادهای طراحی و فایل‌های Schema را در شاخهٔ مستقل ثبت می‌کنند؛ به‌معنی پیاده‌سازی Validator، Builder، Inventory Generator یا Runtime نیستند. Manifest v1، شاخهٔ `feature/manifest-build-core`، `main.py`، Finder/Loader، کلیدها، محیط مجازی و تنظیمات Runtime تغییر نکرده‌اند. هیچ شاخه‌ای Merge نشده است.
+
+**اعتبارسنجی اجرایی Schema و آزمون‌های خودکار هنوز باید در مرحلهٔ پیاده‌سازی انجام شوند.** الگوهای مسیر در Schema برای سازگاری قابل‌حمل نگه داشته شده‌اند؛ کنترل Canonical POSIX path، symlink، نوع فایل، confinement و مالکیت نهایی همچنان الزام Validator معنایی و اسکن‌کنندهٔ Runtime است.
+
+**گام بعدی:** بازبینی مستقل قرارداد و سپس پیاده‌سازی Validator v2 و Inventory validation در شاخه‌ای جداگانه، همراه با آزمون‌های مثبت و منفی؛ بدون تغییر رفتار v1.
+
