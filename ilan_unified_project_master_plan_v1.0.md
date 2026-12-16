@@ -1,6 +1,6 @@
 # نقشهٔ راه یکپارچهٔ پروژهٔ Igor–Ilan
 
-**نسخه:** 3.51  
+**نسخه:** 3.52  
 **تاریخ:** ۱۶ دسامبر ۲۰۲۶  
 **وضعیت:** مرجع یکپارچهٔ پروژه؛ ترکیب نقشهٔ اجرایی میزکار ایلان و یادداشت اکتشافی هسته و حافظهٔ Igor  
 **مالک پروژه و تصمیم‌گیر نهایی:** کاربر  
@@ -6155,3 +6155,26 @@ GitHub Actions با Python 3.10 روی Head فعلی PR شمارهٔ ۹ موفق
 **بررسی GitHub:** پس از ثبت بخش ۱۷.۸۳.۲۰، Commit مستندات `45769b1c46c0ceb69cd222b4c273d0c8685eeb4f` روی Head شاخهٔ PR #10 قرار داشت. GitHub Actions، Job `pytest` را روی همین Head با نتیجهٔ **Success** در Run `49888775871` تکمیل کرد. وضعیت PR #10 هنگام بررسی: Open، Draft، Mergeable و Merge‌نشده.
 
 **نتیجه و مرز ایمنی:** ابهام منشأ `source_commit` رفع شد؛ نیازی به بازسازی یا امضای مجدد Release موجود صرفاً به‌دلیل اختلاف شناسه‌ها نیست. Release همچنان فقط یک بستهٔ Staging تأییدشده است، نه Production Release. هیچ Merge، نصب، Rollback یا فعال‌سازی Runtime انجام نشد و Staging، کلید خصوصی، Trust و Runtime فعال دست‌نخورده ماندند.
+
+
+### ۱۷.۸۳.۲۲. تکمیل CI روی Head نهایی PR #10 و بازبینی وضعیت GitHub ــ ۱۶ دسامبر ۲۰۲۶
+
+پس از ثبت ردیابی منشأ `source_commit`، اجرای GitHub Actions مربوط به PR #10 روی Head برابر با `f34ce7b8b59b6bb70c43f0563c28981fdae13cf1` تکمیل شد:
+
+- Workflow: `Ilan Bootstrap Tests`
+- Run: `49889353815`، رویداد `pull_request`
+- Job: `pytest` — **completed / success**
+- مراحل Setup، Checkout، نصب وابستگی‌های تست و اجرای Test Suite همگی موفق بودند.
+- این نتیجه مربوط به همان Head است که بخش ۱۷.۸۳.۲۱ را در خود دارد؛ بنابراین مستندات جدید نیز همراه همان اجرای موفق CI بوده‌اند.
+
+**بازبینی وضعیت PR از GitHub:**
+- PR #10 با عنوان `Add Manifest v2 Release builder and verified assembler` همچنان Open و Draft است.
+- `merged=false` و `mergeable=true` در زمان بررسی.
+- Head: `f34ce7b8b59b6bb70c43f0563c28981fdae13cf1`
+- Base: `a789b11abb42bc426c2d60405cd6400f4cd7d2de`
+- فهرست فایل‌های PR شامل تغییرات مورد انتظار Manifest v2، Inventory، Release، تست‌ها، مستند Staging و Master Plan است؛ فایل نامرتبطی در فهرست بازبینی‌شده مشاهده نشد.
+
+**نتیجه:** CI گیت‌هاب برای Head فعلی سبز است و PR از نظر GitHub در لحظهٔ بررسی Mergeable گزارش شده است. این موضوع به معنی تأیید انسانی نهایی یا مجوز Merge نیست. PR عمداً Draft و Merge‌نشده باقی می‌ماند؛ هیچ تغییر عملیاتی در Release، Staging، Trust، کلیدها یا Runtime فعال انجام نشده است.
+
+- Run: https://github.com/retashop2020-boop/program/actions/runs/49889353815
+- PR: https://github.com/retashop2020-boop/program/pull/10
