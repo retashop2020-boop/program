@@ -195,3 +195,54 @@ def test_verifier_rejects_empty_hash_or_size_for_regular_file(tmp_path):
     record_item["sha256"] = hashlib.sha256(record.read_bytes()).hexdigest()
     with pytest.raises(DistributionOwnershipError, match="lacks hash or size"):
         verify(root, manifest, inventory)
+
+
+def test_verifier_accepts_record_owned_console_script_outside_scan_root(tmp_path):
+    root, manifest, inventory, files, site = make_owned_environment(tmp_path)
+    script_bytes = b"console script"
+    script = root / "bin/jsonschema"
+    script.parent.mkdir(parents=True)
+    script.write_bytes(script_bytes)
+    record = root / site / "jsonschema-4.25.1.dist-info/RECORD"
+    with record.open("a", encoding="utf-8", newline="") as stream:
+        csv.writer(stream, lineterminator="\\n").writerow([
+            "../../../bin/jsonschema",
+            "sha256=" + base64.urlsafe_b64encode(hashlib.sha256(script_bytes).digest()).decode().rstrip("="),
+            str(len(script_bytes)),
+        ])
+    record_bytes = record.read_bytes()
+    inventory["files"].append({
+        "path": "bin/jsonschema",
+        "distribution_id": "dep-jsonschema",
+        "sha256": hashlib.sha256(script_bytes).hexdigest(),
+    })
+    record_item = next(item for item in inventory["files"] if item["path"].endswith("/RECORD"))
+    record_item["sha256"] = hashlib.sha256(record_bytes).hexdigest()
+    result = verify(root, manifest, inventory)
+    assert "bin/jsonschema" in result.distributions[0].file_paths
+
+
+def test_verifier_rejects_symlink_for_record_owned_console_script(tmp_path):
+    root, manifest, inventory, files, site = make_owned_environment(tmp_path)
+    target = root / "outside-target"
+    target.write_bytes(b"console script")
+    script = root / "bin/jsonschema"
+    script.parent.mkdir(parents=True)
+    script.symlink_to(target)
+    record = root / site / "jsonschema-4.25.1.dist-info/RECORD"
+    with record.open("a", encoding="utf-8", newline="") as stream:
+        csv.writer(stream, lineterminator="\\n").writerow([
+            "../../../bin/jsonschema",
+            "sha256=" + base64.urlsafe_b64encode(hashlib.sha256(b"console script").digest()).decode().rstrip("="),
+            str(len(b"console script")),
+        ])
+    record_bytes = record.read_bytes()
+    inventory["files"].append({
+        "path": "bin/jsonschema",
+        "distribution_id": "dep-jsonschema",
+        "sha256": hashlib.sha256(b"console script").hexdigest(),
+    })
+    record_item = next(item for item in inventory["files"] if item["path"].endswith("/RECORD"))
+    record_item["sha256"] = hashlib.sha256(record_bytes).hexdigest()
+    with pytest.raises(DistributionOwnershipError):
+        verify(root, manifest, inventory)
