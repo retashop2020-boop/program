@@ -3,6 +3,12 @@
 from .artifact_reader import ArtifactReadError, ArtifactReader, VerifiedArtifact
 from .build import ArtifactCollector, BuildManifestError, BuildResult, ManifestBuilder
 from .canonical import canonical_hash, canonical_json
+from .distribution_ownership import (
+    DistributionOwnershipError,
+    DistributionOwnershipResult,
+    DistributionOwnershipVerifier,
+    VerifiedDistributionOwnership,
+)
 from .inventory_scanner import (
     InventoryScanError,
     InventoryScanResult,
@@ -41,6 +47,10 @@ __all__ = [
     "BuildManifestError",
     "BuildResult",
     "FingerprintError",
+    "DistributionOwnershipError",
+    "DistributionOwnershipResult",
+    "DistributionOwnershipVerifier",
+    "VerifiedDistributionOwnership",
     "InventoryScanError",
     "InventoryScanResult",
     "PythonInventoryScanner",
