@@ -1,6 +1,6 @@
 # نقشهٔ راه یکپارچهٔ پروژهٔ Igor–Ilan
 
-**نسخه:** 3.34  
+**نسخه:** 3.35  
 **تاریخ:** ۱۶ دسامبر ۲۰۲۶  
 **وضعیت:** مرجع یکپارچهٔ پروژه؛ ترکیب نقشهٔ اجرایی میزکار ایلان و یادداشت اکتشافی هسته و حافظهٔ Igor  
 **مالک پروژه و تصمیم‌گیر نهایی:** کاربر  
@@ -5095,3 +5095,91 @@ VerifiedModuleLoader صحت منشأ بایت‌های کد متعلق به Rele
 این بخش صرفاً قرارداد طراحی و تصمیم‌های تصویب‌شده را ثبت می‌کند. هیچ کد اجرایی، Schema، فایل Manifest، تنظیم Python، محیط مجازی، `main.py`، Runtime، Approval Manager، Gateway، ToolDispatcher، دیتابیس، کلید یا Release عملیاتی تغییر نکرده است. هیچ شاخه‌ای Merge نشده و هیچ اجرای ابزار از طریق Ilan انجام نشده است.
 
 **گام بعدی طراحی:** تعریف قرارداد دقیق Manifest برای نگاشت نام ماژول به Artifact ID، Package metadata، فایل‌های داده و هویت/تمامیت وابستگی‌های خارجی؛ سپس طراحی جزئیات پیاده‌سازی Finder/Loader و آزمون‌های منفی آن، همچنان پیش از هر تغییر Runtime.
+
+
+## ۱۷.۷۱. قرارداد Manifest v2 برای Python Runtime و تمامیت وابستگی‌های خارجی ــ ۱۶ دسامبر ۲۰۲۶
+
+### ۱۷.۷۱.۱. تصمیم‌های معماری تصویب‌شده
+
+کاربر طراحی قرارداد Manifest v2 و Inventory وابستگی‌های خارجی را تصویب کرده است:
+
+1. توسعهٔ Secure Python Module Loading در Manifest v2 انجام می‌شود؛ Manifest v1، Schema، قواعد اعتبارسنجی و رفتار فعلی آن بدون تغییر باقی می‌مانند.
+2. Manifest v2 دارای Schema و Validator مستقل است. Runtime نسخهٔ Manifest را تشخیص می‌دهد و فقط Validator متناظر را اجرا می‌کند. بارگذاری کد Python متعلق به Release بدون Manifest v2 معتبر مجاز نیست؛ ارتقای ضمنی v1 به v2 وجود ندارد.
+3. هر Manifest در نسخهٔ نخست فقط یک Python Runtime تعریف می‌کند. پشتیبانی از چند Runtime مستقل در یک Manifest به مرحلهٔ طراحی جداگانه موکول می‌شود.
+4. تمامیت وابستگی خارجی فقط به شمارهٔ نسخه یا Hash فایل Wheel متکی نیست. علاوه بر ثبت Hash فایل Wheel برای منشأ و هویت بسته، Inventory امضاشدهٔ فایل‌های نصب‌شده با مسیر نسبی و SHA-256 لازم است.
+5. Inventory به‌عنوان Artifact مستقل Release ثبت می‌شود و Hash آن در Manifest قرار می‌گیرد؛ امضای Ed25519 خود Manifest، Hash مربوط به Inventory را نیز پوشش می‌دهد. برای هر Inventory کلید امضای جداگانه لازم نیست.
+
+### ۱۷.۷۱.۲. ساختار Python Runtime در Manifest v2
+
+Manifest v2 یک بخش مستقل و اجباری به نام `python_runtime` خواهد داشت. قرارداد مفهومی آن شامل این اجزاست:
+
+- `runtime_id`: شناسهٔ یکتای Runtime در محدودهٔ Manifest.
+- `environment_id`: ارجاع به Environment موجود در Manifest.
+- `python`: هویت دقیق مفسر، شامل Implementation، نسخهٔ کامل، `cache_tag` و مشخصات Platform لازم برای تشخیص محیط.
+- `stdlib_allowlist`: فهرست صریح نام ماژول‌های Standard Library مجاز.
+- `modules`: نگاشت یکتای نام کامل Module به `artifact_id` و نوع `module` یا `package`.
+- `resources`: نگاشت Package و مسیر نسبی Resource به `artifact_id`.
+- `external_dependencies`: فهرست Distributionهای خارجی با شناسهٔ مستقل، نام و نسخهٔ نرمال‌شده، Environment، Hash Wheel، نام‌های Top-level قابل Import و شناسهٔ Artifact مربوط به Inventory.
+
+این ساختار در این مرحله قرارداد طراحی است؛ JSON Schema نهایی و نام/نوع دقیق تمام فیلدها در گام بعد تدوین می‌شوند.
+
+### ۱۷.۷۱.۳. قواعد Module، Package و Resource
+
+- نام کامل هر Module یا Package باید یکتا باشد و به Artifact موجود در همان Manifest ارجاع دهد.
+- Module عادی باید از Artifact متناظر با فایل منبع `.py` تأمین شود.
+- Package باید صریح باشد و Artifact آن متناظر با `__init__.py` باشد؛ Namespace Package در این نسخه پشتیبانی نمی‌شود.
+- نگاشت‌های مبهم، تکراری، دارای مالکیت متداخل یا ارجاع به Artifact ناشناخته رد می‌شوند.
+- Resource باید به Package موجود و مسیر نسبی نرمال‌شده متصل باشد؛ مسیر تکراری یا مسیر خارج از محدودهٔ مجاز رد می‌شود.
+- Module، Package و Resource باید از Dependency Graph همان Tool قابل دسترسی باشند؛ صرف وجود Artifact در Release به‌معنی مجاز بودن آن برای تمام Toolها نیست.
+- فایل داده هنگام اجرا از بایت Artifact تأییدشده در `VerifiedRelease` خوانده می‌شود و بازخوانی آن از مسیر عادی Release Root مجاز نیست.
+
+### ۱۷.۷۱.۴. قرارداد External Dependency و Inventory
+
+هر External Dependency دارای شناسهٔ مستقل است و حداقل هویت Distribution، نسخهٔ دقیق، Environment ID، Hash فایل Wheel، نام‌های Top-level قابل Import و Artifact ID مربوط به Inventory را مشخص می‌کند.
+
+Inventory یک سند JSON مستقل و Canonical است که به‌عنوان Artifact در Release قرار می‌گیرد. محتوای مفهومی آن شامل موارد زیر است:
+
+- نسخهٔ قرارداد Inventory؛
+- شناسهٔ External Dependency؛
+- نام و نسخهٔ Distribution؛
+- فهرست کامل فایل‌های نصب‌شدهٔ متعلق به Distribution، هر مورد با مسیر نسبی نسبت به ریشهٔ Environment و SHA-256؛
+- فهرست `scan_roots` برای محدوده‌های تحت مالکیت Distribution که باید به‌صورت بازگشتی بررسی شوند.
+
+Inventory باید تمام فایل‌های نصب‌شدهٔ متعلق به Distribution را پوشش دهد، نه فقط فایل‌های Python؛ فایل‌های داده، باینری و Metadata نصب‌شده نیز در محدوده‌اند. Symlink، فایل غیر-Regular، مسیر غیرنرمال، مسیر خارج از ریشهٔ Environment و مالکیت متداخل یا مبهم بین Distributionها در مرحلهٔ Build یا Runtime رد می‌شوند.
+
+### ۱۷.۷۱.۵. زنجیرهٔ اعتماد و بررسی Runtime
+
+1. Build فایل‌های نصب‌شدهٔ هر Distribution را با مسیر نسبی و Hash دقیق Inventory می‌کند و Hash Wheel را جداگانه برای منشأ بسته ثبت می‌کند.
+2. Inventory به JSON Canonical تبدیل و به‌عنوان Artifact وارد Release می‌شود.
+3. Manifest، Artifact ID و Hash مربوط به Inventory را ثبت می‌کند؛ امضای Detached Ed25519 Manifest به‌طور غیرمستقیم Inventory را نیز تحت پوشش قرار می‌دهد.
+4. Release Verifier ابتدا Manifest، کلید مورد اعتماد، امضا، مجموعهٔ فایل‌ها و Hash تمام Artifactها را بررسی می‌کند.
+5. Runtime فقط Inventory موجود در `VerifiedRelease` را مصرف می‌کند؛ Inventory را از مسیر عادی دوباره باز نمی‌کند.
+6. پیش از فعال‌سازی Python Module Loader، Runtime هویت دقیق Python و Environment را بررسی و محتوای واقعی `scan_roots` را با Inventory تطبیق می‌دهد.
+7. فایل مفقود، Hash متفاوت، فایل اضافه، Symlink، ورودی غیر-Regular یا مغایرت در محدودهٔ مالکیت باعث رد Environment و توقف راه‌اندازی Python Runtime می‌شود.
+
+Hash Wheel برای Provenance و شناسایی بسته است؛ Inventory نصب‌شده برای تشخیص تغییرات واقعی فایل‌های محیط است. این دو کنترل مکمل‌اند و جایگزین یکدیگر نیستند.
+
+### ۱۷.۷۱.۶. اتصال به Dependency Graph و Fingerprintها
+
+- در Dependency Node نسخهٔ ۲ فیلد `external_dependency_ids` اضافه می‌شود تا هر Tool فقط به Distributionهای صریحاً مجاز خود دسترسی داشته باشد.
+- Artifactهای کد و Resource، نگاشت‌های Module/Package/Resource مرتبط و Artifactهای Inventory باید در وابستگی مؤثر Tool منعکس شوند.
+- Tool Fingerprint باید علاوه بر تعریف و Artifactهای پیاده‌سازی، نگاشت Module و Package و Resource مربوط به Tool را نیز پوشش دهد.
+- Shared Runtime Fingerprint باید هویت دقیق Python و Environment، Standard Library Allowlist و هویت/Hash Inventory وابستگی‌های خارجی مورد استفادهٔ همان Tool را پوشش دهد.
+- تغییر Artifact یا نگاشت مختص یک Tool فقط Fingerprint ابزارهای وابسته را تغییر می‌دهد؛ تغییر Environment یا سیاست مشترک Runtime، Fingerprint تمام Toolهای وابسته به آن Runtime را تغییر می‌دهد.
+- هر ارجاع ناشناخته یا وابستگی اعلام‌نشده Fail Closed می‌شود.
+
+### ۱۷.۷۱.۷. قواعد Import و مرز امنیتی
+
+- Ilan Moduleها فقط از VerifiedRelease و نگاشت صریح Artifact بارگذاری می‌شوند.
+- External Moduleها فقط از Distributionهای ثبت‌شده و Inventory تأییدشدهٔ Environment مجاز تأمین می‌شوند.
+- Standard Library فقط از نصب Python مورد اعتماد، با هویت دقیق و Allowlist ثبت‌شده، قابل Import است.
+- نام‌های Module/Package نباید بین Ilan، Standard Library و External Dependencyها مالکیت مبهم یا متداخل داشته باشند.
+- فضای نام رزروشدهٔ Ilan در صورت نبودن ماژول در Release نباید به Finderهای بعدی واگذار شود.
+- فایل‌های نصب‌شدهٔ Distribution باید دقیقاً با Inventory تطبیق داشته باشند؛ وجود فایل اضافه در محدودهٔ اسکن نیز مغایرت محسوب می‌شود.
+- Allowlist و Inventory کنترل منشأ و تمامیت‌اند و به‌تنهایی Sandbox برای کد اجراشده در همان Process ایجاد نمی‌کنند.
+
+### ۱۷.۷۱.۸. مرز وضعیت و گام بعدی
+
+این بخش تصمیم‌های طراحی تصویب‌شده را ثبت می‌کند. تا زمان ثبت این اصلاحیه، هیچ Schema، Validator، Builder، Inventory Generator، Runtime، Finder/Loader، فایل Release، کلید، محیط مجازی یا تنظیم اجرایی به‌واسطهٔ این تصمیم‌ها تغییر نکرده است. Manifest v1 دست‌نخورده می‌ماند و هیچ ادغام شاخه‌ای انجام نشده است.
+
+**گام بعدی طراحی:** تدوین JSON Schema کامل Manifest v2 و Inventory، تعریف دقیق قواعد معنایی و خطاهای Validator، تعیین قرارداد Build برای جمع‌آوری فایل‌های Distribution و طراحی آزمون‌های مثبت/منفی؛ پس از بازبینی و تأیید قرارداد، پیاده‌سازی در مرحله‌ای جداگانه انجام می‌شود.
