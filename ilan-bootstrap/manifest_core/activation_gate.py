@@ -75,8 +75,10 @@ class RuntimeActivationGate:
         release = preflight.verified_release
         if not isinstance(release, VerifiedReleaseV2):
             raise RuntimeActivationError("Preflight does not contain a VerifiedReleaseV2")
-        if preflight.runtime_identity is None or preflight.distribution_ownership is None:
-            raise RuntimeActivationError("Preflight evidence is incomplete")
+        if not isinstance(preflight.runtime_identity, RuntimeIdentityVerification):
+            raise RuntimeActivationError("Preflight Runtime Identity evidence is invalid")
+        if not isinstance(preflight.distribution_ownership, DistributionOwnershipResult):
+            raise RuntimeActivationError("Preflight Distribution Ownership evidence is invalid")
         if preflight.inventory_scan is None:
             raise RuntimeActivationError("Preflight Inventory Scan evidence is missing")
 
@@ -88,6 +90,17 @@ class RuntimeActivationGate:
             raise RuntimeActivationError("Runtime identity evidence changed after Preflight")
 
         runtime = release.manifest["python_runtime"]
+        if (
+            preflight.runtime_identity.runtime_id != runtime["runtime_id"]
+            or preflight.runtime_identity.environment_id != runtime["environment_id"]
+        ):
+            raise RuntimeActivationError("Preflight Runtime/Environment identity does not match Manifest")
+        scan = preflight.inventory_scan
+        if (
+            scan.environment_root != preflight.runtime_identity.identity.prefix
+            or scan.environment_id != runtime["environment_id"]
+        ):
+            raise RuntimeActivationError("Preflight scan is not bound to the verified Python prefix")
         artifacts = {
             artifact_id: bytes(artifact.content)
             for artifact_id, artifact in release.artifacts.items()
