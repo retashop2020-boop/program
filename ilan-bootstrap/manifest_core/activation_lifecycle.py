@@ -1,7 +1,11 @@
 from __future__ import annotations
 
 import sys
+import sysconfig
 import threading
+
+# Resolve lazy interpreter configuration before Gate snapshots sys.modules.
+_BOOTSTRAP_STDLIB_PATHS = sysconfig.get_paths()
 from typing import Optional
 
 from .activation_gate import RuntimeActivationGrant, VerifiedRuntimeBundle
