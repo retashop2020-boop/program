@@ -96,5 +96,5 @@ class ArtifactReader:
         if not isinstance(expected,str) or len(expected)!=64 or any(c not in "0123456789abcdef" for c in expected):
             raise ArtifactReadError("Invalid SHA-256 digest")
         result=self.read_raw(artifact.get("artifact_id"),artifact.get("path"))
-        if result.sha256!=expected: raise ArtifactReadError("Artifact hash mismatch")
+        if result.sha256!=expected: raise ArtifactReadError("Artifact content hash does not match Manifest")
         return result
