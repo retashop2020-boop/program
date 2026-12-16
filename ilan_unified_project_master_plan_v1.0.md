@@ -1,6 +1,6 @@
 # نقشهٔ راه یکپارچهٔ پروژهٔ Igor–Ilan
 
-**نسخه:** 3.54  
+**نسخه:** 3.55  
 **تاریخ:** ۱۷ دسامبر ۲۰۲۶  
 **وضعیت:** مرجع یکپارچهٔ پروژه؛ ترکیب نقشهٔ اجرایی میزکار ایلان و یادداشت اکتشافی هسته و حافظهٔ Igor  
 **مالک پروژه و تصمیم‌گیر نهایی:** کاربر  
@@ -24,6 +24,18 @@
 تاریخچهٔ گفتگو، نام فایل یا وجود یک ماژول به‌تنهایی اثبات‌کنندهٔ اجرای موفق یا امنیت کامل آن نیست.
 
 ## وضعیت اجرایی جاری ــ مرجع شروع سریع گفتگوهای بعدی
+
+### آخرین وضعیت اجرایی ــ Manifest v2 Release Builder ــ ۱۷ دسامبر ۲۰۲۶
+
+- **PR شمارهٔ ۱۰ ادغام شد:** GitHub وضعیت PR را `closed` و `merged=true` گزارش می‌کند. عنوان PR: `Add Manifest v2 Release builder and verified assembler`.
+- **بازبینی انسانی:** حساب `retashop2030-hub`، Review رسمی با وضعیت `APPROVED` ثبت کرد.
+- **CI:** اجرای نهایی مستندشده، Run `49928298771`، روی Head برابر `421a72fe5345bc02e5daa0d587195c8332f9bb82` با نتیجهٔ Success تکمیل شد.
+- **Merge Commit:** `d3fc7fdea6c44a96ef078a95f538e7f12f35afe0`.
+- **Release امضاشدهٔ Staging:** بستهٔ محلی `release-staging-direct/releases/ilan-staging-direct-signed-release-20261217` با امضای Ed25519 ساخته شد و Assembler و یک اجرای تازهٔ `ReleaseVerifierV2` آن را مستقلاً تأیید کردند: ۱۲ Artifact و ۴۸۸ فایل Inventory.
+- **مرز عملیاتی:** Release فقط در Staging محلی است. نصب، انتشار Production، Rollback یا فعال‌سازی Runtime انجام نشده؛ کلید خصوصی و Trust Config در مسیر محلی باقی مانده‌اند و وارد Git نشده‌اند.
+- **گام بعدی:** همگام‌سازی محلی و بررسی Workspace/ابزارهای خواندنی برای اجرای اولین مأموریت واقعی؛ سپس آزمون Patch و اتصال عملیاتی تلگرام به چرخهٔ Runtime، طبق صف اجرایی مصوب.
+
+> این خلاصهٔ جاری بر هر عبارت تاریخی پایین‌تر از این بخش که PR شمارهٔ ۱۰ را باز، Draft یا Merge‌نشده معرفی می‌کند مقدم است. آن عبارت‌ها در بافت تاریخی خود حفظ شده‌اند و وضعیت جاری محسوب نمی‌شوند.
 
 ### آخرین وضعیت اجرایی ــ زیرساخت تلگرام Ilan ــ ۱۶ دسامبر ۲۰۲۶
 
@@ -6264,3 +6276,20 @@ GitHub Actions با Python 3.10 روی Head فعلی PR شمارهٔ ۹ موفق
 
 - CI: https://github.com/retashop2020-boop/program/actions/runs/49927943011
 - PR: https://github.com/retashop2020-boop/program/pull/10
+
+
+### ۱۷.۸۳.۲۷. ادغام PR شمارهٔ ۱۰ و تکمیل Review انسانی ــ ۱۷ دسامبر ۲۰۲۶
+
+**نتیجهٔ نهایی GitHub:**
+- PR #10 با عنوان `Add Manifest v2 Release builder and verified assembler` در مخزن `retashop2020-boop/program` با موفقیت ادغام شد.
+- وضعیت نهایی API: `state=closed` و `merged=true`.
+- Reviewer مستقل `retashop2030-hub`، Review رسمی `APPROVED` ثبت کرد.
+- CI نهایی روی Head مستندشدهٔ `421a72fe5345bc02e5daa0d587195c8332f9bb82`، در Run `49928298771` با نتیجهٔ `success` خاتمه یافت.
+- Merge Commit: `d3fc7fdea6c44a96ef078a95f538e7f12f35afe0`.
+
+**وضعیت Release و مرز اجرا:**
+- Release امضاشدهٔ محلی در `release-staging-direct/releases/ilan-staging-direct-signed-release-20261217` باقی است و اعتبار آن با اجرای مستقل تازه تأیید شده است.
+- این ادغام کد Builder را به شاخهٔ `main` منتقل کرد؛ به‌معنی نصب Release یا فعال‌سازی Runtime نیست.
+- هیچ نصب Production، Rollback یا فعال‌سازی Runtime در این مرحله انجام نشده است. کلید خصوصی و Trust Config محلی باقی مانده‌اند و وارد Git نشده‌اند.
+
+**گام اجرایی بعدی:** بررسی همگام‌سازی checkout محلی با `main`، سپس ادامهٔ مسیر MVP از اتصال Workspace مصوب و اثبات مأموریت خواندنی واقعی. پس از آن آزمون پذیرش Patch و طراحی/اتصال عملیاتی Telegram Worker به Runtime، با حفظ سه رویداد واقعی SQLite و بدون تغییر خودسرانهٔ `main.py`.
