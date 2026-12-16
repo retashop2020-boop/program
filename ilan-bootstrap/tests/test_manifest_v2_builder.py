@@ -123,6 +123,17 @@ def test_builder_creates_valid_v2_manifest_and_inventory():
     assert len(result.manifest["artifacts"]) == 3
 
 
+def test_builder_supports_runtime_dependencies_without_tool_records():
+    spec, collected, inventory = fixture()
+    spec["tools"] = []
+    spec["dependencies"] = []
+    spec["python_runtime"]["runtime_dependency_ids"] = ["dep-demo"]
+    result = ManifestV2Builder().build(spec, collected, inventory)
+    assert result.manifest["tools"] == []
+    assert result.manifest["dependencies"] == []
+    assert result.manifest["python_runtime"]["runtime_dependency_ids"] == ["dep-demo"]
+
+
 def test_builder_rejects_missing_distribution_inventory_owner():
     spec, collected, inventory = fixture()
     inventory["files"] = []

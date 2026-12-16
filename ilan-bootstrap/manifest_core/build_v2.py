@@ -157,6 +157,12 @@ class ManifestV2Builder:
                 "import_names": sorted(item["import_names"]),
             })
 
+        runtime_dependency_ids = runtime_spec.get("runtime_dependency_ids", [])
+        self._require_ids(
+            runtime_dependency_ids,
+            {item["dependency_id"] for item in external_dependencies},
+            "python_runtime.runtime_dependency_ids",
+        )
         runtime = {
             "runtime_id": runtime_spec["runtime_id"],
             "environment_id": runtime_spec["environment_id"],
@@ -173,6 +179,7 @@ class ManifestV2Builder:
             "external_dependencies": sorted(
                 external_dependencies, key=lambda item: item["dependency_id"]
             ),
+            "runtime_dependency_ids": sorted(runtime_dependency_ids),
             "inventory_artifact_id": inventory_id,
         }
         manifest = {

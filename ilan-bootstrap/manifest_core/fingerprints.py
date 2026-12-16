@@ -5,6 +5,7 @@ from typing import Any
 
 from .canonical import canonical_hash
 from .validation import validate_manifest
+from .validation_v2 import validate_manifest_v2
 
 
 class FingerprintError(ValueError):
@@ -70,7 +71,10 @@ def compute_definition_hash(
 
 
 def _index_manifest(manifest: dict[str, Any]) -> dict[str, dict[str, dict[str, Any]]]:
-    validate_manifest(manifest)
+    if manifest.get("manifest_version") == 2:
+        validate_manifest_v2(manifest)
+    else:
+        validate_manifest(manifest)
     return {
         "tools": {item["name"]: item for item in manifest["tools"]},
         "artifacts": {item["artifact_id"]: item for item in manifest["artifacts"]},
@@ -118,10 +122,20 @@ def compute_shared_runtime_fingerprint(manifest: dict[str, Any], tool_name: str)
     indexes, _tool, dependency = _get_tool_data(manifest, tool_name)
     component_ids = sorted(dependency["shared_component_ids"])
     environment_ids = sorted(dependency["environment_ids"])
+    runtime = manifest.get("python_runtime", {})
+    external_by_id = {
+        item["dependency_id"]: item
+        for item in runtime.get("external_dependencies", [])
+    }
+    external_ids = sorted(
+        set(runtime.get("runtime_dependency_ids", []))
+        | set(dependency.get("external_dependency_ids", []))
+    )
     payload = {
         "fingerprint_version": 1,
         "shared_components": [indexes["components"][item] for item in component_ids],
         "environments": [indexes["environments"][item] for item in environment_ids],
+        "external_dependencies": [external_by_id[item] for item in external_ids],
     }
     return canonical_hash(payload)
 
