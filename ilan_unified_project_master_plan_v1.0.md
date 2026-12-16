@@ -1,6 +1,6 @@
 # نقشهٔ راه یکپارچهٔ پروژهٔ Igor–Ilan
 
-**نسخه:** 3.32  
+**نسخه:** 3.33  
 **تاریخ:** ۱۶ دسامبر ۲۰۲۶  
 **وضعیت:** مرجع یکپارچهٔ پروژه؛ ترکیب نقشهٔ اجرایی میزکار ایلان و یادداشت اکتشافی هسته و حافظهٔ Igor  
 **مالک پروژه و تصمیم‌گیر نهایی:** کاربر  
@@ -4979,3 +4979,52 @@ SHA-256 روی بایت‌های Canonical برای داده‌های ساختا
 تغییرات فقط در شاخهٔ `feature/manifest-v1-core` و فایل‌های Artifact Reader، Exportهای بسته و تست‌های مستقل آن اعمال شده‌اند. شاخه ادغام نشده است. هیچ تغییری در Runtime، `main.py`، Approval Manager، دیتابیس، Gateway، ToolDispatcher، Authorization، Telegram، Tower یا Build Pipeline اعمال نشده و هیچ فایل Release عملیاتی یا کلید واقعی ساخته نشده است.
 
 **گام بعدی:** تأیید CI روی Commit نهایی Artifact Reader؛ سپس طراحی Build-time Artifact Collector/Fingerprint Generator و Manifest Builder که Hashها و Dependency Graph را از خروجی واقعی Build تولید کند. اتصال به Runtime و Approval Manager همچنان مرحله‌ای مستقل است.
+
+
+## ۱۷.۶۹. پیاده‌سازی مستقل Release Verifier ــ ۱۶ دسامبر ۲۰۲۶
+
+### ۱۷.۶۹.۱. محدوده و جداسازی مسئولیت
+
+در شاخهٔ مستقل `feature/manifest-build-core` ماژول `manifest_core/release_verifier.py` افزوده شد. `ReleaseVerifier` یک پوشهٔ Release موجود روی دیسک را می‌خواند و مستقل از Build و Release Assembler اعتبار آن را بررسی می‌کند. API اصلی:
+
+- `ReleaseVerifier().verify(release_root, trusted_keys, now=None)`
+- خروجی `VerifiedRelease` شامل Manifest اعتبارسنجی‌شده، SHA-256 فایل Manifest و امضا، فهرست فایل‌ها و بایت‌های Artifactهای تأییدشده است.
+- خطاهای اعتبارسنجی از طریق `ReleaseVerificationError` گزارش می‌شوند.
+
+### ۱۷.۶۹.۲. ترتیب و دامنهٔ بررسی
+
+1. Trust Configuration ورودی از JSON یا ساختار داده parse و اعتبارسنجی می‌شود.
+2. Release Root با `ArtifactReader` و مسیر مطلق POSIX باز می‌شود؛ Symlink در اجزای مسیر Root پذیرفته نمی‌شود.
+3. تمام درخت فایل پیمایش می‌شود؛ Symlink، FIFO، Socket، Device و هر ورودی غیر-Regular رد می‌شوند.
+4. وجود `manifest.json` و `manifest.sig` الزامی است.
+5. Manifest از بایت‌های واقعی خوانده، با کنترل Duplicate JSON Keys و Schema اعتبارسنجی می‌شود؛ سپس الزام می‌شود که بایت فایل دقیقاً با RFC 8785 Canonical JSON برابر باشد.
+6. امضای Detached Ed25519 با Trust Configuration خارجی بررسی می‌شود؛ وضعیت کلید باید فعال و زمان بررسی داخل بازهٔ اعتبار کلید باشد.
+7. مجموعهٔ مسیرهای واقعی با دو فایل کنترلی و تمام مسیرهای Artifact در Manifest مقایسه می‌شود؛ هر فایل مفقود یا اضافه باعث رد Release می‌شود.
+8. تمام Artifactها از طریق File Descriptor امن خوانده می‌شوند؛ SHA-256 بایت‌های خوانده‌شده باید با Manifest تطبیق کند. همان بایت‌های تأییدشده در `VerifiedRelease.artifacts` بازگردانده می‌شوند تا مصرف‌کننده نیازمند بازکردن مجدد Path نباشد.
+
+### ۱۷.۶۹.۳. سخت‌سازی اعتبارسنجی Manifest
+
+برای جلوگیری از ابهام در نگاشت Manifest به فایل‌سیستم، اعتبارسنجی اکنون مسیر Artifact تکراری و تعارض File/Directory Prefix را رد می‌کند؛ برای مثال وجود هم‌زمان Artifact با مسیر `pkg/tool` و Artifact دیگر با مسیر `pkg/tool/child` مجاز نیست.
+
+### ۱۷.۶۹.۴. تست‌ها و شواهد CI
+
+تست‌های مستقل Release Verifier سناریوهای موفق و ناموفق را پوشش می‌دهند: Release معتبر، بایت‌های دقیق Artifact، Hash دست‌کاری‌شده، فایل اضافه یا مفقود، Symlink، ورودی غیر-Regular، کلید Revoked یا منقضی، امضای دست‌کاری‌شده، Manifest غیر Canonical، فایل کنترلی مفقود، Trust Configuration نامعتبر و Release Root لینک‌شده.
+
+- GitHub Actions Run: `49782013231`
+- Commit آزموده‌شده: `2b1ef5725af982ae4efff52f76d8213fccef5329`
+- نتیجه: **249 passed in 1.93s** با Python 3.10؛ Job و تمام مراحل CI با موفقیت پایان یافتند.
+- شاخهٔ کاری: `feature/manifest-build-core`؛ این شاخه ادغام نشده است.
+
+### ۱۷.۶۹.۵. محدودیت‌های امنیتی و مرز اعتماد
+
+- پیمایش فایل‌ها و خواندن فایل‌ها در یک Release Root بازشده و Pin‌شده انجام می‌شود و هر فایل هنگام بازشدن دوباره با `O_NOFOLLOW` کنترل می‌شود؛ بااین‌حال فایل‌سیستم در این نسخه Snapshot اتمیک ارائه نمی‌دهد. اگر عامل مهاجم هم‌زمان با Verify بتواند Release را تغییر دهد، ممکن است ورودی جدیدی پس از پیمایش اضافه شود یا ساختار دایرکتوری تغییر کند. بنابراین **Release Root باید در طول Verify و تا زمان مصرف، خارج از دسترس نوشتن عامل غیرمجاز و عملاً Immutable باشد**. این شرط باید در طراحی استقرار و Runtime enforce شود؛ نتیجهٔ Verify به‌تنهایی مجوز تغییرپذیرکردن پوشه نیست.
+- مصرف‌کننده باید بایت‌های بازگردانده‌شده در `VerifiedArtifact.content` را مصرف کند و پس از Verify فایل را دوباره از Path باز نکند؛ این همان تضمین TOCTOU برای محتوای Artifact است.
+- Trust Configuration باید از محل مستقل و مورد اعتماد تأمین شود؛ دریافت Manifest و کلید عمومی از یک منبع یکسان، زنجیرهٔ اعتماد مستقل ایجاد نمی‌کند.
+- Reader به POSIX و `O_NOFOLLOW` وابسته است و برای WSL/Linux هدف‌گذاری شده؛ پیاده‌سازی Windows native، سیاست Mount/Bind Mount و Hard Link، سقف اندازهٔ فایل و Snapshot اتمیک در این مرحله تعریف نشده‌اند.
+- این مرحله فقط Verify مستقل را فراهم می‌کند؛ به‌معنی اتصال آن به Runtime یا Approval Execution Gateway نیست.
+
+### ۱۷.۶۹.۶. مرز تغییرات و وضعیت انتشار
+
+تغییرات این مرحله در شاخهٔ `feature/manifest-build-core` باقی مانده‌اند. Runtime، `main.py`، Approval Manager، Gateway، ToolDispatcher، Authorization، Telegram و Tower تغییر نکرده‌اند. هیچ کلید تولیدی ساخته یا نصب نشده، هیچ Release تولیدی منتشر نشده و شاخه Merge نشده است.
+
+**گام بعدی:** بازبینی و تصمیم دربارهٔ قرارداد مصرف Release تأییدشده در Runtime؛ پیش از هر اتصال اجرایی، باید تضمین Immutable بودن Release Root و استفاده از همان بایت‌های تأییدشده در مرز Runtime به‌صورت صریح enforce شود.
