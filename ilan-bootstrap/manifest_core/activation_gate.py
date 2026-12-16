@@ -33,6 +33,7 @@ class VerifiedRuntimeBundle:
     external_import_owners: Mapping[str, str] = field(default_factory=dict)
     external_file_hashes: Mapping[str, tuple[str, str]] = field(default_factory=dict)
     environment_prefix: str = ""
+    external_search_paths: tuple[str, ...] = ()
     _authority: object = field(default=None, repr=False, compare=False)
 
     def __post_init__(self):
@@ -161,6 +162,10 @@ class RuntimeActivationGate:
                 for item in preflight.inventory_scan.files
             }),
             environment_prefix=preflight.runtime_identity.identity.prefix,
+            external_search_paths=tuple(
+                preflight.runtime_identity.identity.prefix.rstrip("/") + "/" + root
+                for root in preflight.inventory_scan.scanned_roots
+            ),
             _authority=_BUNDLE_AUTHORITY,
         )
         return RuntimeActivationGrant(bundle, _authority=_GRANT_AUTHORITY)
