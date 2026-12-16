@@ -180,12 +180,10 @@ def test_manifest_v2_rejects_resource_without_declared_package():
     assert exc.value.code == "RES-001"
 
 
-def test_inventory_rejects_paths_outside_scan_roots():
+def test_inventory_allows_exact_file_entries_outside_scan_roots():
     manifest, inventory = valid_pair()
-    inventory["files"][0]["path"] = "other/path.py"
-    with pytest.raises(PythonRuntimeInventoryValidationError) as exc:
-        validate_python_runtime_inventory_v1(inventory, manifest)
-    assert exc.value.code == "INV-003"
+    inventory["files"][0]["path"] = "bin/jsonschema"
+    validate_python_runtime_inventory_v1(inventory, manifest)
 
 
 def test_inventory_rejects_overlapping_scan_roots():
