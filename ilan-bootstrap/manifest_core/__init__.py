@@ -12,6 +12,7 @@ from .fingerprints import (
     compute_tool_fingerprint,
     verify_artifact_bytes,
 )
+from .release import ReleaseAssembler, ReleaseAssemblyError, ReleaseResult
 from .signature import ManifestSignatureError, sign_manifest, verify_manifest_signature
 from .trust import (
     TrustConfigurationError,
@@ -29,6 +30,9 @@ __all__ = [
     "BuildResult",
     "FingerprintError",
     "ManifestBuilder",
+    "ReleaseAssembler",
+    "ReleaseAssemblyError",
+    "ReleaseResult",
     "ManifestSignatureError",
     "ManifestValidationError",
     "TrustConfigurationError",
