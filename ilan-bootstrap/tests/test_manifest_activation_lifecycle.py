@@ -15,6 +15,9 @@ from test_manifest_verified_import import make_bundle
 
 
 def make_grant():
+    # The lifecycle module must resolve lazy sysconfig imports before Gate snapshots modules.
+    if sys.platform.startswith("linux"):
+        assert any(name.startswith("_sysconfigdata") for name in sys.modules)
     bundle, root = make_bundle()
     grant = activation_gate.RuntimeActivationGrant(
         bundle, _authority=activation_gate._GRANT_AUTHORITY
