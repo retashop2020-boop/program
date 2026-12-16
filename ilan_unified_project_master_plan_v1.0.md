@@ -1,6 +1,6 @@
 # نقشهٔ راه یکپارچهٔ پروژهٔ Igor–Ilan
 
-**نسخه:** 3.47  
+**نسخه:** 3.48  
 **تاریخ:** ۱۶ دسامبر ۲۰۲۶  
 **وضعیت:** مرجع یکپارچهٔ پروژه؛ ترکیب نقشهٔ اجرایی میزکار ایلان و یادداشت اکتشافی هسته و حافظهٔ Igor  
 **مالک پروژه و تصمیم‌گیر نهایی:** کاربر  
@@ -5782,3 +5782,69 @@ GitHub Actions با Python 3.10 روی Commit زیر موفق شد:
 ### ۱۷.۸۲.۵. مرز تغییرات
 
 این مرحله فقط Bootstrap baseline و قواعد صریح Import Policy را تکمیل می‌کند. `main.py`، Startup، Runtime تولیدی، کلیدها و venv واقعی تغییر نکرده‌اند. Gate/Finder/Policy در مسیر تولید نصب نشده‌اند و هیچ شاخه‌ای Merge نشده است.
+
+## ۱۷.۸۳. جداسازی چرخهٔ عمر Verified Import ــ PR مستقل Manifest v2 ــ ۱۶ دسامبر ۲۰۲۶
+
+### ۱۷.۸۳.۱. هدف و محدوده
+
+برای جلوگیری از مخلوط‌شدن توسعهٔ Manifest v2 با Approval Manager و زیرساخت Telegram، چرخهٔ عمر نصب Gate، Finder و Import Policy در یک شاخه و Pull Request مستقل بر پایهٔ `main` جدا شد.
+
+- شاخه: `feature/manifest-v2-clean`
+- PR: https://github.com/retashop2020-boop/program/pull/9
+- عنوان: `Isolate Manifest v2 verified import lifecycle`
+- وضعیت هنگام ثبت: Open، Draft و قابل Merge از نظر GitHub؛ **ادغام نشده است**.
+- مبنای شاخه: Commit فعلی `main` در زمان ایجاد شاخه؛ مقایسهٔ ثبت‌شده صفر Commit عقب و دو Commit جلو بود.
+- **همگام‌سازی مبنا:** پس از ایجاد PR، سند اصلی در `main` جداگانه به‌روزرسانی شد؛ بنابراین شاخهٔ PR از مبنای جاری عقب افتاده و پیش از هر Merge باید با `main` جاری هماهنگ و دوباره بررسی شود. مقدار `mergeable` در پاسخ‌های متوالی GitHub تغییر کرده است؛ در نتیجه تا بررسی پایدار مقایسه و CI روی Head نهایی، آن را تأیید Merge تلقی نمی‌کنیم.
+- محدودهٔ PR: ۴۵ فایل، شامل کد و آزمون‌های Manifest v2، قراردادها و مستندات مرتبط، وابستگی‌های لازم و Workflow آزمون Bootstrap.
+- Approval Manager، Telegram، Reply Watcher و تغییرات Startup در این PR وارد نشده‌اند.
+- PR شمارهٔ ۸ با عنوان `Complete verified Python import policy boundaries` باز و دست‌نخورده باقی مانده است؛ این PR مستقل جایگزین یا ادغام‌کنندهٔ PR شمارهٔ ۸ نیست.
+
+### ۱۷.۸۳.۲. قرارداد Runtime Activation Lifecycle
+
+ماژول مستقل `ilan-bootstrap/manifest_core/activation_lifecycle.py` و آزمون‌های آن، ترتیب هماهنگ‌سازی سه جزء را پیاده می‌کنند؛ خود Gate، Finder و Import Policy همچنان اجزای مستقل باقی می‌مانند.
+
+**پیش‌شرط:** Preflight و صدور `RuntimeActivationGrant` توسط Gate خارج از Lifecycle انجام می‌شود. Lifecycle فقط Grant صادرشده را دریافت می‌کند؛ خودش مجوز یا Snapshot جدید جعل نمی‌کند.
+
+**نصب:**
+1. بررسی پیش‌شرط اجرای Bootstrap روی Thread اصلی و تک‌Thread بودن Process.
+2. Claim کردن Grant یک‌بارمصرف.
+3. ساخت و نصب `VerifiedModuleFinder`.
+4. ساخت و نصب `VerifiedImportPolicyFinder` در ابتدای `sys.meta_path`.
+5. بررسی وضعیت واقعی نصب هر دو Hook و ترتیب Policy؛ سپس انتقال Lifecycle به `ACTIVE`.
+
+**Rollback و بستن:**
+1. ابتدا Finder حذف می‌شود، درحالی‌که Policy هنوز فعال است تا Namespaceهای Ilan در فاصلهٔ پاک‌سازی Fail-Closed بمانند.
+2. پس از حذف Finder، Policy حذف می‌شود.
+3. اگر پاک‌سازی ناقص بماند، وضعیت `FAILED_CLOSED` گزارش می‌شود و Lifecycle موفقیت کاذب اعلام نمی‌کند؛ پس از رفع علت، تلاش مجدد برای Cleanup ممکن است.
+4. Grant مصرف‌شده قابل استفادهٔ دوباره نیست؛ چرخهٔ تازه به Preflight و Grant تازه نیاز دارد.
+
+حالت‌های ثبت‌شده عبارت‌اند از: `NEW`، `PREPARED`، `FINDER_INSTALLED`، `ACTIVE`، `STOPPING`، `CLOSED` و `FAILED_CLOSED`. وضعیت `installed` از حضور واقعی Hookها و ترتیب آن‌ها در `sys.meta_path` محاسبه می‌شود، نه صرفاً از نام State.
+
+### ۱۷.۸۳.۳. محدودیت هم‌زمانی و مرز اعتماد
+
+کنترل `threading.current_thread() is threading.main_thread()` و `threading.active_count() == 1` یک پیش‌شرط محافظه‌کارانه برای Bootstrap است؛ **قفل سراسری یا تضمین اتمیک در برابر شروع Thread جدید نیست**. فراخواننده باید تضمین کند در بازهٔ نصب، Thread دیگری آغاز نشود و Import هم‌زمان رخ ندهد. این Lifecycle یک Sandbox نیست و نباید پس از شروع Workerها یا اجرای کد غیرقابل‌اعتماد فعال شود.
+
+### ۱۷.۸۳.۴. آزمون و CI
+
+آزمون‌های Lifecycle ترتیب نصب و حذف، نصب تکراری، Rollback در شکست نصب هر جزء، شکست Cleanup و بازیابی آن، پیش‌شرط Thread، یک‌بارمصرف بودن Grant و صحت وضعیت واقعی Hookهای نصب‌شده در حالت `FAILED_CLOSED` را پوشش می‌دهند.
+
+GitHub Actions با Python 3.10 روی Head فعلی PR شمارهٔ ۹ موفق شد:
+
+- Commit: `15620664041408399a416c25521eca3de7832e32`
+- Workflow run: `49808799111`
+- نتیجه: **303 passed in 1.11s**
+- همهٔ مراحل Job از جمله نصب وابستگی‌ها و اجرای `python -m pytest -q` موفق شدند.
+- گزارش: https://github.com/retashop2020-boop/program/actions/runs/49808799111
+
+این نتیجه فقط آزمون‌های اجراشده در همین Workflow و همین Commit را اثبات می‌کند؛ جایگزین بررسی امنیتی مستقل یا آزمون Runtime تولیدی نیست.
+
+### ۱۷.۸۳.۵. مرز تغییرات و وضعیت ادغام
+
+- هیچ فعال‌سازی در `main.py`، Startup یا Runtime تولیدی انجام نشده است.
+- کلید واقعی، venv واقعی و محیط اجرایی کاربر تغییر نکرده‌اند.
+- هیچ Module واقعی Ilan از این مسیر بارگذاری نشده است.
+- PR شمارهٔ ۹ هنوز Draft و باز است؛ CI سبز است اما Merge انجام نشده است.
+- PR شمارهٔ ۸ باز و بدون تغییر باقی مانده است.
+
+**گام بعدی:** بازبینی نهایی diff و هر Review Thread در PR شمارهٔ ۹؛ سپس تصمیم مستقل دربارهٔ آماده‌کردن PR برای Review یا نگه‌داشتن آن در Draft. Merge فقط با تأیید صریح کاربر مجاز است.
+
