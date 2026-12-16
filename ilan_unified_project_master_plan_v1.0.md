@@ -1,6 +1,6 @@
 # نقشهٔ راه یکپارچهٔ پروژهٔ Igor–Ilan
 
-**نسخه:** 3.39  
+**نسخه:** 3.40  
 **تاریخ:** ۱۶ دسامبر ۲۰۲۶  
 **وضعیت:** مرجع یکپارچهٔ پروژه؛ ترکیب نقشهٔ اجرایی میزکار ایلان و یادداشت اکتشافی هسته و حافظهٔ Igor  
 **مالک پروژه و تصمیم‌گیر نهایی:** کاربر  
@@ -5381,4 +5381,58 @@ GitHub Actions با Python 3.10 روی Commit زیر موفق شد:
 **مرز تغییرات:** Manifest v1، Release Verifier v1، Release Assembler v1، `main.py`، Runtime، Finder/Loader، کلیدها و محیط مجازی تغییر نکردند. هیچ شاخه‌ای Merge نشده است.
 
 **گام بعدی:** پیاده‌سازی مستقل Distribution Ownership Verifier بر پایهٔ `RECORD` و سپس Runtime Identity Verification؛ پس از تکمیل آن‌ها می‌توان اتصال کنترل‌شده به Runtime را طراحی کرد.
+
+## ۱۷.۷۶. پیاده‌سازی Distribution Ownership Verifier بر پایهٔ RECORD ــ ۱۶ دسامبر ۲۰۲۶
+
+### ۱۷.۷۶.۱. اجزا و API
+
+در شاخهٔ مستقل `feature/manifest-v2-contract` اضافه شد:
+
+- `ilan-bootstrap/manifest_core/distribution_ownership.py`
+- `ilan-bootstrap/tests/test_manifest_distribution_ownership.py`
+- Export API از `manifest_core/__init__.py`
+
+API:
+
+`DistributionOwnershipVerifier.verify(environment_root, inventory, manifest)`
+
+### ۱۷.۷۶.۲. کنترل‌های انجام‌شده
+
+1. اعتبارسنجی Manifest و Inventory و اجرای کامل Python Inventory Scanner.
+2. الزام دقیقاً یک `.dist-info/RECORD` برای هر External Dependency.
+3. تطبیق نام و نسخهٔ پوشهٔ dist-info با Manifest.
+4. خواندن امن METADATA، تطبیق دوبارهٔ Hash آن با Inventory و کنترل فیلدهای Name و Version.
+5. تجزیهٔ RECORD به‌صورت UTF-8 CSV سه‌ستونی.
+6. resolve واژگانی مسیرهای RECORD و رد مسیر مطلق، Backslash، NUL و خروج از Environment.
+7. الزام SHA-256 و Size صحیح برای همهٔ فایل‌های غیر-RECORD و تطبیق با نتیجهٔ اسکن واقعی.
+8. الزام خالی‌بودن Hash و Size سطر خود RECORD.
+9. الزام برابری دقیق مجموعهٔ فایل‌های RECORD و Inventory هر Distribution.
+10. رد مالکیت متعارض یا فایل Inventory بدون مالکیت مستقل تأییدشده.
+
+RECORD و METADATA با FD و `O_NOFOLLOW`، بررسی Regular File و سقف اندازهٔ ۱۶ MiB خوانده می‌شوند.
+
+### ۱۷.۷۶.۳. آزمون و CI
+
+تست‌ها RECORD/METADATA معتبر، فایل ثبت‌نشده، Size نادرست، هویت METADATA نادرست، مسیر خارج از Environment و الگوریتم Hash غیرمجاز را پوشش می‌دهند.
+
+GitHub Actions با Python 3.10 روی Commit زیر موفق شد:
+
+`6e875df3aa1783ab8ee846c7caf2a33608f80c44`
+
+- Workflow run: `49788474430`
+- نتیجه: **285 passed in 1.75s**
+
+گزارش: https://github.com/retashop2020-boop/program/actions/runs/49788474430
+
+### ۱۷.۷۶.۴. محدودیت‌ها و مرز تغییر
+
+- در این نسخه، SHA-256 برای همهٔ ورودی‌های غیر-RECORD الزامی است؛ الگوریتم‌های دیگر یا Hash/Size خالی رد می‌شوند.
+- `RECORD.jws` و `RECORD.p7s` پشتیبانی ویژه ندارند و در صورت نبودن در RECORD باعث رد تطبیق مجموعه می‌شوند.
+- این مرحله تطبیق RECORD نصب‌شده و METADATA را انجام می‌دهد؛ استخراج مجدد Wheel و مقایسهٔ کامل محتوای آن با فایل‌های نصب‌شده هنوز انجام نشده است.
+- Environment باید حین اسکن و تا زمان مصرف immutable یا تحت قفل انحصاری قابل‌اعتماد بماند.
+- Runtime Identity Verification و اتصال به Runtime/Finder/Loader هنوز انجام نشده‌اند.
+
+**مرز تغییرات:** Manifest v1، Release Verifier v1، Release Assembler v1، `main.py`، Runtime، Finder/Loader، کلیدها و محیط مجازی تغییر نکردند. هیچ شاخه‌ای Merge نشده است.
+
+**گام بعدی:** Runtime Identity Verification مستقل؛ تطبیق هویت Interpreter واقعی با هویت امضاشدهٔ Python Runtime شامل implementation، version، cache_tag، sys_platform، machine و SOABI؛ سپس طراحی ترتیب اتصال کنترل‌شده به Runtime.
 
