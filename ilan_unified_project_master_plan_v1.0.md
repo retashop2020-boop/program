@@ -1,6 +1,6 @@
 # نقشهٔ راه یکپارچهٔ پروژهٔ Igor–Ilan
 
-**نسخه:** 3.41  
+**نسخه:** 3.42  
 **تاریخ:** ۱۶ دسامبر ۲۰۲۶  
 **وضعیت:** مرجع یکپارچهٔ پروژه؛ ترکیب نقشهٔ اجرایی میزکار ایلان و یادداشت اکتشافی هسته و حافظهٔ Igor  
 **مالک پروژه و تصمیم‌گیر نهایی:** کاربر  
@@ -5489,3 +5489,60 @@ GitHub Actions با Python 3.10 روی Commit زیر موفق شد:
 
 **گام بعدی پیشنهادی:** طراحی و پیاده‌سازی یک Preflight Orchestrator مستقل که ترتیب Release Verification، Runtime Identity، Inventory Scan و Distribution Ownership را بدون فعال‌سازی Runtime اجرا کند؛ سپس قرارداد اتصال آن به Runtime/Finder/Loader را جداگانه بررسی کنیم.
 
+
+
+## ۱۷.۷۸. پیاده‌سازی مستقل Python Runtime Preflight Orchestrator ــ ۱۶ دسامبر ۲۰۲۶
+
+### ۱۷.۷۸.۱. اجزا و API
+
+در شاخهٔ مستقل `feature/manifest-v2-contract` اضافه شد:
+
+- `ilan-bootstrap/manifest_core/preflight.py`: کلاس‌های `PythonRuntimePreflight`، `PythonRuntimePreflightResult` و `PreflightVerificationError`.
+- `ilan-bootstrap/tests/test_manifest_preflight.py`: آزمون ترتیب مراحل، توقف در نخستین شکست و Export عمومی API.
+- `manifest_core/__init__.py`: Export APIهای Preflight و Runtime Identity؛ Exportهای v1 حفظ شده‌اند.
+- `docs/manifest-v2-validation-contract.md`: قرارداد اجرایی و محدودیت‌ها.
+
+API اصلی:
+
+`PythonRuntimePreflight.verify(release_root, trusted_keys, environment_root, now=None)`
+
+### ۱۷.۷۸.۲. ترتیب اجرای کنترل‌ها
+
+1. **Release Verification:** اجرای `ReleaseVerifierV2`؛ بررسی Trust، امضای Ed25519، Canonical Manifest، مجموعهٔ کامل فایل‌ها، Hash Artifactها و Inventory. مراحل بعدی فقط از `VerifiedReleaseV2` استفاده می‌کنند.
+2. **Runtime Identity Verification:** اجرای `RuntimeIdentityVerifier` روی Manifest تأییدشده و تطبیق شش مشخصهٔ Interpreter جاری.
+3. **Python Inventory Scan:** اجرای `PythonInventoryScanner` از داخل `DistributionOwnershipVerifier` و مقایسهٔ دقیق مسیرها و بایت‌های Environment با Inventory.
+4. **Distribution Ownership Verification:** پس از Scan موفق، بررسی RECORD و METADATA، Hash/Size فایل‌ها و مالکیت یکتای تمام فایل‌های Inventory.
+
+Scanner عمداً دوباره اجرا نمی‌شود؛ `DistributionOwnershipVerifier` نتیجهٔ Scan را در خروجی خود برمی‌گرداند. Orchestrator نیز همان نتیجه را در `PythonRuntimePreflightResult.inventory_scan` ارائه می‌کند.
+
+### ۱۷.۷۸.۳. Fail-Closed و خروجی
+
+- نخستین مرحلهٔ ناموفق، کل Preflight را متوقف می‌کند؛ هیچ مرحلهٔ بعدی اجرا نمی‌شود.
+- `PreflightVerificationError.stage` مرحلهٔ دقیق شکست را مشخص می‌کند: `release`، `runtime_identity`، `inventory_scan` یا `distribution_ownership`.
+- خروجی فقط پس از موفقیت همهٔ مراحل ساخته می‌شود و شواهد Release، هویت Runtime، Inventory Scan و Distribution Ownership را کنار هم نگه می‌دارد.
+- این Orchestrator هیچ Runtime، Finder یا Loader را فعال نمی‌کند؛ هیچ ماژول Ilan را Import نمی‌کند و هیچ فایل یا تنظیم Environment را تغییر نمی‌دهد.
+
+### ۱۷.۷۸.۴. آزمون و CI
+
+آزمون‌ها ترتیب کنترل‌ها، توقف Fail-Closed در شکست Release، هویت Interpreter، Inventory و RECORD/Ownership و Export عمومی API را پوشش می‌دهند.
+
+GitHub Actions با Python 3.10 روی Commit زیر موفق شد:
+
+`75250427050bccd8aa4db5c3cb59e84358d66c25`
+
+- Workflow run: `49789779679`
+- نتیجه: **300 passed in 1.65s**
+
+گزارش CI: https://github.com/retashop2020-boop/program/actions/runs/49789779679
+
+### ۱۷.۷۸.۵. محدودیت‌ها و مرز تغییر
+
+- آزمون Orchestrator با وابستگی‌های تزریقی انجام شده است؛ هنوز آزمون End-to-End با Release امضاشدهٔ واقعی و Python Environment اختصاصی یکپارچه اجرا نشده است.
+- `RuntimeIdentityVerifier` هویت Interpreter را کنترل می‌کند، اما مسیر executable/prefix و اتصال فیزیکی Interpreter به Environment را اثبات نمی‌کند.
+- Environment و Release باید در طول Verify و تا زمان مصرف immutable یا تحت قفل انحصاری قابل‌اعتماد باقی بمانند؛ این Orchestrator Snapshot اتمیک از کل فایل‌سیستم ایجاد نمی‌کند.
+- خروجی Preflight مجوز اجرای کد نیست و هیچ Runtime/Finder/Loader را فعال نمی‌کند.
+- اتصال این نتیجه به Runtime و Module Loader، کنترل مسیر Interpreter، و طراحی مرز امن مصرف بایت‌های Verified همچنان مراحل بعدی‌اند.
+
+**مرز تغییرات:** Manifest v1، Release Verifier v1، Release Assembler v1، `main.py`، Runtime، Finder/Loader، کلیدها و محیط مجازی واقعی تغییر نکردند. هیچ شاخه‌ای Merge نشده است.
+
+**گام بعدی پیشنهادی:** طراحی قرارداد اتصال Preflight به Runtime/Finder/Loader، با تضمین اینکه Runtime فقط پس از دریافت PreflightResult معتبر و فقط از بایت‌های `VerifiedReleaseV2` اجازهٔ بارگذاری داشته باشد؛ پیش از هرگونه فعال‌سازی، ابتدا threat model و کنترل مسیر executable/prefix بررسی شود.
