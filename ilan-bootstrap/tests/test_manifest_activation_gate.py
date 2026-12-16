@@ -26,7 +26,8 @@ def make_result():
         "build_id": "activation-test",
         "python_runtime": {
             "runtime_id": "runtime-main", "environment_id": "python-main",
-            "identity": identity.as_dict(),\n            "stdlib_allowlist": ["math"],\n            "external_dependencies": [],
+            "identity": identity.as_dict(),
+            "stdlib_allowlist": ["math"],\n            "external_dependencies": [],
             "modules": [
                 {"module_name": "ilan_tool", "artifact_id": "module", "kind": "module"},
                 {"module_name": "ilan_pkg", "artifact_id": "package", "kind": "package"},
