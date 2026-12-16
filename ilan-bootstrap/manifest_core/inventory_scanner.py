@@ -63,10 +63,6 @@ class PythonInventoryScanner:
                                     raise InventoryScanError(
                                         f"Non-regular file in scan root: {relative_path}"
                                     )
-                                if info.st_nlink != 1:
-                                    raise InventoryScanError(
-                                        f"Hard-linked file is not permitted: {relative_path}"
-                                    )
                                 record = expected.get(relative_path)
                                 if record is None:
                                     raise InventoryScanError(
