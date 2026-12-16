@@ -120,8 +120,8 @@ def test_wrong_sender_chat_reply_or_hash_is_rejected(tmp_path):
         {"reply_to_message_id": "999"},
         {"arguments_hash": "0" * 64},
     ]
-    for override in cases:
-        manager = make_manager(tmp_path / str(len(override)))
+    for index, override in enumerate(cases):
+        manager = make_manager(tmp_path / str(index))
         request = create_pending(manager)
         values = {
             "sender_id": IGOR_ID,
