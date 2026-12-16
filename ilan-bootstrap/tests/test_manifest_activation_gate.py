@@ -89,6 +89,7 @@ def test_gate_returns_only_verified_bytes_and_declared_mappings():
     assert bundle.read_module("ilan_tool") == b"verified module bytes"
     assert bundle.read_resource("ilan_pkg", "data.json") == b"verified resource bytes"
     assert bundle.read_artifact("module") == b"verified module bytes"
+    assert bundle.package_names == frozenset({"ilan_pkg"})
     with pytest.raises(TypeError):
         bundle.artifacts["tampered"] = b"bad"
     with pytest.raises(RuntimeActivationError, match="not declared"):

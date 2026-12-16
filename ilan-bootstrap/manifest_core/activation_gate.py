@@ -25,6 +25,7 @@ class VerifiedRuntimeBundle:
     artifacts: Mapping[str, bytes]
     module_artifacts: Mapping[str, str]
     resource_artifacts: Mapping[tuple[str, str], str]
+    package_names: frozenset[str] = frozenset()
 
     def read_artifact(self, artifact_id: str) -> bytes:
         try:
@@ -131,5 +132,9 @@ class RuntimeActivationGate:
             artifacts=MappingProxyType(artifacts),
             module_artifacts=MappingProxyType(modules),
             resource_artifacts=MappingProxyType(resources),
+            package_names=frozenset(
+                item["module_name"] for item in runtime["modules"]
+                if item["kind"] == "package"
+            ),
         )
         return RuntimeActivationGrant(bundle, _authority=_GRANT_AUTHORITY)

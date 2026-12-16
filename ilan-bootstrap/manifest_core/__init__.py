@@ -1,6 +1,7 @@
 "Manifest trust, build, validation, and version-dispatch primitives."
 
 from .artifact_reader import ArtifactReadError, ArtifactReader, VerifiedArtifact
+from .verified_import import VerifiedModuleFinder, VerifiedModuleLoader, VerifiedModuleLoadError
 from .activation_gate import (
     RuntimeActivationError,
     RuntimeActivationGate,
@@ -59,6 +60,9 @@ __all__ = [
     "RuntimeActivationGate",
     "RuntimeActivationGrant",
     "VerifiedRuntimeBundle",
+    "VerifiedModuleFinder",
+    "VerifiedModuleLoader",
+    "VerifiedModuleLoadError",
     "PreflightVerificationError",
     "PythonRuntimePreflight",
     "PythonRuntimePreflightResult",

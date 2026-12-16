@@ -420,3 +420,41 @@ GitHub Actions با Python 3.10 روی Commit زیر موفق شد:
 - گزارش: https://github.com/retashop2020-boop/program/actions/runs/49791518839
 
 آزمون‌ها علاوه بر موارد بالا، مصرف هم‌زمان Grant را نیز بررسی می‌کنند و تضمین می‌کنند فقط یک Thread بتواند آن را Claim کند.
+
+
+## 14. Verified Python Module Finder و Loader
+
+در این مرحله، Finder و Loader مستقل بر پایهٔ `VerifiedRuntimeBundle` اضافه شدند:
+
+- `ilan-bootstrap/manifest_core/verified_import.py`: دو کلاس `VerifiedModuleFinder` و `VerifiedModuleLoader` و خطای `VerifiedModuleLoadError`.
+- `ilan-bootstrap/tests/test_manifest_verified_import.py`: آزمون بارگذاری بایت‌های تأییدشده، Package و Relative Import، جلوگیری از Fallback، تعارض `sys.modules` و پاک‌سازی Import ناموفق.
+- `VerifiedRuntimeBundle.package_names`: فهرست immutable نام Packageها که Gate مستقیماً از رکوردهای نوع `package` در Manifest استخراج می‌کند.
+
+### 14.1. قرارداد Finder
+
+- Finder فقط نام‌های ثبت‌شده در `module_artifacts` را از Bundle می‌پذیرد.
+- تمام Top-level namespaceهای Ilan که در Bundle حضور دارند رزرو می‌شوند.
+- اگر نامی زیر namespace رزروشده درخواست شود ولی در Manifest اعلام نشده باشد، Finder فوراً `ModuleNotFoundError` می‌دهد؛ بنابراین جست‌وجو به Finderهای عادی بعدی واگذار نمی‌شود.
+- پیش از نصب، هر ورودی موجود در `sys.modules` که با namespace رزروشده تعارض داشته باشد رد می‌شود.
+- نصب در ابتدای `sys.meta_path` انجام می‌شود. نصب هیچ تغییری در `sys.path` یا `sys.path_hooks` نمی‌دهد.
+- Parent هر ماژول تو در تو باید خودش Package اعلام‌شده باشد؛ Namespace Package پشتیبانی نمی‌شود.
+- نصب مجدد همان Finder idempotent است و تعارض با Finder تأییدشدهٔ دیگری برای namespace مشترک رد می‌شود.
+
+### 14.2. قرارداد Loader
+
+- Loader فقط `VerifiedRuntimeBundle.read_module()` را می‌خواند.
+- بایت‌ها مستقیماً با `compile()` کامپایل و اجرا می‌شوند؛ هیچ `SourceFileLoader`، مسیر Release یا بازخوانی فایل‌سیستمی استفاده نمی‌شود.
+- `ModuleSpec.origin` و `module.__file__` از URI منطقی `verified://<build_id>/<artifact_id>` استفاده می‌کنند.
+- Packageها با `submodule_search_locations=[]` تعریف می‌شوند تا Relative Import از طریق Finder کنترل‌شده ادامه یابد.
+- اگر اجرای ماژول شکست بخورد، رفتار استاندارد import machinery پایتون، ماژول ناموفق را از `sys.modules` پاک می‌کند؛ Loader خودش ورودی‌های نامرتبط را حذف نمی‌کند.
+- Resourceها از API بایت‌محور Bundle دریافت می‌شوند؛ این مرحله برای آن‌ها مسیر فایل‌محور یا Finder جداگانه‌ای ایجاد نمی‌کند.
+
+### 14.3. مرزهای امنیتی و محدودیت‌ها
+
+این مؤلفه‌ها به‌تنهایی Runtime را فعال نمی‌کنند. مصرف‌کننده باید ابتدا Preflight را کامل کند، از Activation Gate یک Grant بگیرد و Bundle را Claim کند؛ سپس Finder را نصب کند. هیچ اتصال به `main.py` یا مسیر Startup انجام نشده است.
+
+Finder فقط namespaceهای Ilan را مدیریت می‌کند؛ Standard Library و External Dependencies همچنان تابع سیاست Runtime و Environment هستند و این پیاده‌سازی هنوز Import Policy کامل آن دو منبع یا محدودسازی جامع `sys.meta_path` را اعمال نمی‌کند. همچنین تغییر عمدی `sys.modules` توسط کدی که از قبل در همان Process اجرا می‌شود، قابل مهار توسط Finder نیست. این معماری Sandbox نیست.
+
+### 14.4. آزمون‌ها
+
+آزمون‌ها بارگذاری دقیق بایت‌های Bundle، URI منطقی، Relative Import در Package، جلوگیری از واگذاری نام اعلام‌نشده به Finder بعدی، تعارض `sys.modules`، الزام Parent Package، حذف ماژول پس از شکست اجرا و Uninstall محدود به Finder خود را بررسی می‌کنند.
