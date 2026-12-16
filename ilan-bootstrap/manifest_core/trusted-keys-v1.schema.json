@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ilan.local/schemas/trusted-keys-v1.schema.json",
+  "title": "Ilan Trusted Keys v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["trust_config_version", "keys"],
+  "properties": {
+    "trust_config_version": {"const": 1},
+    "keys": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["key_id", "algorithm", "public_key", "status", "valid_from", "valid_until"],
+        "properties": {
+          "key_id": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"},
+          "algorithm": {"const": "Ed25519"},
+          "public_key": {"type": "string", "pattern": "^[A-Za-z0-9+/]{43}=$"},
+          "status": {"enum": ["active", "revoked"]},
+          "valid_from": {"type": "string", "format": "date-time", "pattern": "Z$"},
+          "valid_until": {"type": ["string", "null"], "format": "date-time"}
+        }
+      }
+    }
+  }
+}
