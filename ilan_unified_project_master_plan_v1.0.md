@@ -1,6 +1,6 @@
 # نقشهٔ راه یکپارچهٔ پروژهٔ Igor–Ilan
 
-**نسخه:** 3.31  
+**نسخه:** 3.32  
 **تاریخ:** ۱۶ دسامبر ۲۰۲۶  
 **وضعیت:** مرجع یکپارچهٔ پروژه؛ ترکیب نقشهٔ اجرایی میزکار ایلان و یادداشت اکتشافی هسته و حافظهٔ Igor  
 **مالک پروژه و تصمیم‌گیر نهایی:** کاربر  
@@ -4945,3 +4945,37 @@ SHA-256 روی بایت‌های Canonical برای داده‌های ساختا
 تغییرات فقط در شاخهٔ مستقل `feature/manifest-v1-core` و فایل‌های Manifest Core و تست‌های آن اعمال شده‌اند. شاخه ادغام نشده است. هیچ تغییری در `main.py`، Approval Manager، دیتابیس، Gateway، ToolDispatcher، Authorization، Telegram، Tower، Build Pipeline یا Runtime انجام نشده است.
 
 **گام بعدی:** طراحی و پیاده‌سازی امن Artifact Reader مبتنی بر ریشهٔ Release، کنترل Symlink/Path Traversal و تضمین TOCTOU؛ سپس تعریف Build-time Fingerprint Generator و Manifest Builder. اتصال به Runtime و Approval Manager مرحله‌ای جداگانه است و هنوز انجام نشده است.
+
+
+## ۱۷.۶۸. پیاده‌سازی مستقل Secure Artifact Reader ــ ۱۶ دسامبر ۲۰۲۶
+
+### ۱۷.۶۸.۱. محدوده و API
+
+در شاخهٔ مستقل `feature/manifest-v1-core` ماژول `manifest_core/artifact_reader.py` افزوده شد. API اصلی `ArtifactReader(release_root)` و `read_verified(artifact_record)` است. خروجی `VerifiedArtifact` شامل `artifact_id`، مسیر نسبی، SHA-256 و بایت‌های Immutable فایل است.
+
+### ۱۷.۶۸.۲. کنترل مسیر و Symlink
+
+- Release Root باید مسیر مطلق باشد و از ریشهٔ فایل‌سیستم، جزءبه‌جزء با Directory File Descriptor باز می‌شود؛ هر جزء با `O_DIRECTORY | O_NOFOLLOW` باز می‌شود. در نتیجه Symlink در خود مسیر Release Root یا اجزای والد آن پذیرفته نمی‌شود.
+- مسیر Artifact فقط POSIX relative path نرمال‌شده می‌پذیرد؛ مسیر مطلق، `..`، جزء خالی، جداکنندهٔ معکوس، Drive Prefix و مسیرهای دارای NUL رد می‌شوند.
+- هر دایرکتوری میانی با `openat` مبتنی بر File Descriptor والد و `O_NOFOLLOW` باز می‌شود؛ فایل نهایی نیز با `O_NOFOLLOW` باز می‌شود.
+- پس از بازشدن فایل، `fstat` الزام می‌کند که هدف یک Regular File باشد؛ FIFO، Directory و سایر نوع‌های فایل رد می‌شوند.
+- خواندن از همان File Descriptor انجام می‌شود؛ SHA-256 روی همان بایت‌های خوانده‌شده محاسبه و با Hash ثبت‌شده در Manifest مقایسه می‌شود.
+- خروجی فقط پس از تطبیق Hash برگردانده می‌شود و محتوای آن `bytes` تغییرناپذیر است. مصرف‌کننده باید همین `VerifiedArtifact.content` را مصرف کند و فایل را دوباره از روی Path باز نکند؛ این قرارداد مرز TOCTOU بین Verify و مصرف را مشخص می‌کند.
+
+### ۱۷.۶۸.۳. تست‌های افزوده‌شده
+
+تست‌ها شامل خواندن بایت دقیق، رد محتوای تغییرکرده، رد Path Traversal و مسیرهای نرمال‌نشده، رد Symlink فایل نهایی، دایرکتوری میانی و اجزای مسیر Release Root، رد هدف غیر-Regular، و رد استفاده پس از Close هستند. تست‌ها برای محیط POSIX طراحی شده‌اند؛ این Runtime با WSL/Linux هدف‌گذاری شده است.
+
+### ۱۷.۶۸.۴. وضعیت CI و محدودیت‌ها
+
+- اجرای CI روی Commit `9dcffd9240852ec3d6b6bedeef5b6458b58f0a06` با موفقیت پایان یافت: **217 passed in 1.67s**.
+- پس از آن، سخت‌سازی تکمیلی برای رد Symlink در اجزای والد Release Root و تست مربوط به آن در Commit نهایی این مرحله `52d60238d10032cd82bcb11aa6def904bcff8244` ثبت شد. در زمان ثبت این بخش، برای این Commit نهایی هنوز Run تأییدشده‌ای از GitHub Actions در دسترس نبود؛ بنابراین نتیجهٔ 217 تست به Commit قبلی تعلق دارد و نباید به Commit نهایی نسبت داده شود.
+- Reader فعلاً POSIX-specific است و برای Windows native پیاده‌سازی نشده است؛ محیط هدف Ilan در این مرحله WSL/Linux است.
+- این API فایل را به‌صورت کامل در حافظه می‌خواند تا همان بایت‌های تأییدشده به مصرف‌کننده تحویل داده شوند؛ سقف اندازهٔ فایل در این نسخه تعریف نشده است.
+- کنترل Mount Point/Bind Mount و سیاست ضد Hard Link در این مرحله تعریف نشده‌اند؛ اعتماد به Release Root و محتوای Artifact همچنان به امضای Manifest و تطبیق Hash وابسته است.
+
+### ۱۷.۶۸.۵. مرز تغییرات و گام بعدی
+
+تغییرات فقط در شاخهٔ `feature/manifest-v1-core` و فایل‌های Artifact Reader، Exportهای بسته و تست‌های مستقل آن اعمال شده‌اند. شاخه ادغام نشده است. هیچ تغییری در Runtime، `main.py`، Approval Manager، دیتابیس، Gateway، ToolDispatcher، Authorization، Telegram، Tower یا Build Pipeline اعمال نشده و هیچ فایل Release عملیاتی یا کلید واقعی ساخته نشده است.
+
+**گام بعدی:** تأیید CI روی Commit نهایی Artifact Reader؛ سپس طراحی Build-time Artifact Collector/Fingerprint Generator و Manifest Builder که Hashها و Dependency Graph را از خروجی واقعی Build تولید کند. اتصال به Runtime و Approval Manager همچنان مرحله‌ای مستقل است.
