@@ -91,9 +91,19 @@ class PythonRuntimePreflight:
                 verified_release.inventory,
                 verified_release.manifest,
             )
+        except InventoryScanError as exc:
+            raise PreflightVerificationError("inventory_scan", exc) from exc
+        except DistributionOwnershipError as exc:
+            raise PreflightVerificationError("distribution_ownership", exc) from exc
         except Exception as exc:
-            stage = "inventory_scan_or_distribution_ownership"
-            raise PreflightVerificationError(stage, exc) from exc
+            raise PreflightVerificationError("distribution_ownership", exc) from exc
+
+        if ownership.environment_scan.environment_root != runtime_identity.identity.prefix:
+            cause = ValueError("Scanned Environment root does not equal verified sys.prefix")
+            raise PreflightVerificationError("environment_binding", cause)
+        if ownership.environment_scan.environment_id != runtime_identity.environment_id:
+            cause = ValueError("Scanned Environment ID differs from Runtime identity")
+            raise PreflightVerificationError("environment_binding", cause)
 
         return PythonRuntimePreflightResult(
             verified_release=verified_release,
