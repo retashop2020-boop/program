@@ -6,12 +6,11 @@ import re
 import sys
 from threading import RLock
 from types import ModuleType
-from typing import Optional
 
 from .activation_gate import RuntimeActivationError, VerifiedRuntimeBundle
 
 
-_MODULE_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*$")
+_MODULE_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*$")
 
 
 class VerifiedModuleLoadError(ImportError):
