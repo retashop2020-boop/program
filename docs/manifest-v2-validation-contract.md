@@ -560,4 +560,8 @@ Gate هنگام صدور `VerifiedRuntimeBundle` یک Snapshot immutable از Ma
 - External Dependency در این نسخه فقط Package/Moduleهای Pure-Python با فایل‌های `.py` و مالکیت Inventory تأییدشده را پشتیبانی می‌کند. Extensionهای باینری `.so` و `.pyd` عمداً پشتیبانی نمی‌شوند و پیش از Load رد می‌شوند.
 - External Namespace Packageها نیز رد می‌شوند؛ Package خارجی باید مرز مالکیت روشن و فایل `__init__.py` ثبت‌شده داشته باشد. پشتیبانی احتمالی از Native Extension یا Namespace Package نیازمند قرارداد جداگانه برای مالکیت، Hash، بارگذاری و جلوگیری از Fallback است.
 
-آزمون‌های جدید، جایگزینی ماژول Bootstrap، تزریق هر نوع ماژول پس از صدور Gate، رد Ilan/External از پیش بارگذاری‌شده، resolve زیرماژول خصوصی Standard Library، رد External Namespace Package و رد Extension باینری را پوشش می‌دهند. نتیجهٔ CI برای این تغییرات هنوز در انتظار اجرای Workflow روی Commit نهایی است.
+آزمون‌های جدید، جایگزینی ماژول Bootstrap، تزریق هر نوع ماژول پس از صدور Gate، رد Ilan/External از پیش بارگذاری‌شده، resolve زیرماژول خصوصی Standard Library، رد External Namespace Package و رد Extension باینری را پوشش می‌دهند. GitHub Actions با Python 3.10 روی Commit کد `e9d154f5dc3795262eed03b612572c08d06be870` موفق شد:
+
+- Workflow run: `49802588987`
+- نتیجه: **340 passed in 1.90s**
+- گزارش: https://github.com/retashop2020-boop/program/actions/runs/49802588987
