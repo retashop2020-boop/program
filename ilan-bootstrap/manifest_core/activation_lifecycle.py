@@ -5,6 +5,7 @@ import sysconfig
 import threading
 
 # Resolve lazy interpreter configuration before Gate snapshots sys.modules.
+_BOOTSTRAP_CONFIG_VARS = sysconfig.get_config_vars()
 _BOOTSTRAP_STDLIB_PATHS = sysconfig.get_paths()
 from typing import Optional
 
