@@ -1,6 +1,6 @@
 # نقشهٔ راه یکپارچهٔ پروژهٔ Igor–Ilan
 
-**نسخه:** 3.45  
+**نسخه:** 3.46  
 **تاریخ:** ۱۶ دسامبر ۲۰۲۶  
 **وضعیت:** مرجع یکپارچهٔ پروژه؛ ترکیب نقشهٔ اجرایی میزکار ایلان و یادداشت اکتشافی هسته و حافظهٔ Igor  
 **مالک پروژه و تصمیم‌گیر نهایی:** کاربر  
@@ -5732,3 +5732,51 @@ GitHub Actions با Python 3.10 روی Commit زیر موفق شد:
 **مرز تغییرات:** Manifest v1، Release Verifier v1، Release Assembler v1، `main.py`، Startup، Runtime تولیدی، کلیدها و venv واقعی تغییر نکردند. Import Policy در Runtime تولیدی نصب نشده و هیچ شاخه‌ای Merge نشده است.
 
 **پیش‌نیازهای پیش از اتصال تولیدی:** تعریف Bootstrap baseline برای Moduleهای از قبل بارگذاری‌شده، سیاست دقیق برای Importهای داخلی/خصوصی Standard Library، و تصمیم مستقل دربارهٔ Extensionهای باینری و Namespace Packageها. پس از تکمیل این موارد، می‌توان قرارداد نصب یکپارچهٔ Gate، Finder و Policy را طراحی کرد؛ بدون فعال‌سازی خودکار یا تغییر `main.py` مگر با تأیید جداگانه.
+
+
+## ۱۷.۸۲. Bootstrap Baseline و تکمیل مرزهای Import Policy ــ ۱۶ دسامبر ۲۰۲۶
+
+### ۱۷.۸۲.۱. ثبت وضعیت ماژول‌های از پیش بارگذاری‌شده
+
+مشخص شد که `sys.modules` پیش از فراخوانی Finder می‌تواند Module را مستقیماً تحویل دهد؛ بنابراین قرار گرفتن Policy در ابتدای `sys.meta_path` به‌تنهایی برای کنترل Cache کافی نیست.
+
+در `RuntimeActivationGate` هنگام صدور `VerifiedRuntimeBundle`، Snapshot immutable از Mapping فعلی `sys.modules` با نام `bootstrap_modules` ثبت می‌شود. این Snapshot هویت Objectهای حاضر را نگه می‌دارد، نه کپی عمیق یا Hash محتوای آن‌ها.
+
+`VerifiedImportPolicyFinder.check_conflicts()` هنگام نصب کنترل می‌کند که:
+- هیچ Entry ثبت‌شده‌ای از `sys.modules` حذف یا با Object دیگری جایگزین نشده باشد.
+- بین صدور Gate و نصب Policy، Module جدیدی در Namespaceهای شناخته‌شدهٔ Standard Library، Ilan یا External Dependency وارد Cache نشده باشد.
+- هر مغایرت باعث رد نصب شود؛ Policy در وضعیت نیمه‌فعال نصب نمی‌شود.
+
+**مرز اعتماد:** این Snapshot تمام Moduleهای موجود در Process در لحظهٔ صدور Gate را Bootstrap مورد اعتماد فرض می‌کند. بنابراین Gate باید در Process تحت کنترل و پیش از اجرای کد غیرقابل‌اعتماد صادر شود. Snapshot، سلامت State داخلی ماژول‌ها را اثبات نمی‌کند و Sandbox نیست.
+
+### ۱۷.۸۲.۲. سیاست زیرماژول‌های Standard Library
+
+هر نام Top-level موجود در `stdlib_allowlist`، کل زیردرخت آن را شامل می‌شود؛ از جمله زیرماژول‌های داخلی/خصوصی که برای اجرای Package لازم‌اند. نام Top-level دیگری با این مجوز قابل Import نیست.
+
+با این حال هر زیرماژول باید از ریشه‌های متعلق به Interpreter جاری resolve شود. Origin خارج از این ریشه‌ها و Namespace Package رد می‌شود.
+
+### ۱۷.۸۲.۳. تصمیم دربارهٔ Native Extension و Namespace Package
+
+برای این نسخه، تصمیم Fail-Closed حفظ می‌شود:
+
+- External Native Extensionها مانند `.so` و `.pyd` پشتیبانی نمی‌شوند و پیش از Load رد می‌شوند.
+- External Namespace Packageها پشتیبانی نمی‌شوند؛ Package خارجی باید فایل `__init__.py` و مالکیت یکتای Inventory داشته باشد.
+- توسعهٔ بعدی این قابلیت‌ها فقط با قرارداد مستقل مالکیت، تمامیت Hash، بارگذاری و جلوگیری از Fallback مجاز خواهد بود.
+
+این تصمیم از ورود کد باینری به مسیر Loader فعلی که فقط بایت‌های Pure-Python را Hash و Compile می‌کند جلوگیری می‌کند.
+
+### ۱۷.۸۲.۴. آزمون‌های افزوده و مستندات
+
+آزمون‌های افزوده‌شده:
+- رد حذف یا جایگزینی Module ثبت‌شده در Bootstrap baseline.
+- رد تزریق Module جدید در Namespace Standard Library بین صدور Gate و نصب Policy.
+- رد External Namespace Package.
+- رد External Binary Extension.
+
+جزئیات قرارداد در بخش‌های ۱۵.۷ و ۱۵.۸ سند `docs/manifest-v2-validation-contract.md` ثبت شده است.
+
+**وضعیت CI:** آزمون‌های افزوده شده‌اند؛ اجرای CI روی Commit نهایی این مرحله هنوز باید تأیید شود و تا آن زمان این بخش را نباید «CI سبز» تلقی کرد.
+
+### ۱۷.۸۲.۵. مرز تغییرات
+
+این مرحله فقط Bootstrap baseline و قواعد صریح Import Policy را تکمیل می‌کند. `main.py`، Startup، Runtime تولیدی، کلیدها و venv واقعی تغییر نکرده‌اند. Gate/Finder/Policy در مسیر تولید نصب نشده‌اند و هیچ شاخه‌ای Merge نشده است.
