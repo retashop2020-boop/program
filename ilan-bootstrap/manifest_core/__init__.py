@@ -2,6 +2,7 @@
 
 from .artifact_reader import ArtifactReadError, ArtifactReader, VerifiedArtifact
 from .verified_import import VerifiedModuleFinder, VerifiedModuleLoader, VerifiedModuleLoadError
+from .import_policy import ImportPolicyError, VerifiedImportPolicyFinder
 from .activation_gate import (
     RuntimeActivationError,
     RuntimeActivationGate,
@@ -63,6 +64,8 @@ __all__ = [
     "VerifiedModuleFinder",
     "VerifiedModuleLoader",
     "VerifiedModuleLoadError",
+    "ImportPolicyError",
+    "VerifiedImportPolicyFinder",
     "PreflightVerificationError",
     "PythonRuntimePreflight",
     "PythonRuntimePreflightResult",
