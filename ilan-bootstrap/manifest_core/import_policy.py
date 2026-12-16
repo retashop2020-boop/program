@@ -149,7 +149,7 @@ class VerifiedImportPolicyFinder(importlib.abc.MetaPathFinder):
             spec = finder.find_spec(fullname, path, target)
             if spec is not None:
                 return spec
-        spec = importlib.machinery.PathFinder.find_spec(fullname, path, target)
+        spec = importlib.machinery.PathFinder.find_spec(fullname, path if path is not None else self._stdlib_roots, target)
         if spec is None:
             raise ModuleNotFoundError(
                 f"Allowlisted standard-library module {fullname!r} was not found",
@@ -165,7 +165,7 @@ class VerifiedImportPolicyFinder(importlib.abc.MetaPathFinder):
 
     def _find_external(self, fullname: str, path=None, target=None):
         dependency_id = self._external[fullname.split(".", 1)[0]]
-        spec = importlib.machinery.PathFinder.find_spec(fullname, path, target)
+        spec = importlib.machinery.PathFinder.find_spec(fullname, path if path is not None else self._bundle.external_search_paths, target)
         if spec is None:
             raise ModuleNotFoundError(
                 f"Declared external import {fullname!r} was not found",
@@ -174,7 +174,7 @@ class VerifiedImportPolicyFinder(importlib.abc.MetaPathFinder):
         if spec.origin is None or spec.submodule_search_locations is not None and spec.origin is None:
             raise ImportPolicyError(f"External namespace packages are not permitted: {fullname}")
         origin = os.path.realpath(spec.origin)
-        if not self._is_within(origin, (self._bundle.environment_prefix,)):
+        if not self._bundle.external_search_paths or not self._is_within(origin, self._bundle.external_search_paths):
             raise ImportPolicyError(
                 f"External module resolved outside the verified Environment: {fullname}"
             )
