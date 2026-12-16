@@ -22,6 +22,8 @@ class RuntimeActivationLifecycle:
 
     Call install() during single-threaded bootstrap, before worker threads start.
     The lifecycle checks this precondition before consuming the one-use grant.
+    Import this module before Gate authorization so lazy stdlib configuration
+    is already present in the Gate's bootstrap module snapshot.
     """
 
     NEW = "NEW"
