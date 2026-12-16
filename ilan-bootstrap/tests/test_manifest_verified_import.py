@@ -275,8 +275,8 @@ def test_import_policy_blocks_unapproved_finder_fallback():
         assert fallback.called is False
     finally:
         sys.meta_path.remove(fallback)
-        policy.uninstall()
         finder.uninstall()
+        policy.uninstall()
 
 
 def test_external_import_cannot_claim_stdlib_namespace():
