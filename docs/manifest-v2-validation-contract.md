@@ -191,3 +191,49 @@ GitHub Actions با Python 3.10 روی Commit زیر موفق شد:
 
 تا تکمیل Inventory Scanner و Runtime identity verification، اجرای Python Runtime v2 همچنان ممنوع است.
 
+## 9. پیاده‌سازی مستقل Python Runtime Inventory Scanner
+
+در شاخهٔ `feature/manifest-v2-contract` این اجزا اضافه شده‌اند:
+
+- `ilan-bootstrap/manifest_core/inventory_scanner.py`: کلاس‌های `PythonInventoryScanner`، `InventoryScanResult`، `ScannedFile` و `InventoryScanError`.
+- `ilan-bootstrap/tests/test_manifest_inventory_scanner.py`: تست‌های مثبت و منفی مستقل.
+- `manifest_core/__init__.py`: Export API جدید.
+
+### رفتار Scanner
+
+1. ابتدا جفت Manifest و Inventory را با Validator نسخهٔ ۲ اعتبارسنجی می‌کند.
+2. فقط روی POSIX دارای `O_NOFOLLOW` اجرا می‌شود؛ مسیر Environment باید absolute و normalized باشد.
+3. Environment Root و تمام اجزای Scan Root با file descriptor و بدون دنبال‌کردن Symlink باز می‌شوند.
+4. پیمایش دایرکتوری‌ها با file descriptor انجام می‌شود؛ Symlink و ورودی غیر-Regular رد می‌شوند.
+5. هر فایل واقعی باید در Inventory وجود داشته باشد؛ فایل اضافه رد می‌شود.
+6. SHA-256 بایت واقعی هر فایل با Inventory مقایسه می‌شود؛ فایل تغییرکرده رد می‌شود.
+7. در پایان هر فایل Inventory باید مشاهده شده باشد؛ فایل مفقود رد می‌شود.
+8. نتیجه فقط شامل مسیر، Hash، اندازه و Distribution ID متناظر با رکورد Inventory است.
+
+Scanner فایل‌ها را از طریق مسیرهای دوباره‌گشوده‌شده مصرف نمی‌کند؛ خواندن از FDهای بازشده انجام می‌شود. فایل Hard Link به‌خودی‌خود رد نمی‌شود؛ اما نام اضافهٔ آن در Scan Root، چون در Inventory ثبت نشده، باعث رد می‌شود.
+
+### محدودیت مهم مالکیت Distribution
+
+در این نسخه، `distribution_id` از Inventory امضاشده به نتیجه منتقل می‌شود. Scanner ثابت می‌کند که فایل در مسیر مورد انتظار موجود است و بایت‌هایش با Inventory تطابق دارند؛ اما هنوز مالکیت را مستقلاً از فایل‌های `*.dist-info/RECORD` و metadata توزیع اثبات نمی‌کند.
+
+بنابراین **اثبات مستقل مالکیت Distribution هنوز تکمیل نشده است** و باید در مرحلهٔ جداگانه با بررسی RECORD، نام/نسخهٔ Distribution و تطبیق مسیرها انجام شود. نباید صرف تطابق این Scanner را اثبات مالکیت واقعی تلقی کرد.
+
+### آزمون و نتیجهٔ CI
+
+تست‌ها شامل محیط دقیق معتبر، فایل مفقود، تغییر Hash، فایل اضافه، Symlink، FIFO، Scan Root دارای Symlink و مسیر Root نامعتبر هستند.
+
+GitHub Actions با Python 3.10 روی Commit زیر موفق شد:
+
+`ff8124856aaee1fb4dd13074b7a6d516eb7ba535`
+
+- Workflow run: `49787749406`
+- نتیجه: **279 passed in 2.73s**
+
+گزارش CI: https://github.com/retashop2020-boop/program/actions/runs/49787749406
+
+### محدودیت عملیاتی
+
+اسکن، Snapshot اتمیک از کل Environment ایجاد نمی‌کند. برای جلوگیری از تغییر فایل حین اسکن یا بلافاصله پس از آن، Environment باید در تمام مدت اسکن immutable یا تحت قفل انحصاری قابل‌اعتماد باشد و تا زمان مصرف نیز تغییر نکند. Runtime identity verification، اثبات مالکیت از RECORD و اتصال به Finder/Loader هنوز پیاده‌سازی نشده‌اند.
+
+تا تکمیل این مراحل، این Scanner یک مؤلفهٔ مستقل بررسی است و مجوز فعال‌سازی Python Runtime v2 صادر نمی‌کند.
+
