@@ -63,8 +63,7 @@ class RuntimeActivationLifecycle:
     @property
     def installed(self) -> bool:
         return (
-            self._state == self.ACTIVE
-            and self._finder is not None
+            self._finder is not None
             and self._policy is not None
             and self._finder.installed
             and self._policy.installed
