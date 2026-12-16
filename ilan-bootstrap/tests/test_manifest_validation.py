@@ -106,3 +106,29 @@ def test_docker_environment_requires_image_digest():
 def test_parser_validates_manifest_after_loading():
     raw = json.dumps(valid_manifest())
     assert parse_manifest_json(raw)["build_id"] == "build-2026-12-16.1"
+
+
+def test_manifest_rejects_duplicate_artifact_paths():
+    manifest = valid_manifest()
+    manifest["artifacts"].append({
+        "artifact_id": "second",
+        "path": manifest["artifacts"][0]["path"],
+        "sha256": "5" * 64,
+    })
+    manifest["tools"][0]["artifact_ids"].append("second")
+    manifest["dependencies"][0]["artifact_ids"].append("second")
+    with pytest.raises(ManifestValidationError, match="Duplicate artifact path"):
+        validate_manifest(manifest)
+
+
+def test_manifest_rejects_artifact_file_directory_prefix_conflict():
+    manifest = valid_manifest()
+    manifest["artifacts"].append({
+        "artifact_id": "nested",
+        "path": "ilan-bootstrap/main.py/child.py",
+        "sha256": "5" * 64,
+    })
+    manifest["tools"][0]["artifact_ids"].append("nested")
+    manifest["dependencies"][0]["artifact_ids"].append("nested")
+    with pytest.raises(ManifestValidationError, match="directory prefix"):
+        validate_manifest(manifest)
