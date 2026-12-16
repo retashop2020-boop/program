@@ -541,3 +541,23 @@ GitHub Actions با Python 3.10 روی Commit زیر موفق شد:
 ### 15.6. مرز تغییرات
 
 این مرحله فقط Import Policy مستقل را اضافه می‌کند. `main.py`، Startup، Runtime تولیدی، کلیدها و venv واقعی تغییر نکردند؛ Policy یا Finder در مسیر تولید نصب نشده‌اند و هیچ شاخه‌ای Merge نشده است.
+
+
+### 15.7. Bootstrap baseline و تصمیم نهایی برای انواع Import
+
+Gate هنگام صدور `VerifiedRuntimeBundle` یک Snapshot immutable از Mapping فعلی `sys.modules` در فیلد `bootstrap_modules` ثبت می‌کند. این Snapshot، نام‌ها و هویت Object ماژول‌های حاضر در لحظهٔ صدور را نگه می‌دارد؛ کپی عمیق یا تضمین immutable بودن State داخلی ماژول‌ها نیست.
+
+هنگام نصب Policy:
+
+- هر Entry ثبت‌شده باید همچنان دقیقاً به همان Object در `sys.modules` اشاره کند؛ حذف یا جایگزینی هر Entry باعث رد نصب می‌شود.
+- هر Module تازه‌واردشده پس از صدور Gate، اگر در Namespaceهای شناخته‌شدهٔ Standard Library، Ilan یا External Dependency باشد، باعث رد نصب می‌شود. در نتیجه فاصلهٔ Gate تا نصب Policy نمی‌تواند بی‌صدا یک نسخهٔ دیگر از این Namespaceها را وارد Cache کند.
+- این baseline یک **مرز اعتماد Bootstrap** است: تمام ماژول‌های حاضر در Snapshot از قبل در Process بارگذاری شده‌اند و هویت آن‌ها در زمان Handoff حفظ می‌شود. سلامت کد یا State داخلی آن‌ها را اثبات نمی‌کند. بنابراین Gate باید پیش از اجرای کد غیرقابل‌اعتماد و در Process تحت کنترل اجرا شود. این مکانیزم Sandbox یا دفاع در برابر کد مخربِ از قبل اجراشده نیست.
+
+### 15.8. دامنهٔ Standard Library و انواع پشتیبانی‌نشده
+
+- مجوز هر نام Top-level در `stdlib_allowlist`، کل زیردرخت آن را نیز مجاز می‌کند؛ از جمله زیرماژول‌های داخلی/خصوصی که ممکن است برای اجرای همان Package لازم باشند. این مجوز به معنای مجاز بودن نام‌های Top-level دیگر نیست.
+- تمام زیرماژول‌ها همچنان باید از ریشه‌های Standard Library یا مسیر Extension متعلق به همان Interpreter resolve شوند؛ Origin خارج از این ریشه‌ها و Namespace Package رد می‌شود.
+- External Dependency در این نسخه فقط Package/Moduleهای Pure-Python با فایل‌های `.py` و مالکیت Inventory تأییدشده را پشتیبانی می‌کند. Extensionهای باینری `.so` و `.pyd` عمداً پشتیبانی نمی‌شوند و پیش از Load رد می‌شوند.
+- External Namespace Packageها نیز رد می‌شوند؛ Package خارجی باید مرز مالکیت روشن و فایل `__init__.py` ثبت‌شده داشته باشد. پشتیبانی احتمالی از Native Extension یا Namespace Package نیازمند قرارداد جداگانه برای مالکیت، Hash، بارگذاری و جلوگیری از Fallback است.
+
+آزمون‌های جدید، جایگزینی ماژول Bootstrap، تزریق ماژول Standard Library بین صدور Gate و نصب Policy، رد External Namespace Package و رد Extension باینری را پوشش می‌دهند. نتیجهٔ CI برای این تغییرات هنوز در انتظار اجرای Workflow روی Commit نهایی است.
