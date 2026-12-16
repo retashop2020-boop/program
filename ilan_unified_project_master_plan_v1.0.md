@@ -6079,3 +6079,32 @@ GitHub Actions با Python 3.10 روی Head فعلی PR شمارهٔ ۹ موفق
 - این نتیجه ساخت و اعتبارسنجی رمزنگاری‌شدهٔ یک Release در Staging را اثبات می‌کند؛ نصب یا فعال‌سازی در Runtime عملیاتی، انتشار عمومی و آزمون Rollback را اثبات نمی‌کند.
 - Preview و Inventory مبدأ حفظ شدند. Runtime فعال، venv اصلی، main.py، Startup و Relay تغییر نکردند.
 - PR #10 در شاخهٔ feature/manifest-v2-release-builder همچنان Open و Draft باقی می‌ماند؛ هیچ Merge یا انتشار Production انجام نشده است.
+
+
+### ۱۷.۸۳.۱۸. ممیزی نهایی ساختار، مجوزها و هش‌های Release ــ ۱۶ دسامبر ۲۰۲۶
+
+پس از ساخت Release امضاشده، ممیزی نهایی فقط‌خواندنی روی مسیر `release-staging-direct/releases/ilan-staging-direct-release-20261216` انجام شد. این بررسی هیچ فایلی را تغییر نداد.
+
+**ساختار و نوع فایل‌ها:**
+- درخت Release شامل پوشه‌های اصلی، `inventory` و `wheelhouse`، به‌همراه `manifest.json` و `manifest.sig` است.
+- دقیقاً ۱۴ فایل Regular وجود دارد: Manifest، Signature، یک Runtime Inventory و ۱۱ Wheel.
+- جست‌وجوی بازگشتی با `find -type l` هیچ Symlinkای پیدا نکرد.
+- اندازهٔ Signature برابر ۸۸ بایت و اندازهٔ Inventory برابر ۹۵٬۸۳۰ بایت مشاهده شد.
+
+**مالکیت و مجوزها:**
+- مالک و گروه پوشه‌ها و فایل‌های بررسی‌شده `zardakh:zardakh` است.
+- مجوز پوشهٔ ریشهٔ Release برابر `700` است.
+- مجوز `manifest.json`، `manifest.sig`، `inventory/python-runtime.json` و هر ۱۱ Wheel برابر `644` مشاهده شد؛ بنابراین فایل‌ها برای کاربران محلی دیگر قابل خواندن‌اند، اما نوشتن برای گروه و سایر کاربران مجاز نیست.
+- محدودسازی خواندن فایل‌ها به مالک، در صورت نیاز سیاست Staging، تصمیمی جداگانه است و در این ممیزی هیچ تغییری اعمال نشد.
+
+**تطبیق هش Artifactها:**
+- SHA-256 خام هر ۱۱ Wheel و فایل `inventory/python-runtime.json` با مقدار متناظر در Manifest نهایی برابر بود: **۱۲ از ۱۲ MATCH**.
+- SHA-256 فایل Manifest نهایی: `a569cd7378c4b9e7f8deddb89182ee4fb6c01fd68e3695dc3e1d8d31a462e8a0`.
+- SHA-256 فایل Signature: `126a9dbb776a7a833f8af76f30b56bb5107c22a9ea789acc7be422ab783f58cd`.
+- خروجی نهایی بررسی: `ALL_ARTIFACT_HASHES_MATCH True`.
+
+**جمع‌بندی و مرز اعتبار:**
+- ساختار، تعداد فایل‌ها، نبود Symlink، مالکیت و مجوزهای مشاهده‌شده و تطبیق هش ۱۲ Artifact تأیید شدند.
+- این ممیزی همراه با نتیجهٔ قبلی `FRESH_PROCESS_VERIFY PASS` شواهد ساخت و صحت Release امضاشده در Staging را تکمیل می‌کند؛ اما نصب، Rollback، فعال‌سازی Runtime عملیاتی یا انتشار Production را تأیید نمی‌کند.
+- هیچ تغییری در Release، کلید خصوصی، Trust، venv اصلی، Runtime فعال، `main.py`، Startup یا Relay انجام نشد.
+- PR #10 همچنان در شاخهٔ `feature/manifest-v2-release-builder` و در وضعیت Open/Draft و Merge‌نشده نگه داشته می‌شود؛ این ثبت مستندات مجوز Merge یا Rollout نیست.
