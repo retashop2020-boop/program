@@ -6,7 +6,6 @@ import re
 import sys
 from threading import RLock
 from types import ModuleType
-from typing import Optional
 
 from .activation_gate import RuntimeActivationError, VerifiedRuntimeBundle
 
