@@ -5998,3 +5998,24 @@ GitHub Actions با Python 3.10 روی Head فعلی PR شمارهٔ ۹ موفق
 **گام بعدی:** همگام‌سازی محیط محلی با Head موفق CI، سپس اجرای Inventory Producer و DistributionOwnershipVerifier روی `release-staging-direct` با فهرست دقیق Distributionها و Scan Rootهای واقعی. تا موفقیت هر دو مرحله، تولید کلید خصوصی واقعی و Release امضاشده متوقف است.
 
 **مرز ایمنی:** هیچ تغییر در venv اصلی، Runtime فعال، `main.py`، Startup، Relay یا کلید خصوصی انجام نشده است. پوشه‌های Staging خارج از Git باقی می‌مانند.
+
+
+### ۱۷.۸۳.۱۵. تفکیک مالکیت وابستگی‌های Runtime و Tool ــ ۱۶ دسامبر ۲۰۲۶
+
+برای پشتیبانی از Release محیط Python بدون ساخت Tool صوری، قرارداد Manifest v2 در شاخهٔ PR #10 به‌صورت افزایشی گسترش یافت:
+
+- فیلد اختیاری `python_runtime.runtime_dependency_ids` وابستگی‌های مشترک سطح Runtime را با شناسهٔ External Dependency مشخص می‌کند. اختیاری‌بودن آن، سازگاری Manifestهای v2 قبلی را حفظ می‌کند.
+- وابستگی‌های اختصاصی هر Tool همچنان در `dependencies[].external_dependency_ids` باقی می‌مانند.
+- هر External Dependency باید دقیقاً در یکی از دو Scope سطح Runtime یا Tool ارجاع شود؛ ارجاع ناشناخته، ارجاع هم‌زمان در هر دو Scope و وابستگی بدون مالک با کد `DEP-003` رد می‌شوند.
+- Builder فهرست Runtime Dependency را از ورودی صریح دریافت و مرتب می‌کند؛ برای Release دارای وابستگی‌های Runtime و بدون Tool، آرایه‌های `tools` و `dependencies` می‌توانند خالی باشند.
+- `compute_shared_runtime_fingerprint` اکنون Wheel/نسخه/هویت وابستگی‌های Runtime و وابستگی‌های اختصاصی Tool را نیز در Fingerprint اجرای Tool وارد می‌کند. مسیر Fingerprint برای Manifest v1 همچنان Validator نسخهٔ ۱ را نگه می‌دارد و Manifest v2 را با Validator نسخهٔ ۲ می‌سنجد.
+
+**آزمون‌ها:** تست‌های جدید برای Release بدون Tool، ارجاع Runtime نامعتبر، Scope تکراری، External Dependency بدون مالک و تغییر Fingerprint در اثر تغییر Wheelهای Runtime و Tool افزوده شدند.
+
+**CI:** GitHub Actions روی Commit `da37b53526cfaf424e23418c7f86fc6808bba1e6`، Workflow «Ilan Bootstrap Tests»، Job `pytest` با نتیجهٔ **Success** پایان یافت. این نتیجه، آزمون کامل شاخه را برای همین Commit تأیید می‌کند.
+
+**وضعیت PR:** PR #10 همچنان Open و Draft است و Merge نشده است. این تغییر فقط Schema/Builder/Validator/Fingerprint و تست‌ها را در شاخهٔ توسعه دربرمی‌گیرد.
+
+**گام بعدی:** ساخت Manifest Staging با قرار دادن تمام وابستگی‌های مشترک واقعاً نصب‌شده در `runtime_dependency_ids` و اجرای مجدد `DistributionOwnershipVerifier` روی همان محیط. تا عبور مستقل Producer و Verifier، کلید خصوصی واقعی و Release امضاشده تولید نمی‌شوند.
+
+**مرز ایمنی:** Manifest v1، `main.py`، Startup، Relay، Runtime فعال، venv اصلی و کلیدها تغییر نکرده‌اند. هیچ Merge یا فعال‌سازی Production انجام نشده است.
