@@ -1,6 +1,6 @@
 # نقشهٔ راه یکپارچهٔ پروژهٔ Igor–Ilan
 
-**نسخه:** 3.43  
+**نسخه:** 3.44  
 **تاریخ:** ۱۶ دسامبر ۲۰۲۶  
 **وضعیت:** مرجع یکپارچهٔ پروژه؛ ترکیب نقشهٔ اجرایی میزکار ایلان و یادداشت اکتشافی هسته و حافظهٔ Igor  
 **مالک پروژه و تصمیم‌گیر نهایی:** کاربر  
@@ -5612,3 +5612,71 @@ GitHub Actions با Python 3.10 روی Commit زیر موفق شد:
 **مرز تغییرات:** Manifest v1، Release Verifier v1، Release Assembler v1، `main.py`، Runtime فعال، Finder/Loader، کلیدها و venv واقعی تغییر نکردند. هیچ شاخه‌ای Merge نشده است.
 
 **گام بعدی پیشنهادی:** پیاده‌سازی مستقل VerifiedModuleFinder و VerifiedModuleLoader بر پایهٔ `VerifiedRuntimeBundle`؛ پیش از نصب Finder، بررسی تعارض نام‌های رزروشده و `sys.modules`، جلوگیری از Fallback برای Namespaceهای Ilan، و بارگذاری فقط از بایت‌های Bundle. نصب Finder باید یک API صریح و جداگانه باشد و در این مرحله هنوز به `main.py` یا مسیر تولید وصل نشود.
+
+
+## ۱۷.۸۰. پیاده‌سازی VerifiedModuleFinder و VerifiedModuleLoader ــ ۱۶ دسامبر ۲۰۲۶
+
+### ۱۷.۸۰.۱. اجزا و API
+
+در شاخهٔ مستقل `feature/manifest-v2-contract` اضافه شد:
+
+- `ilan-bootstrap/manifest_core/verified_import.py`
+- `ilan-bootstrap/tests/test_manifest_verified_import.py`
+- توسعهٔ `VerifiedRuntimeBundle` در `activation_gate.py` برای ثبت immutable نوع Module/Package.
+- Export عمومی `VerifiedModuleFinder`، `VerifiedModuleLoader` و `VerifiedModuleLoadError` از `manifest_core/__init__.py`.
+- تکمیل `docs/manifest-v2-validation-contract.md`.
+
+APIها:
+
+- `VerifiedModuleFinder(bundle).check_conflicts()`
+- `VerifiedModuleFinder(bundle).install()`
+- `VerifiedModuleFinder(bundle).uninstall()`
+- `VerifiedModuleLoader(bundle)`
+
+### ۱۷.۸۰.۲. قرارداد Finder
+
+1. Finder فقط Moduleهای ثبت‌شده در `VerifiedRuntimeBundle.module_artifacts` را می‌پذیرد.
+2. Top-level namespaceهای Ilan موجود در Bundle رزرو می‌شوند؛ نام اعلام‌نشده درون Namespace رزروشده با `ModuleNotFoundError` رد می‌شود و به Finderهای عادی بعدی واگذار نمی‌شود.
+3. پیش از نصب، هر تعارض با `sys.modules` برای Namespace رزروشده رد می‌شود.
+4. Finder در ابتدای `sys.meta_path` نصب می‌شود؛ این مرحله `sys.path` یا `sys.path_hooks` را تغییر نمی‌دهد.
+5. هر Parent تو‌در‌تو باید Package اعلام‌شده باشد؛ Namespace Package پشتیبانی نمی‌شود.
+6. نصب و حذف Finder فقط همان Instance را مدیریت می‌کند و تعارض با Finder تأییدشدهٔ دیگری برای Namespace مشترک رد می‌شود.
+
+### ۱۷.۸۰.۳. قرارداد Loader و تمامیت بایت‌ها
+
+- Loader فقط `VerifiedRuntimeBundle.read_module()` را مصرف می‌کند.
+- بایت‌ها مستقیماً با `compile()` کامپایل و اجرا می‌شوند؛ هیچ `SourceFileLoader`، مسیر Release یا بازخوانی فایل‌سیستمی استفاده نمی‌شود.
+- Origin منطقی Module به شکل `verified://<build_id>/<artifact_id>` ثبت می‌شود.
+- Packageها با `submodule_search_locations=[]` تعریف می‌شوند تا Relative Import همچنان از Finder کنترل‌شده عبور کند.
+- شکست اجرای Module تابع رفتار استاندارد import machinery است؛ Loader ورودی‌های نامرتبط `sys.modules` را حذف نمی‌کند.
+- Resourceها از API بایت‌محور Bundle دریافت می‌شوند؛ در این مرحله مسیر فایل‌محور برای Resource ایجاد نشده است.
+
+### ۱۷.۸۰.۴. Gate-issued Bundle
+
+ساخت مستقیم `VerifiedRuntimeBundle` بدون Authority داخلی Activation Gate رد می‌شود. `RuntimeActivationGate` تنها صادرکنندهٔ Bundle است و Loader فقط Bundle صادرشده از Gate را می‌پذیرد. این کنترل مسیر عادی جعل Bundle را می‌بندد؛ اما در برابر کد مخربی که از قبل در همان Process اجرا شده باشد، Sandbox ایجاد نمی‌کند.
+
+### ۱۷.۸۰.۵. آزمون و CI
+
+آزمون‌ها بارگذاری بایت‌های دقیق Bundle، Origin منطقی، Relative Import، جلوگیری از Fallback برای نام اعلام‌نشده، تعارض `sys.modules`، الزام Parent Package، پاک‌سازی Import ناموفق، Uninstall محدود به Finder خود و Gate-issued Bundle provenance را بررسی می‌کنند.
+
+GitHub Actions با Python 3.10 روی Commit زیر موفق شد:
+
+`36f83476187679f919a0abfd1bdb683d4a732ee0`
+
+- Workflow run: `49793608691`
+- نتیجه: **326 passed in 2.86s**
+
+گزارش: https://github.com/retashop2020-boop/program/actions/runs/49793608691
+
+### ۱۷.۸۰.۶. محدودیت‌ها و مرز تغییر
+
+- Finder/Loader هنوز به `main.py`، Startup یا Runtime تولیدی متصل و نصب نشده‌اند.
+- هیچ Module واقعی Ilan، کلید تولیدی یا Environment واقعی فعال نشده است.
+- این مرحله Import Policy کامل برای Standard Library و External Dependencies یا محدودسازی جامع تمام Hookهای Import را پیاده نمی‌کند؛ فقط Namespaceهای Ilan را مدیریت می‌کند.
+- دست‌کاری عمدی `sys.modules` یا `sys.meta_path` توسط کدی که از قبل کنترل همان Process را دارد، خارج از تضمین این Finder است.
+- این معماری کنترل تمامیت و مرز اعتماد است، نه Sandbox. برای اجرای کد غیرقابل‌اعتماد، Process/Container isolation مستقل لازم خواهد بود.
+- Release و Environment باید در بازهٔ Verify تا مصرف immutable یا تحت قفل انحصاری قابل‌اعتماد باقی بمانند.
+
+**مرز تغییرات:** Manifest v1، Release Verifier v1، Release Assembler v1، `main.py`، Runtime فعال، کلیدها و venv واقعی تغییر نکردند. هیچ شاخه‌ای Merge نشده است.
+
+**گام بعدی پیشنهادی:** طراحی و پیاده‌سازی Import Policy مستقل برای سه منبع Ilan، Standard Library و External Dependencies؛ شامل کنترل allowlist، تشخیص تعارض Namespace، سیاست `sys.meta_path` و رفتار fail-closed. این مرحله نیز باید بدون اتصال به `main.py` باقی بماند.
