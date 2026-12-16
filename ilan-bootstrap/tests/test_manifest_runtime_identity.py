@@ -68,7 +68,12 @@ def test_verifier_rejects_each_identity_mismatch(monkeypatch, field):
         sys_platform="linux", machine="x86_64", soabi="cpython-310-x86_64-linux-gnu",
     )
     expected = actual.as_dict()
-    expected[field] = "different-value"
+    if field == "implementation":
+        actual = PythonRuntimeIdentity(**{**actual.as_dict(), field: "PyPy"})
+    elif field == "version":
+        expected[field] = "3.11.0"
+    else:
+        expected[field] = "different-value"
     monkeypatch.setattr(identity_module, "_current_python_identity", lambda: actual)
     with pytest.raises(RuntimeIdentityError) as error:
         RuntimeIdentityVerifier().verify(valid_manifest(expected))
