@@ -183,7 +183,7 @@ def test_verifier_rejects_recorded_bytecode_outside_cache_without_hash_or_size(t
     target.write_bytes(b"compiled bytecode")
     record = root / site / "jsonschema-4.25.1.dist-info/RECORD"
     with record.open("a", encoding="utf-8", newline="") as stream:
-        csv.writer(stream, lineterminator="\\n").writerow(
+        csv.writer(stream, lineterminator="\n").writerow(
             ["jsonschema/__init__.pyc", "", ""]
         )
     inventory["files"].append({
