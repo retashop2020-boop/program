@@ -16,7 +16,7 @@
         "properties": {
           "key_id": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"},
           "algorithm": {"const": "Ed25519"},
-          "public_key": {"type": "string", "pattern": "^[A-Za-z0-9+/]{43}=$"},
+          "public_key": {"type": "string", "pattern": "^[A-Za-z0-9+/]*={0,2}$"},
           "status": {"enum": ["active", "revoked"]},
           "valid_from": {"type": "string", "format": "date-time", "pattern": "Z$"},
           "valid_until": {"type": ["string", "null"], "format": "date-time"}
