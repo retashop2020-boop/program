@@ -94,6 +94,8 @@ def create_release(root):
                 "sys_platform": "linux",
                 "machine": "x86_64",
                 "soabi": "cpython-310-x86_64-linux-gnu",
+                "executable": "/opt/ilan/.venv/bin/python3.10",
+                "prefix": "/opt/ilan/.venv",
             },
             "stdlib_allowlist": ["json", "pathlib"],
             "modules": [{
