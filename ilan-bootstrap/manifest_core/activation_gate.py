@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from threading import Lock
+import sys
 from types import MappingProxyType
 from typing import Mapping
 
@@ -34,6 +35,7 @@ class VerifiedRuntimeBundle:
     external_file_hashes: Mapping[str, tuple[str, str]] = field(default_factory=dict)
     environment_prefix: str = ""
     external_search_paths: tuple[str, ...] = ()
+    bootstrap_modules: Mapping[str, object] = field(default_factory=dict)
     _authority: object = field(default=None, repr=False, compare=False)
 
     def __post_init__(self):
@@ -166,6 +168,7 @@ class RuntimeActivationGate:
                 preflight.runtime_identity.identity.prefix.rstrip("/") + "/" + root
                 for root in preflight.inventory_scan.scanned_roots
             ),
+            bootstrap_modules=MappingProxyType(dict(sys.modules)),
             _authority=_BUNDLE_AUTHORITY,
         )
         return RuntimeActivationGrant(bundle, _authority=_GRANT_AUTHORITY)
