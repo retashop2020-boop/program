@@ -1,6 +1,6 @@
 # نقشهٔ راه یکپارچهٔ پروژهٔ Igor–Ilan
 
-**نسخه:** 3.40  
+**نسخه:** 3.41  
 **تاریخ:** ۱۶ دسامبر ۲۰۲۶  
 **وضعیت:** مرجع یکپارچهٔ پروژه؛ ترکیب نقشهٔ اجرایی میزکار ایلان و یادداشت اکتشافی هسته و حافظهٔ Igor  
 **مالک پروژه و تصمیم‌گیر نهایی:** کاربر  
@@ -5435,4 +5435,57 @@ GitHub Actions با Python 3.10 روی Commit زیر موفق شد:
 **مرز تغییرات:** Manifest v1، Release Verifier v1، Release Assembler v1، `main.py`، Runtime، Finder/Loader، کلیدها و محیط مجازی تغییر نکردند. هیچ شاخه‌ای Merge نشده است.
 
 **گام بعدی:** Runtime Identity Verification مستقل؛ تطبیق هویت Interpreter واقعی با هویت امضاشدهٔ Python Runtime شامل implementation، version، cache_tag، sys_platform، machine و SOABI؛ سپس طراحی ترتیب اتصال کنترل‌شده به Runtime.
+
+## ۱۷.۷۷. پیاده‌سازی مستقل Python Runtime Identity Verification ــ ۱۶ دسامبر ۲۰۲۶
+
+### ۱۷.۷۷.۱. اجزا و API
+
+در شاخهٔ مستقل `feature/manifest-v2-contract` اضافه شد:
+
+- `ilan-bootstrap/manifest_core/runtime_identity.py`
+- `ilan-bootstrap/tests/test_manifest_runtime_identity.py`
+- Export API از `manifest_core/__init__.py`
+
+API:
+
+`RuntimeIdentityVerifier.verify(manifest)`
+
+### ۱۷.۷۷.۲. هویت Interpreter
+
+پس از اعتبارسنجی Manifest v2، هویت Interpreter جاری مستقیماً از این منابع خوانده می‌شود:
+
+| فیلد | منبع |
+|---|---|
+| implementation | `platform.python_implementation()` |
+| version | `platform.python_version()` |
+| cache_tag | `sys.implementation.cache_tag` |
+| sys_platform | `sys.platform` |
+| machine | `platform.machine()` |
+| soabi | `sysconfig.get_config_var("SOABI")` |
+
+هر شش مقدار باید دقیقاً با `python_runtime.identity` در Manifest برابر باشند. مقدار مفقود یا اختلاف، Verification را متوقف می‌کند و همهٔ اختلاف‌ها در خطا گزارش می‌شوند. نتیجهٔ موفق شامل Runtime ID، Environment ID و Snapshot immutable هویت است.
+
+### ۱۷.۷۷.۳. آزمون و CI
+
+تست تطبیق کامل، اختلاف مستقل هر شش فیلد، چند اختلاف هم‌زمان، Manifest نامعتبر و SOABI مفقود را پوشش می‌دهد.
+
+GitHub Actions با Python 3.10 روی Commit زیر موفق شد:
+
+`39b51a7e60b3467b1e12c4f85214b95653405e05`
+
+- Workflow run: `49789117036`
+- نتیجه: **295 passed in 2.18s**
+
+گزارش: https://github.com/retashop2020-boop/program/actions/runs/49789117036
+
+### ۱۷.۷۷.۴. محدودیت‌ها و مرز تغییر
+
+- تابع باید با Manifestای فراخوانی شود که قبلاً Release Verifier v2 امضای آن را تأیید کرده باشد؛ Schema validation جایگزین امضای دیجیتال نیست.
+- پیاده‌سازی فعلی فقط CPython را پشتیبانی می‌کند.
+- این مرحله هویت Interpreter جاری را بررسی می‌کند؛ مسیر executable یا prefix را به Environment مورد انتظار متصل نمی‌کند و جایگزین Inventory Scan یا Distribution Ownership Verification نیست.
+- Runtime، Finder/Loader، Interpreter و محیط مجازی فعال یا تغییر داده نشده‌اند.
+
+**مرز تغییرات:** Manifest v1، Release Verifier v1، Release Assembler v1، `main.py`، Runtime، Finder/Loader، کلیدها و محیط مجازی تغییر نکردند. هیچ شاخه‌ای Merge نشده است.
+
+**گام بعدی پیشنهادی:** طراحی و پیاده‌سازی یک Preflight Orchestrator مستقل که ترتیب Release Verification، Runtime Identity، Inventory Scan و Distribution Ownership را بدون فعال‌سازی Runtime اجرا کند؛ سپس قرارداد اتصال آن به Runtime/Finder/Loader را جداگانه بررسی کنیم.
 
