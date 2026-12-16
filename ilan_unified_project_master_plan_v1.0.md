@@ -1,6 +1,6 @@
 # نقشهٔ راه یکپارچهٔ پروژهٔ Igor–Ilan
 
-**نسخه:** 3.50  
+**نسخه:** 3.51  
 **تاریخ:** ۱۶ دسامبر ۲۰۲۶  
 **وضعیت:** مرجع یکپارچهٔ پروژه؛ ترکیب نقشهٔ اجرایی میزکار ایلان و یادداشت اکتشافی هسته و حافظهٔ Igor  
 **مالک پروژه و تصمیم‌گیر نهایی:** کاربر  
@@ -6140,3 +6140,18 @@ GitHub Actions با Python 3.10 روی Head فعلی PR شمارهٔ ۹ موفق
 **تصمیم عملی:** Release موجود در Staging به‌دلیل این اختلاف بازسازی یا دوباره امضا نمی‌شود؛ نتیجهٔ موفق `ReleaseVerifierV2` همچنان معتبر و محدود به همان بسته است. وضعیت بسته همچنان `staging preview` است و هیچ ادعای نصب، Rollback، فعال‌سازی Production یا انتشار عمومی مطرح نیست.
 
 **مرز ایمنی:** فقط همین سند در شاخهٔ `feature/manifest-v2-release-builder` به‌روزرسانی می‌شود. PR #10 همچنان Open/Draft و Merge‌نشده می‌ماند؛ Release، Staging، کلید خصوصی، Trust و Runtime فعال تغییر نمی‌کنند.
+
+
+### ۱۷.۸۳.۲۱. ردیابی قطعی منشأ source_commit و بررسی GitHub ــ ۱۶ دسامبر ۲۰۲۶
+
+ابهام بخش ۱۷.۸۳.۲۰ با بازیابی فرمان واقعی ساخت Preview از سابقهٔ اجرای همان مرحله برطرف شد:
+
+- در ساخت Preview، ورودی `spec["source_commit"]` صریحاً با اجرای `subprocess.check_output(["git", "-C", "/home/zardakh/ilan-lab", "rev-parse", "HEAD"], text=True).strip()` تعیین شده بود؛ بنابراین مقدار از HEAD مخزن Git ریشهٔ `/home/zardakh/ilan-lab` در زمان ساخت خوانده شده است، نه از HEAD پوشهٔ ماژول Builder، مقدار ثابت یا Manifest قبلی.
+- خروجی ثبت‌شدهٔ همان اجرا `37d98db758c6612e81bdf4b538a3cc1a145ed1e5` بود. این Commit در تاریخچهٔ همان مخزن معتبر است و عنوان آن `Document runtime dependency ownership in Manifest v2` است.
+- بررسی محلی `git merge-base --is-ancestor 37d98db... ca66884` با کد خروج صفر پایان یافت؛ پس Commit زمان ساخت، جدّ Commit بعدی `ca66884` است. این ترتیب با ثبت Release از سورس موجود در زمان ساخت و سپس اصلاح Bytecode Cache در Builder سازگار است.
+- Preview با `ManifestV2Builder().build(spec, collected, inv)` ساخته شد. Manifest نهایی Release امضاشده بعداً از همان Preview بازسازی شد و طبق ثبت مرحلهٔ Assembler، به‌جز `signing.key_id` با آن برابر بود؛ در نتیجه `source_commit` در Release امضاشده همان شناسهٔ زمان ساخت Preview را حفظ کرده است.
+- **مرز ادعا:** اکنون منشأ و روش تعیین مقدار فیلد قطعی است. این فیلد شناسهٔ Git HEAD مخزن سورس در زمان ساخت Preview را ثبت می‌کند؛ به‌تنهایی گواهی مستقلِ بازتولیدپذیری Wheelها از سورس یا منشأ تک‌تک بایت‌های محیط نصب‌شده نیست.
+
+**بررسی GitHub:** پس از ثبت بخش ۱۷.۸۳.۲۰، Commit مستندات `45769b1c46c0ceb69cd222b4c273d0c8685eeb4f` روی Head شاخهٔ PR #10 قرار داشت. GitHub Actions، Job `pytest` را روی همین Head با نتیجهٔ **Success** در Run `49888775871` تکمیل کرد. وضعیت PR #10 هنگام بررسی: Open، Draft، Mergeable و Merge‌نشده.
+
+**نتیجه و مرز ایمنی:** ابهام منشأ `source_commit` رفع شد؛ نیازی به بازسازی یا امضای مجدد Release موجود صرفاً به‌دلیل اختلاف شناسه‌ها نیست. Release همچنان فقط یک بستهٔ Staging تأییدشده است، نه Production Release. هیچ Merge، نصب، Rollback یا فعال‌سازی Runtime انجام نشد و Staging، کلید خصوصی، Trust و Runtime فعال دست‌نخورده ماندند.
