@@ -49,10 +49,10 @@ def make_bundle(prefix=None):
         release_path="/unused", manifest=manifest, inventory={},
         manifest_sha256="a" * 64, signature_sha256="b" * 64,
         artifacts={
-            "root": SimpleNamespace(content=b"VALUE = 41\\n"),
-            "package": SimpleNamespace(content=b"from .child import VALUE as CHILD_VALUE\\nVALUE = CHILD_VALUE + 1\\n"),
-            "child": SimpleNamespace(content=b"VALUE = 41\\n"),
-            "broken": SimpleNamespace(content=b"raise RuntimeError('execution failed')\\n"),
+            "root": SimpleNamespace(content=b"VALUE = 41\n"),
+            "package": SimpleNamespace(content=b"from .child import VALUE as CHILD_VALUE\nVALUE = CHILD_VALUE + 1\n"),
+            "child": SimpleNamespace(content=b"VALUE = 41\n"),
+            "broken": SimpleNamespace(content=b"raise RuntimeError('execution failed')\n"),
         },
         files=("manifest.json", "manifest.sig"),
     )
