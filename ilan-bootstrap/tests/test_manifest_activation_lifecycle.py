@@ -155,3 +155,55 @@ def test_lifecycle_rejects_non_main_thread_or_multithreaded_bootstrap(monkeypatc
         lifecycle.install()
 
     assert lifecycle.state == lifecycle.NEW
+
+
+@pytest.mark.parametrize(
+    ("stuck_hook", "expected_hook"),
+    [
+        ("finder", "VerifiedModuleFinder"),
+        ("policy", "VerifiedImportPolicyFinder"),
+    ],
+)
+def test_rollback_detects_uninstall_that_returns_without_removing_hook(
+    monkeypatch, stuck_hook, expected_hook
+):
+    grant, _ = make_grant()
+
+    def install_policy_then_fail(self):
+        sys.meta_path.insert(0, self)
+        raise RuntimeError("controlled policy failure after insertion")
+
+    monkeypatch.setattr(VerifiedImportPolicyFinder, "install", install_policy_then_fail)
+
+    if stuck_hook == "finder":
+        def leave_finder_installed(self):
+            return None
+
+        monkeypatch.setattr(VerifiedModuleFinder, "uninstall", leave_finder_installed)
+    else:
+        def leave_policy_installed(self):
+            return None
+
+        monkeypatch.setattr(VerifiedImportPolicyFinder, "uninstall", leave_policy_installed)
+
+    lifecycle = RuntimeActivationLifecycle(grant)
+    try:
+        with pytest.raises(
+            RuntimeActivationLifecycleError,
+            match="rollback was incomplete",
+        ) as raised:
+            lifecycle.install()
+
+        assert expected_hook in str(raised.value)
+        assert lifecycle.state == lifecycle.FAILED_CLOSED
+        if stuck_hook == "finder":
+            assert lifecycle.finder in sys.meta_path
+            assert lifecycle.policy in sys.meta_path
+        else:
+            assert lifecycle.finder not in sys.meta_path
+            assert lifecycle.policy in sys.meta_path
+    finally:
+        if lifecycle.finder is not None:
+            sys.meta_path[:] = [item for item in sys.meta_path if item is not lifecycle.finder]
+        if lifecycle.policy is not None:
+            sys.meta_path[:] = [item for item in sys.meta_path if item is not lifecycle.policy]
