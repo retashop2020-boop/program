@@ -148,3 +148,49 @@ def test_inventory_producer_rejects_unrecorded_bytecode_outside_cache_directory(
             [{"dependency_id": "dep-demo", "distribution_name": "demo", "version": "1.0"}],
             [site],
         )
+
+
+def test_inventory_producer_includes_exact_record_owned_file_outside_scan_root(tmp_path):
+    root = tmp_path / "venv"
+    site = create_environment(root)
+    script = root / "bin/demo-script"
+    script.parent.mkdir(parents=True)
+    script.write_bytes(b"console script")
+    record = root / site / "demo-1.0.dist-info/RECORD"
+    with record.open("a", encoding="utf-8", newline="") as stream:
+        csv.writer(stream, lineterminator="\\n").writerow(
+            ["../../../bin/demo-script", digest_for_test(b"console script"), "14"]
+        )
+    inventory = PythonInventoryProducer().produce(
+        root, "python-main",
+        [{"dependency_id": "dep-demo", "distribution_name": "demo", "version": "1.0"}],
+        [site],
+    )
+    item = next(item for item in inventory["files"] if item["path"] == "bin/demo-script")
+    assert item["sha256"] == hashlib.sha256(b"console script").hexdigest()
+
+
+def digest_for_test(raw):
+    encoded = base64.urlsafe_b64encode(hashlib.sha256(raw).digest()).decode().rstrip("=")
+    return "sha256=" + encoded
+
+
+def test_inventory_producer_rejects_symlink_for_exact_external_record_path(tmp_path):
+    root = tmp_path / "venv"
+    site = create_environment(root)
+    target = root / "outside-target"
+    target.write_bytes(b"console script")
+    script = root / "bin/demo-script"
+    script.parent.mkdir(parents=True)
+    script.symlink_to(target)
+    record = root / site / "demo-1.0.dist-info/RECORD"
+    with record.open("a", encoding="utf-8", newline="") as stream:
+        csv.writer(stream, lineterminator="\\n").writerow(
+            ["../../../bin/demo-script", digest_for_test(b"console script"), "14"]
+        )
+    with pytest.raises(InventoryProductionError, match="cannot verify RECORD path"):
+        PythonInventoryProducer().produce(
+            root, "python-main",
+            [{"dependency_id": "dep-demo", "distribution_name": "demo", "version": "1.0"}],
+            [site],
+        )
