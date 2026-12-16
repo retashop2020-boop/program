@@ -72,7 +72,7 @@ def test_inventory_producer_rejects_record_path_outside_scan_root(tmp_path):
     root = tmp_path / "venv"
     site = create_environment(root)
     record = root / site / "demo-1.0.dist-info/RECORD"
-    record.write_text("../../../outside.py,sha256=abc,1\n", encoding="utf-8")
+    record.write_text("../../../../outside.py,sha256=abc,1\n", encoding="utf-8")
     with pytest.raises(InventoryProductionError):
         PythonInventoryProducer().produce(
             root,
