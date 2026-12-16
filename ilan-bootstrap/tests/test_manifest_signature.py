@@ -145,6 +145,15 @@ def test_malformed_signature_is_rejected():
         verify_manifest_signature(valid_manifest(), "not base64!", trusted_config(), now=NOW)
 
 
+def test_well_formed_but_modified_signature_is_rejected():
+    manifest = valid_manifest()
+    signature = bytearray(base64.b64decode(sign_manifest(manifest, TEST_PRIVATE_KEY)))
+    signature[0] ^= 0x01
+    altered = base64.b64encode(signature).decode("ascii")
+    with pytest.raises(ManifestSignatureError, match="verification failed"):
+        verify_manifest_signature(manifest, altered, trusted_config(), now=NOW)
+
+
 def test_unknown_key_id_is_rejected():
     manifest = valid_manifest()
     signature = sign_manifest(manifest, TEST_PRIVATE_KEY)
