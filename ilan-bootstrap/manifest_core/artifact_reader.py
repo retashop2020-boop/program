@@ -14,7 +14,7 @@ class ArtifactReadError(ValueError):
 
 @dataclass(frozen=True)
 class VerifiedArtifact:
-    """Immutable bytes that were read and verified from one opened file handle."""
+    """Immutable bytes read from one safely opened file descriptor."""
 
     artifact_id: str
     path: str
@@ -25,22 +25,16 @@ class VerifiedArtifact:
 def _validate_relative_artifact_path(value: Any) -> tuple[str, ...]:
     if not isinstance(value, str) or not value or "\x00" in value:
         raise ArtifactReadError("Artifact path must be a non-empty relative path")
-    if value.startswith("/") or value.startswith("//") or "\\" in value:
+    if value.startswith("/") or "\\" in value:
         raise ArtifactReadError("Artifact path must use normalized relative POSIX syntax")
     parts = value.split("/")
-    if any(part in {"", ".", ".."} for part in parts):
+    if any(part in {"", ".", ".."} for part in parts) or ":" in parts[0]:
         raise ArtifactReadError("Artifact path contains an unsafe path component")
-    if ":" in parts[0]:
-        raise ArtifactReadError("Artifact path must not contain a drive prefix")
     return tuple(parts)
 
 
 class ArtifactReader:
-    """Read Manifest artifacts beneath a pinned release-root directory.
-
-    POSIX openat-style directory descriptors and O_NOFOLLOW are used for each
-    path component. The returned immutable bytes are the exact bytes hashed.
-    """
+    """Read files beneath a pinned POSIX release root without following symlinks."""
 
     def __init__(self, release_root: str | os.PathLike[str]):
         if os.name != "posix" or not hasattr(os, "O_NOFOLLOW"):
@@ -76,46 +70,31 @@ class ArtifactReader:
     def __exit__(self, exc_type, exc, traceback) -> None:
         self.close()
 
-    def read_verified(self, artifact: dict[str, Any]) -> VerifiedArtifact:
+    def read_raw(self, artifact_id: str, relative_path: str) -> VerifiedArtifact:
+        """Read and hash exact file bytes; intended for trusted build collection."""
         if self._closed:
             raise ArtifactReadError("ArtifactReader is closed")
-        if not isinstance(artifact, dict):
-            raise ArtifactReadError("Artifact record must be an object")
-
-        artifact_id = artifact.get("artifact_id")
-        expected_hash = artifact.get("sha256")
         if not isinstance(artifact_id, str) or not artifact_id:
-            raise ArtifactReadError("Artifact record must contain artifact_id")
-        if (
-            not isinstance(expected_hash, str)
-            or len(expected_hash) != 64
-            or any(char not in "0123456789abcdef" for char in expected_hash)
-        ):
-            raise ArtifactReadError("Artifact record must contain a lowercase SHA-256 digest")
-
-        relative_path = artifact.get("path")
+            raise ArtifactReadError("Artifact ID must be a non-empty string")
         parts = _validate_relative_artifact_path(relative_path)
         current_fd = self._root_fd
         opened_fds: list[int] = []
         try:
             for part in parts[:-1]:
-                directory_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+                flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
                 if hasattr(os, "O_CLOEXEC"):
-                    directory_flags |= os.O_CLOEXEC
-                next_fd = os.open(part, directory_flags, dir_fd=current_fd)
-                opened_fds.append(next_fd)
-                current_fd = next_fd
+                    flags |= os.O_CLOEXEC
+                current_fd = os.open(part, flags, dir_fd=current_fd)
+                opened_fds.append(current_fd)
 
-            file_flags = os.O_RDONLY | os.O_NOFOLLOW
+            flags = os.O_RDONLY | os.O_NOFOLLOW
             if hasattr(os, "O_CLOEXEC"):
-                file_flags |= os.O_CLOEXEC
+                flags |= os.O_CLOEXEC
             if hasattr(os, "O_NONBLOCK"):
-                file_flags |= os.O_NONBLOCK
-            file_fd = os.open(parts[-1], file_flags, dir_fd=current_fd)
+                flags |= os.O_NONBLOCK
+            file_fd = os.open(parts[-1], flags, dir_fd=current_fd)
             opened_fds.append(file_fd)
-
-            file_stat = os.fstat(file_fd)
-            if not stat.S_ISREG(file_stat.st_mode):
+            if not stat.S_ISREG(os.fstat(file_fd).st_mode):
                 raise ArtifactReadError("Artifact target is not a regular file")
 
             chunks: list[bytes] = []
@@ -126,17 +105,7 @@ class ArtifactReader:
                     break
                 chunks.append(chunk)
                 digest.update(chunk)
-            actual_hash = digest.hexdigest()
-            if actual_hash != expected_hash:
-                raise ArtifactReadError("Artifact content hash does not match Manifest")
-
-            content = b"".join(chunks)
-            return VerifiedArtifact(
-                artifact_id=artifact_id,
-                path=relative_path,
-                sha256=actual_hash,
-                content=content,
-            )
+            return VerifiedArtifact(artifact_id, relative_path, digest.hexdigest(), b"".join(chunks))
         except ArtifactReadError:
             raise
         except OSError as exc:
@@ -144,3 +113,18 @@ class ArtifactReader:
         finally:
             for fd in reversed(opened_fds):
                 os.close(fd)
+
+    def read_verified(self, artifact: dict[str, Any]) -> VerifiedArtifact:
+        if not isinstance(artifact, dict):
+            raise ArtifactReadError("Artifact record must be an object")
+        expected_hash = artifact.get("sha256")
+        if (
+            not isinstance(expected_hash, str)
+            or len(expected_hash) != 64
+            or any(char not in "0123456789abcdef" for char in expected_hash)
+        ):
+            raise ArtifactReadError("Artifact record must contain a lowercase SHA-256 digest")
+        result = self.read_raw(artifact.get("artifact_id"), artifact.get("path"))
+        if result.sha256 != expected_hash:
+            raise ArtifactReadError("Artifact content hash does not match Manifest")
+        return result
