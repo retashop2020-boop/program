@@ -161,3 +161,52 @@ def test_unknown_key_id_is_rejected():
     config["keys"][0]["key_id"] = "other-key"
     with pytest.raises(TrustConfigurationError, match="not trusted"):
         verify_manifest_signature(manifest, signature, config, now=NOW)
+
+
+
+@pytest.mark.parametrize("version_field", ["manifest_version"])
+def test_manifest_boolean_version_is_rejected(version_field):
+    manifest = valid_manifest()
+    manifest[version_field] = True
+    with pytest.raises(ValueError):
+        sign_manifest(manifest, TEST_PRIVATE_KEY)
+
+
+def test_trust_config_boolean_version_is_rejected():
+    config = trusted_config()
+    config["trust_config_version"] = True
+    with pytest.raises(TrustConfigurationError):
+        validate_trusted_keys(config)
+
+
+@pytest.mark.parametrize(
+    "valid_from",
+    ["not-a-date", "2026-12-01T00:00:00+00:00", "2026-12-01T00:00:00"],
+)
+def test_trust_key_rejects_malformed_or_non_z_utc_dates(valid_from):
+    with pytest.raises(TrustConfigurationError):
+        validate_trusted_keys(trusted_config(valid_from=valid_from))
+
+
+@pytest.mark.parametrize("public_key", ["!!!!", "AQ===", "A", "===="])
+def test_trust_key_rejects_malformed_base64(public_key):
+    config = trusted_config()
+    config["keys"][0]["public_key"] = public_key
+    with pytest.raises(TrustConfigurationError):
+        validate_trusted_keys(config)
+
+
+def test_signature_bytes_must_be_ascii():
+    with pytest.raises(ManifestSignatureError, match="ASCII"):
+        verify_manifest_signature(
+            valid_manifest(), b"\\xff", trusted_config(), now=NOW
+        )
+
+
+def test_signing_uses_a_validated_canonical_snapshot():
+    manifest = valid_manifest()
+    signature = sign_manifest(manifest, TEST_PRIVATE_KEY)
+    # Mutating the caller's object after signing must not mutate the signed bytes.
+    manifest["build_id"] = "changed-after-signing"
+    with pytest.raises(ManifestSignatureError, match="verification failed"):
+        verify_manifest_signature(manifest, signature, trusted_config(), now=NOW)
