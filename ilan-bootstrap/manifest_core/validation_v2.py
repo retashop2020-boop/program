@@ -67,6 +67,20 @@ def validate_manifest_v2(manifest: dict[str, Any]) -> None:
             or any(part in {"", ".", ".."} for part in parts)
             or value.endswith("/")
         ):
+            _fail(ManifestV2ValidationError, "PYR-002",
+                  f"Python Runtime {field} must be a canonical absolute POSIX path")
+    runtime_identity = manifest["python_runtime"]["identity"]
+    for field in ("executable", "prefix"):
+        value = runtime_identity[field]
+        path = PurePosixPath(value)
+        parts = value.split("/")[1:]
+        if (
+            not path.is_absolute()
+            or str(path) != value
+            or not parts
+            or any(part in {"", ".", ".."} for part in parts)
+            or value.endswith("/")
+        ):
             _fail(
                 ManifestV2ValidationError,
                 "PYR-002",
