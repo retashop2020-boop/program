@@ -4,17 +4,29 @@ from types import SimpleNamespace
 
 import pytest
 
-from manifest_core.activation_gate import RuntimeActivationError, RuntimeActivationGate
+from manifest_core.activation_gate import (
+    RuntimeActivationError, RuntimeActivationGate, RuntimeActivationGrant,
+)
+from manifest_core.distribution_ownership import DistributionOwnershipResult
+from manifest_core.inventory_scanner import InventoryScanResult
 from manifest_core.preflight import PythonRuntimePreflightResult
 from manifest_core.release_verifier_v2 import VerifiedReleaseV2
+from manifest_core.runtime_identity import (
+    PythonRuntimeIdentity, RuntimeIdentityVerification,
+)
 
 
 def make_result():
+    identity = PythonRuntimeIdentity(
+        implementation="CPython", version="3.10.12", cache_tag="cpython-310",
+        sys_platform="linux", machine="x86_64", soabi="cpython-310-x86_64-linux-gnu",
+        executable="/opt/ilan/.venv/bin/python3.10", prefix="/opt/ilan/.venv",
+    )
     manifest = {
         "build_id": "activation-test",
         "python_runtime": {
-            "runtime_id": "runtime-main",
-            "environment_id": "python-main",
+            "runtime_id": "runtime-main", "environment_id": "python-main",
+            "identity": identity.as_dict(),
             "modules": [{"module_name": "ilan_tool", "artifact_id": "module"}],
             "resources": [{"package_name": "ilan_pkg", "relative_path": "data.json",
                            "artifact_id": "resource"}],
@@ -29,19 +41,27 @@ def make_result():
         },
         files=("manifest.json", "manifest.sig"),
     )
-    identity = SimpleNamespace(identity="same")
-    ownership = SimpleNamespace(environment_scan=SimpleNamespace(files=()))
-    return PythonRuntimePreflightResult(release, identity, ownership)
+    runtime_verification = RuntimeIdentityVerification("runtime-main", "python-main", identity)
+    scan = InventoryScanResult(
+        environment_root=identity.prefix, environment_id="python-main",
+        files=(), scanned_roots=(),
+    )
+    ownership = DistributionOwnershipResult(environment_scan=scan, distributions=())
+    return PythonRuntimePreflightResult(release, runtime_verification, ownership)
 
 
 class SameIdentity:
     def verify(self, manifest):
-        return SimpleNamespace(identity="same")
+        return make_result().runtime_identity
 
 
 class ChangedIdentity:
     def verify(self, manifest):
-        return SimpleNamespace(identity="changed")
+        result = make_result().runtime_identity
+        changed = PythonRuntimeIdentity(**{
+            **result.identity.as_dict(), "prefix": "/opt/other/env"
+        })
+        return RuntimeIdentityVerification("runtime-main", "python-main", changed)
 
 
 def test_gate_requires_complete_preflight_and_verified_release():
@@ -49,8 +69,13 @@ def test_gate_requires_complete_preflight_and_verified_release():
     with pytest.raises(RuntimeActivationError, match="genuine"):
         gate.authorize(object())
     incomplete = PythonRuntimePreflightResult(make_result().verified_release, None, None)
-    with pytest.raises(RuntimeActivationError, match="incomplete"):
+    with pytest.raises(RuntimeActivationError, match="Runtime Identity evidence"):
         gate.authorize(incomplete)
+
+
+def test_activation_grant_cannot_be_constructed_without_gate_authority():
+    with pytest.raises(RuntimeActivationError, match="only be issued"):
+        RuntimeActivationGrant(object())
 
 
 def test_gate_rechecks_identity_and_rejects_changed_interpreter():
