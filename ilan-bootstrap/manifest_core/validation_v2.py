@@ -255,9 +255,12 @@ def validate_python_runtime_inventory_v1(
     for item in files:
         path, owner = item["path"], item["distribution_id"]
         matches = [root for root in roots if path.startswith(root.rstrip("/") + "/")]
-        if len(matches) != 1:
+        if len(matches) > 1:
             _fail(PythonRuntimeInventoryValidationError, "INV-003",
-                  f"Inventory path {path!r} must belong to exactly one scan root")
+                  f"Inventory path {path!r} belongs to overlapping scan roots")
+        # A path outside Scan Roots is permitted only as an exact Inventory
+        # entry. The scanner opens it without following symlinks, and the
+        # DistributionOwnershipVerifier must prove its RECORD ownership.
         if path in owner_by_path:
             _fail(PythonRuntimeInventoryValidationError, "INV-004",
                   f"Ambiguous file ownership for {path!r}")
