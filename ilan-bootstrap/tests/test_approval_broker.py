@@ -22,12 +22,15 @@ def test_approval_round_trip_is_bound_to_exact_request(tmp_path):
     worker = threading.Thread(target=lambda: result.append(broker.request(
         mission_id='mission-123', tool_name='apply_patch',
         details={'path': 'sample.py', 'diff': '+approved'},
+        origin={'chat_id': '-1004416890064', 'message_id': '321', 'sender_id': '9226165876'},
     )))
     worker.start()
     request = wait_for_pending(queue)
     assert request['mission_id'] == 'mission-123'
     assert request['tool_name'] == 'apply_patch'
     assert request['details']['path'] == 'sample.py'
+    assert request['origin_chat_id'] == '-1004416890064'
+    assert request['origin_message_id'] == '321'
     assert queue.decide_approval(request['request_id'], request['payload_hash'], 'approved')
     worker.join(timeout=2)
     assert not worker.is_alive()
