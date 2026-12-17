@@ -229,6 +229,21 @@ browser.runtime.onMessage.addListener(async message => {
       lastDelivery
     };
   }
+  if (message && message.type === "queue-chatgpt-approval-decision") {
+    if (!nativePort) connectNative();
+    try {
+      if (!nativePort) throw new Error("Native host disconnected");
+      const result = await sendNative({
+        command: "queue_chatgpt_approval_decision",
+        request_id: message.request_id,
+        payload_hash: message.payload_hash,
+        decision: message.decision
+      });
+      return result;
+    } catch (error) {
+      return { ok: false, queued: false, error: error.message };
+    }
+  }
   if (message && message.type === "decide-approval") {
     if (!nativePort) connectNative();
     try {
