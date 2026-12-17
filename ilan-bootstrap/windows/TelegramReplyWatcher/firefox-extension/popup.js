@@ -14,6 +14,7 @@ const delivery = document.getElementById("delivery");
 const watcherToggle = document.getElementById("watcher-toggle");
 const approvalState = document.getElementById("approval-state");
 const approvalList = document.getElementById("approval-list");
+let lastDecisionMessage = "";
 
 function showTab(name) {
   const bridge = name === "bridge";
@@ -41,23 +42,24 @@ async function decideApproval(request, decision, buttons) {
       decision
     });
     if (!result || result.ok !== true) {
-      approvalState.textContent = "Decision was not accepted. Refresh and check the request.";
+      lastDecisionMessage = "Decision was not accepted. The request may have expired or already been decided.";
     } else {
-      approvalState.textContent = decision === "approved"
+      lastDecisionMessage = decision === "approved"
         ? "Approved. Ilan may continue this exact operation."
         : "Rejected. Ilan will not execute this operation.";
     }
   } catch (_) {
-    approvalState.textContent = "Unable to submit decision.";
+    lastDecisionMessage = "Unable to submit decision.";
   }
   await refresh();
+  if (!approvalList.children.length && lastDecisionMessage) approvalState.textContent = lastDecisionMessage;
 }
 
 function renderApprovals(items) {
   approvalList.replaceChildren();
   approvalsTab.textContent = items.length ? `Igor approvals (${items.length})` : "Igor approvals";
   if (!items.length) {
-    approvalState.textContent = "No pending Igor approvals.";
+    approvalState.textContent = lastDecisionMessage || "No pending Igor approvals.";
     return;
   }
   approvalState.textContent = `${items.length} operation(s) waiting for Igor.`;
@@ -66,6 +68,8 @@ function renderApprovals(items) {
     card.className = "approval";
     const heading = document.createElement("strong");
     heading.textContent = `${request.tool_name} — mission ${request.mission_id}`;
+    const requestId = document.createElement("small");
+    requestId.textContent = `Request ID: ${request.request_id}`;
     const details = document.createElement("pre");
     details.textContent = JSON.stringify(request.details, null, 2);
     const actions = document.createElement("div");
@@ -81,7 +85,7 @@ function renderApprovals(items) {
     approve.addEventListener("click", () => decideApproval(request, "approved", buttons));
     reject.addEventListener("click", () => decideApproval(request, "rejected", buttons));
     actions.append(...buttons);
-    card.append(heading, details, actions);
+    card.append(heading, requestId, details, actions);
     approvalList.append(card);
   }
 }
@@ -140,4 +144,4 @@ refresh().catch(() => {
   watcherState.textContent = "Trigger delivery status unavailable";
   approvalState.textContent = "Approval status unavailable";
 });
-setInterval(() => refresh().catch(() => {}), 1000);
+setInterval(() => refresh().catch(() => {}), 1500);
