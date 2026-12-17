@@ -40,6 +40,29 @@ def test_native_messaging_frame_round_trip():
     assert read_message(target) == {"ok": True, "text": "سلام"}
 
 
+def test_native_host_queues_chatgpt_decision_for_telegram_reply(tmp_path):
+    queue = EventQueue(tmp_path / "events.db")
+    created = queue.create_approval_request(
+        request_id="a" * 32,
+        mission_id="mission-chatgpt",
+        tool_name="apply_patch",
+        details={"path": "sample.py"},
+        timeout_seconds=30,
+    )
+    assert queue.record_approval_notification("a" * 32, "-100123", "901")
+    host = NativeHost(queue)
+    result = host.handle({
+        "command": "queue_chatgpt_approval_decision",
+        "request_id": "a" * 32,
+        "payload_hash": created["payload_hash"],
+        "decision": "approved",
+    })
+    assert result == {"ok": True, "queued": True}
+    outgoing = queue.pending_telegram_outbox()
+    assert outgoing[0]["reply_to_message_id"] == "901"
+    assert outgoing[0]["text"].startswith("/ilan_approve@IlanForChatBot ")
+
+
 def test_native_host_rejects_unknown_commands(tmp_path):
     host = NativeHost(EventQueue(tmp_path / "events.db"))
     assert host.handle({"command": "send_message"})["ok"] is False
