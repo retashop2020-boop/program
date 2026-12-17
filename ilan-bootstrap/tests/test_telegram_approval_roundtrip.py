@@ -86,10 +86,10 @@ def test_telegram_notification_contains_bound_decision_commands():
         "origin_message_id": "899",
     })
     assert notice == {"chat_id": CHAT_ID, "message_id": "902"}
-    assert captured["params"]["text"][0].startswith("@IgorForChatBot")
-    message = captured["params"]["text"][0]
-    assert f"/ilan_approve@IlanForChatBot {REQUEST_ID} {PAYLOAD_HASH}" in message
-    assert f"/ilan_reject@IlanForChatBot {REQUEST_ID} {PAYLOAD_HASH}" in message
+    assert captured["messages"][0]["text"][0].startswith("@IgorForChatBot")
+    prompt = captured["messages"][-1]["text"][0]
+    assert f"/ilan_approve@IlanForChatBot {REQUEST_ID} {PAYLOAD_HASH}" in prompt
+    assert f"/ilan_reject@IlanForChatBot {REQUEST_ID} {PAYLOAD_HASH}" in prompt
     assert captured["timeout"] == 10
     assert [item["reply_to_message_id"] for item in captured["messages"]] == [["899"], ["900"], ["901"]]
     assert len(captured["messages"]) == 3
