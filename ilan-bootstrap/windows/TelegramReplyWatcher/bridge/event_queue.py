@@ -60,7 +60,9 @@ class EventQueue:
                     expires_at REAL NOT NULL,
                     decided_at REAL,
                     notification_chat_id TEXT,
-                    notification_message_id TEXT
+                    notification_message_id TEXT,
+                    origin_chat_id TEXT,
+                    origin_message_id TEXT
                 )
             """)
             columns = {row["name"] for row in db.execute("PRAGMA table_info(approval_requests)")}
@@ -68,6 +70,10 @@ class EventQueue:
                 db.execute("ALTER TABLE approval_requests ADD COLUMN notification_chat_id TEXT")
             if "notification_message_id" not in columns:
                 db.execute("ALTER TABLE approval_requests ADD COLUMN notification_message_id TEXT")
+            if "origin_chat_id" not in columns:
+                db.execute("ALTER TABLE approval_requests ADD COLUMN origin_chat_id TEXT")
+            if "origin_message_id" not in columns:
+                db.execute("ALTER TABLE approval_requests ADD COLUMN origin_message_id TEXT")
             db.execute("""
                 CREATE TABLE IF NOT EXISTS approval_decisions (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -241,6 +247,7 @@ class EventQueue:
         tool_name: str,
         details: dict[str, Any],
         timeout_seconds: int,
+        origin: dict[str, Any] | None = None,
     ) -> dict[str, str]:
         encoded = json.dumps(
             details, ensure_ascii=False, sort_keys=True, separators=(",", ":")
@@ -256,15 +263,22 @@ class EventQueue:
                 """
                 INSERT INTO approval_requests
                 (request_id, mission_id, tool_name, details, payload_hash,
-                 status, created_at, expires_at)
-                VALUES (?, ?, ?, ?, ?, 'pending', ?, ?)
+                 status, created_at, expires_at, origin_chat_id, origin_message_id)
+                VALUES (?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?)
                 """,
                 (
                     request_id, mission_id, tool_name, encoded, payload_hash,
                     now, now + timeout_seconds,
+                    str(origin.get('chat_id')) if origin and origin.get('chat_id') else None,
+                    str(origin.get('message_id')) if origin and origin.get('message_id') else None,
                 ),
             )
-        return {"request_id": request_id, "payload_hash": payload_hash}
+        return {
+            "request_id": request_id,
+            "payload_hash": payload_hash,
+            "origin_chat_id": str(origin.get("chat_id")) if origin and origin.get("chat_id") else None,
+            "origin_message_id": str(origin.get("message_id")) if origin and origin.get("message_id") else None,
+        }
 
     def record_approval_notification(
         self, request_id: str, chat_id: str, message_id: str
@@ -433,7 +447,7 @@ class EventQueue:
             rows = db.execute(
                 """
                 SELECT request_id, mission_id, tool_name, details, payload_hash,
-                       created_at, expires_at
+                       created_at, expires_at, origin_chat_id, origin_message_id
                 FROM approval_requests
                 WHERE status = 'pending' AND expires_at > ?
                 ORDER BY created_at LIMIT ?
@@ -449,6 +463,8 @@ class EventQueue:
                 "payload_hash": row["payload_hash"],
                 "created_at": row["created_at"],
                 "expires_at": row["expires_at"],
+                "origin_chat_id": row["origin_chat_id"],
+                "origin_message_id": row["origin_message_id"],
             }
             for row in rows
         ]
@@ -558,7 +574,7 @@ class EventQueue:
             row = db.execute(
                 """
                 SELECT request_id, mission_id, tool_name, details, payload_hash,
-                       status, created_at, expires_at, decided_at
+                       status, created_at, expires_at, decided_at, origin_chat_id, origin_message_id
                 FROM approval_requests WHERE request_id = ?
                 """,
                 (request_id,),
@@ -582,6 +598,8 @@ class EventQueue:
                 "created_at": row["created_at"],
                 "expires_at": row["expires_at"],
                 "decided_at": row["decided_at"],
+                "origin_chat_id": row["origin_chat_id"],
+                "origin_message_id": row["origin_message_id"],
             }
 
     def expire_approval_request(self, request_id: str) -> bool:
