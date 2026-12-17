@@ -285,6 +285,7 @@ async function pollApprovals() {
         notifiedApprovals.add(item.request_id);
         browser.notifications.create(`ilan-approval-${item.request_id}`, {
           type: "basic",
+          iconUrl: browser.runtime.getURL("icon.svg"),
           title: "Ilan needs Igor's approval",
           message: `Tool: ${item.tool_name}\nOpen the Watcher popup to review.`
         }).catch(() => {});
