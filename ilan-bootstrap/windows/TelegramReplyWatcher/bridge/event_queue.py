@@ -248,7 +248,7 @@ class EventQueue:
         details: dict[str, Any],
         timeout_seconds: int,
         origin: dict[str, Any] | None = None,
-    ) -> dict[str, str]:
+    ) -> dict[str, str | None]:
         encoded = json.dumps(
             details, ensure_ascii=False, sort_keys=True, separators=(",", ":")
         )
