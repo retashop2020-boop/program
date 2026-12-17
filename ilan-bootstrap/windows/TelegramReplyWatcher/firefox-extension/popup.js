@@ -55,11 +55,13 @@ async function decideApproval(request, decision, buttons) {
   if (!approvalList.children.length && lastDecisionMessage) approvalState.textContent = lastDecisionMessage;
 }
 
-function renderApprovals(items, nativeConnected) {
+function renderApprovals(items, nativeConnected, approvalAvailable) {
   approvalList.replaceChildren();
   approvalsTab.textContent = items.length ? `Igor approvals (${items.length})` : "Igor approvals";
-  if (!nativeConnected) {
-    approvalState.textContent = "Native Host disconnected; approval queue is unavailable.";
+  if (!nativeConnected || !approvalAvailable) {
+    approvalState.textContent = !nativeConnected
+      ? "Native Host disconnected; approval queue is unavailable."
+      : "Approval queue unavailable; update the Native Host installation.";
     return;
   }
   if (!items.length) {
@@ -113,7 +115,7 @@ async function refresh() {
   chat.textContent = `ChatGPT conversation: ${ready ? "active" : "not ready"}`;
   delivery.textContent = `Delivery: ${status.lastDelivery || "idle"}`;
   watcherToggle.textContent = status.enabled ? "Disable Trigger delivery" : "Enable Trigger delivery";
-  renderApprovals(status.approvals || [], status.nativeConnected === true);
+  renderApprovals(status.approvals || [], status.nativeConnected === true, status.approvalAvailable === true);
 }
 
 bridgeToggle.addEventListener("click", async () => {
