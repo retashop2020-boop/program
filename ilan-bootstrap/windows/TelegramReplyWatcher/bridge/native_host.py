@@ -73,6 +73,9 @@ class _NoRedirect(HTTPRedirectHandler):
 
 
 class BridgeController:
+    def __init__(self):
+        self._relay_token_cache = None
+
     def _config(self) -> dict[str, str]:
         if not CONFIG_PATH.exists():
             raise RuntimeError("Native host configuration missing; reinstall the host")
@@ -113,7 +116,9 @@ class BridgeController:
 
     def approval_post(self, path: str, payload: dict[str, Any]) -> dict[str, Any]:
         config = self._config()
-        token = self._relay_token(config["relay_secret_path"])
+        if self._relay_token_cache is None:
+            self._relay_token_cache = self._relay_token(config["relay_secret_path"])
+        token = self._relay_token_cache
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
         request = Request(
             config.get("relay_url", "http://172.24.32.1:18765") + path,
