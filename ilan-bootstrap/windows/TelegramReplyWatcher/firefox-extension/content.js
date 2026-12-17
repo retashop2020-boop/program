@@ -61,6 +61,8 @@ async function insertAndSend(text) {
   // Do not place the next trigger in the composer while ChatGPT is generating
   // the previous response. Wait for Stop to disappear and Send to return.
   const target = await waitForGenerationComplete();
+  assistantMessageBaseline = document.querySelectorAll('[data-message-author-role="assistant"]').length;
+  awaitingApprovalDecision = true;
 
   const composer = target && target.composer;
   const editor = target && target.editor;
@@ -163,8 +165,6 @@ browser.runtime.onMessage.addListener(async message => {
   if (!state.enabled) return { sent: false, reason: "disabled" };
   if (!isConversationReady()) return { sent: false, reason: "conversation-or-composer-not-ready" };
 
-  assistantMessageBaseline = document.querySelectorAll('[data-message-author-role="assistant"]').length;
-  awaitingApprovalDecision = true;
   const result = await insertAndSend(makeTrigger(message.payload));
   if (!result.sent) awaitingApprovalDecision = false;
   return result;
