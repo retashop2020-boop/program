@@ -1,7 +1,9 @@
 const bridgeTab = document.getElementById("tab-bridge");
 const chatgptTab = document.getElementById("tab-chatgpt");
+const approvalsTab = document.getElementById("tab-approvals");
 const bridgePanel = document.getElementById("bridge-panel");
 const chatgptPanel = document.getElementById("chatgpt-panel");
+const approvalsPanel = document.getElementById("approvals-panel");
 const bridgeState = document.getElementById("bridge-state");
 const native = document.getElementById("native");
 const queue = document.getElementById("queue");
@@ -10,17 +12,79 @@ const watcherState = document.getElementById("watcher-state");
 const chat = document.getElementById("chat");
 const delivery = document.getElementById("delivery");
 const watcherToggle = document.getElementById("watcher-toggle");
+const approvalState = document.getElementById("approval-state");
+const approvalList = document.getElementById("approval-list");
 
 function showTab(name) {
   const bridge = name === "bridge";
+  const chatgpt = name === "chatgpt";
   bridgePanel.hidden = !bridge;
-  chatgptPanel.hidden = bridge;
+  chatgptPanel.hidden = !chatgpt;
+  approvalsPanel.hidden = name !== "approvals";
   bridgeTab.setAttribute("aria-selected", String(bridge));
-  chatgptTab.setAttribute("aria-selected", String(!bridge));
+  chatgptTab.setAttribute("aria-selected", String(chatgpt));
+  approvalsTab.setAttribute("aria-selected", String(name === "approvals"));
 }
 
 bridgeTab.addEventListener("click", () => showTab("bridge"));
 chatgptTab.addEventListener("click", () => showTab("chatgpt"));
+approvalsTab.addEventListener("click", () => showTab("approvals"));
+
+async function decideApproval(request, decision, buttons) {
+  buttons.forEach(button => { button.disabled = true; });
+  approvalState.textContent = "Submitting Igor's decision…";
+  try {
+    const result = await browser.runtime.sendMessage({
+      type: "decide-approval",
+      request_id: request.request_id,
+      payload_hash: request.payload_hash,
+      decision
+    });
+    if (!result || result.ok !== true) {
+      approvalState.textContent = "Decision was not accepted. Refresh and check the request.";
+    } else {
+      approvalState.textContent = decision === "approved"
+        ? "Approved. Ilan may continue this exact operation."
+        : "Rejected. Ilan will not execute this operation.";
+    }
+  } catch (_) {
+    approvalState.textContent = "Unable to submit decision.";
+  }
+  await refresh();
+}
+
+function renderApprovals(items) {
+  approvalList.replaceChildren();
+  approvalsTab.textContent = items.length ? `Igor approvals (${items.length})` : "Igor approvals";
+  if (!items.length) {
+    approvalState.textContent = "No pending Igor approvals.";
+    return;
+  }
+  approvalState.textContent = `${items.length} operation(s) waiting for Igor.`;
+  for (const request of items) {
+    const card = document.createElement("article");
+    card.className = "approval";
+    const heading = document.createElement("strong");
+    heading.textContent = `${request.tool_name} — mission ${request.mission_id}`;
+    const details = document.createElement("pre");
+    details.textContent = JSON.stringify(request.details, null, 2);
+    const actions = document.createElement("div");
+    actions.className = "approval-actions";
+    const approve = document.createElement("button");
+    approve.type = "button";
+    approve.className = "approve";
+    approve.textContent = "Approve";
+    const reject = document.createElement("button");
+    reject.type = "button";
+    reject.textContent = "Reject";
+    const buttons = [approve, reject];
+    approve.addEventListener("click", () => decideApproval(request, "approved", buttons));
+    reject.addEventListener("click", () => decideApproval(request, "rejected", buttons));
+    actions.append(...buttons);
+    card.append(heading, details, actions);
+    approvalList.append(card);
+  }
+}
 
 async function refresh() {
   const status = await browser.runtime.sendMessage({ type: "get-watcher-status" });
@@ -40,6 +104,7 @@ async function refresh() {
   chat.textContent = `ChatGPT conversation: ${ready ? "active" : "not ready"}`;
   delivery.textContent = `Delivery: ${status.lastDelivery || "idle"}`;
   watcherToggle.textContent = status.enabled ? "Disable Trigger delivery" : "Enable Trigger delivery";
+  renderApprovals(status.approvals || []);
 }
 
 bridgeToggle.addEventListener("click", async () => {
@@ -73,4 +138,6 @@ watcherToggle.addEventListener("click", async () => {
 refresh().catch(() => {
   bridgeState.textContent = "Bridge status unavailable";
   watcherState.textContent = "Trigger delivery status unavailable";
+  approvalState.textContent = "Approval status unavailable";
 });
+setInterval(() => refresh().catch(() => {}), 1000);
