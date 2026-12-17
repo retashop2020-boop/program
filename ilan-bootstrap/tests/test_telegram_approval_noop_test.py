@@ -1,0 +1,123 @@
+import json
+
+from core.approval_broker import ApprovalBroker
+from telegram_infrastructure.events import TelegramEvent
+from tools.telegram_approval_noop_test import (
+    TEST_DETAILS,
+    TEST_MISSION_PREFIX,
+    TEST_TOOL_NAME,
+    run_noop_approval_transport_test,
+)
+from windows.TelegramReplyWatcher.bridge.event_queue import EventQueue
+
+
+CHAT_ID = "-1004416890064"
+SENDER_ID = "9226165876"
+TOKEN = "test-token"
+
+
+class FakeNotifier:
+    def __init__(self, **kwargs):
+        self.chat_id = str(kwargs["chat_id"])
+        self.notice = None
+
+    def __call__(self, notice):
+        self.notice = notice
+        return {"chat_id": self.chat_id, "message_id": "prompt-700"}
+
+
+class FakePoller:
+    def __init__(self, **kwargs):
+        self.parser = kwargs["approval_command_parser"]
+        self.queue = kwargs["approval_queue"]
+        self.calls = 0
+
+    def poll_once(self):
+        self.calls += 1
+        request = self.queue.pending_approvals()[0]
+        command_text = (
+            f"/ilan_reject@IlanForChatBot {request['request_id']} "
+            f"{request['payload_hash']}"
+        )
+        event = TelegramEvent(
+            chat_id=CHAT_ID,
+            message_id="701",
+            sender_id=SENDER_ID,
+            reply_to_message_id="prompt-700",
+            text=command_text,
+        )
+        command = self.parser.parse(event)
+        assert command["valid"] is True
+        assert self.queue.enqueue_approval_decision(command)
+        self.queue.process_pending_approval_decisions()
+        return {"received": 1, "approval_decisions": 1}
+
+
+def test_noop_transport_test_sends_fixed_request_and_waits_for_explicit_igor_reply(tmp_path):
+    approval_db = tmp_path / "approval.sqlite3"
+    telegram_db = tmp_path / "telegram.sqlite3"
+    env = {
+        "ILAN_TELEGRAM_BOT_TOKEN": TOKEN,
+        "ILAN_APPROVAL_DB": str(approval_db),
+        "ILAN_TELEGRAM_QUEUE_DB": str(telegram_db),
+        "ILAN_TELEGRAM_ALLOWED_CHAT_ID": CHAT_ID,
+        "ILAN_TELEGRAM_ALLOWED_SENDER_ID": SENDER_ID,
+        "ILAN_TELEGRAM_NOOP_TIMEOUT_SECONDS": "30",
+    }
+    notifier_instances = []
+
+    def notifier_factory(**kwargs):
+        item = FakeNotifier(**kwargs)
+        notifier_instances.append(item)
+        return item
+
+    result = run_noop_approval_transport_test(
+        environ=env,
+        notifier_factory=notifier_factory,
+        poller_factory=FakePoller,
+        emit=lambda _message: None,
+    )
+
+    assert result["status"] == "rejected"
+    request = EventQueue(approval_db).get_approval_request(result["request_id"])
+    assert request["tool_name"] == TEST_TOOL_NAME
+    assert request["mission_id"].startswith(TEST_MISSION_PREFIX)
+    assert request["details"] == TEST_DETAILS
+    assert notifier_instances[0].notice["payload_hash"] == request["payload_hash"]
+
+
+def test_noop_transport_test_refuses_to_mix_with_an_existing_pending_approval(tmp_path):
+    approval_db = tmp_path / "approval.sqlite3"
+    queue = EventQueue(approval_db)
+    queue.create_approval_request(
+        request_id="a" * 32,
+        mission_id="existing-mission",
+        tool_name="apply_patch",
+        details={"path": "protected.py"},
+        timeout_seconds=60,
+    )
+    env = {
+        "ILAN_TELEGRAM_BOT_TOKEN": TOKEN,
+        "ILAN_APPROVAL_DB": str(approval_db),
+    }
+
+    try:
+        run_noop_approval_transport_test(
+            environ=env,
+            notifier_factory=FakeNotifier,
+            poller_factory=FakePoller,
+            emit=lambda _message: None,
+        )
+    except RuntimeError as exc:
+        assert "already pending" in str(exc)
+    else:
+        raise AssertionError("The NO-OP test must not mix with another approval")
+
+
+def test_noop_transport_test_requires_credentials_and_shared_database():
+    try:
+        run_noop_approval_transport_test(environ={})
+    except RuntimeError as exc:
+        assert "required" in str(exc)
+    else:
+        raise AssertionError("Missing credentials must fail closed")
