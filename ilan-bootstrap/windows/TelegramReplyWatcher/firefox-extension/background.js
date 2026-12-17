@@ -6,6 +6,8 @@ let busy = false;
 let lastDelivery = "idle";
 let bridgeRunning = false;
 let nativeCommandChain = Promise.resolve();
+let approvalTimer = null;
+const notifiedApprovals = new Set();
 
 async function getEnabled() {
   const state = await browser.storage.local.get({ enabled: false });
@@ -49,10 +51,12 @@ function connectNative() {
       busy = false;
       publishStatus({ lastDelivery: "native-disconnected" });
       schedulePoll(3000);
+      scheduleApprovalPoll(3000);
     });
     publishStatus();
     ensureBridgePreference();
     schedulePoll(250);
+    scheduleApprovalPoll(250);
   } catch (_) {
     nativePort = null;
     publishStatus({ lastDelivery: "native-error" });
@@ -193,7 +197,15 @@ browser.runtime.onMessage.addListener(async message => {
         bridgeRunning = false;
       }
     }
+    let approvals = [];
+    if (nativePort) {
+      try {
+        const pending = await sendNative({ command: "approval_pending" });
+        if (pending.ok) approvals = pending.requests || [];
+      } catch (_) {}
+    }
     return {
+      approvals,
       enabled: await getEnabled(),
       nativeConnected: !!nativePort,
       bridgeRunning,
@@ -201,6 +213,23 @@ browser.runtime.onMessage.addListener(async message => {
       queued,
       lastDelivery
     };
+  }
+  if (message && message.type === "decide-approval") {
+    try {
+      const result = await sendNative({
+        command: "approval_decision",
+        request_id: message.request_id,
+        digest: message.digest,
+        decision: message.decision
+      });
+      if (result.ok) {
+        notifiedApprovals.delete(message.request_id);
+        scheduleApprovalPoll(50);
+      }
+      return result;
+    } catch (error) {
+      return { ok: false, error: error.message };
+    }
   }
   if (message && message.type === "set-bridge-enabled") {
     const enabled = message.enabled === true;
@@ -234,3 +263,29 @@ browser.storage.onChanged.addListener((changes, area) => {
   if (area === "local" && changes.enabled) schedulePoll(50);
 });
 connectNative();
+function scheduleApprovalPoll(delay = 2000) {
+  if (approvalTimer) clearTimeout(approvalTimer);
+  approvalTimer = setTimeout(pollApprovals, delay);
+}
+
+async function pollApprovals() {
+  approvalTimer = null;
+  try {
+    if (!nativePort) connectNative();
+    if (nativePort) {
+      const result = await sendNative({ command: "approval_pending" });
+      const items = result.ok ? (result.requests || []) : [];
+      for (const item of items) {
+        if (notifiedApprovals.has(item.request_id)) continue;
+        notifiedApprovals.add(item.request_id);
+        browser.notifications.create(`ilan-approval-${item.request_id}`, {
+          type: "basic",
+          title: "Ilan needs Igor's approval",
+          message: `Tool: ${item.tool_name}\nOpen the Watcher popup to review.`
+        }).catch(() => {});
+      }
+      browser.action.setBadgeText({ text: items.length ? String(items.length) : "" });
+    }
+  } catch (_) {}
+  scheduleApprovalPoll(2000);
+}
