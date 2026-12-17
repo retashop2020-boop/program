@@ -307,8 +307,13 @@ class EventQueue:
                 or request["status"] != "pending"
                 or request["expires_at"] <= now
                 or request["payload_hash"] != str(decision["payload_hash"])
-                or request["notification_chat_id"] != str(decision["chat_id"])
-                or request["notification_message_id"] != str(decision["reply_to_message_id"])
+                or (
+                    request["notification_message_id"] is not None
+                    and (
+                        request["notification_chat_id"] != str(decision["chat_id"])
+                        or request["notification_message_id"] != str(decision["reply_to_message_id"])
+                    )
+                )
             ):
                 if request is not None and request["status"] == "pending" and request["expires_at"] <= now:
                     db.execute(
@@ -352,7 +357,8 @@ class EventQueue:
             for item in rows:
                 request = db.execute(
                     """
-                    SELECT payload_hash, status, expires_at
+                    SELECT payload_hash, status, expires_at,
+                           notification_chat_id, notification_message_id
                     FROM approval_requests WHERE request_id = ?
                     """,
                     (item["request_id"],),
@@ -364,6 +370,25 @@ class EventQueue:
                     and request["expires_at"] > now
                     and request["payload_hash"] == item["payload_hash"]
                 ):
+                    notification = db.execute(
+                        """
+                        SELECT notification_chat_id, notification_message_id
+                        FROM approval_requests WHERE request_id = ?
+                        """,
+                        (item["request_id"],),
+                    ).fetchone()
+                    if notification["notification_message_id"] is None:
+                        continue
+                    if (
+                        notification["notification_chat_id"] != item["chat_id"]
+                        or notification["notification_message_id"] != item["reply_to_message_id"]
+                    ):
+                        db.execute(
+                            "UPDATE approval_decisions SET status = 'ignored', processed_at = ? WHERE id = ? AND status = 'pending'",
+                            (now, item["id"]),
+                        )
+                        ignored += 1
+                        continue
                     cursor = db.execute(
                         """
                         UPDATE approval_requests SET status = ?, decided_at = ?
@@ -466,6 +491,9 @@ class EventQueue:
                     and pending_request["status"] == "pending"
                     and pending_request["expires_at"] > now
                     and pending_request["payload_hash"] == queued["payload_hash"]
+                    and pending_request["notification_message_id"] is not None
+                    and pending_request["notification_chat_id"] == queued["chat_id"]
+                    and pending_request["notification_message_id"] == queued["reply_to_message_id"]
                 ):
                     db.execute(
                         """
