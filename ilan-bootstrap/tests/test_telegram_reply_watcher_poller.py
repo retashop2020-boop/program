@@ -65,3 +65,34 @@ def test_empty_poll_does_not_change_offset(tmp_path):
     queue = EventQueue(tmp_path / "events.db")
     assert queue.commit_poll_batch([], []) == 0
     assert queue.get_update_offset() == 0
+
+
+def test_poller_sends_chatgpt_decision_as_reply_and_marks_outbox_sent(tmp_path):
+    queue = EventQueue(tmp_path / "events.db")
+    created = queue.create_approval_request(
+        request_id="b" * 32,
+        mission_id="mission-poller",
+        tool_name="run_tests",
+        details={"profile": "unit"},
+        timeout_seconds=30,
+    )
+    assert queue.record_approval_notification("b" * 32, "-100123", "777")
+    assert queue.queue_chatgpt_approval_reply(
+        "b" * 32, created["payload_hash"], "rejected"
+    )
+    poller = TelegramReplyPoller("unused", queue, "-100123", 9001)
+    sent = []
+
+    def fake_send(chat_id, reply_to_message_id, text):
+        sent.append((chat_id, reply_to_message_id, text))
+        return "778"
+
+    poller._send_message = fake_send
+    assert poller.flush_outbox() == 1
+    assert sent == [(
+        "-100123",
+        "777",
+        f"/ilan_reject@IlanForChatBot {'b' * 32} {created['payload_hash']}",
+    )]
+    assert queue.pending_telegram_outbox() == []
+
