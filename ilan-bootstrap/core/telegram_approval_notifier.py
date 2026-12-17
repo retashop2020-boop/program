@@ -36,22 +36,9 @@ class TelegramApprovalNotifier:
         with urlopen(request, timeout=timeout) as response:
             return response.read()
 
-    def __call__(self, approval: dict) -> dict[str, str]:
-        details = json.dumps(approval["details"], ensure_ascii=False, sort_keys=True)
-        text = (
-            f"@{self.igor_bot_username}\n"
-            "ILAN APPROVAL REQUEST\n"
-            f"Mission: {approval['mission_id']}\n"
-            f"Tool: {approval['tool_name']}\n"
-            f"Request ID: {approval['request_id']}\n"
-            f"Payload SHA256: {approval['payload_hash']}\n"
-            f"Details: {details}\n\n"
-            "Reply to this exact message with one command:\n"
-            f"/ilan_approve@{self.ilan_bot_username} {approval['request_id']} {approval['payload_hash']}\n"
-            f"/ilan_reject@{self.ilan_bot_username} {approval['request_id']} {approval['payload_hash']}"
-        )
+    def _send(self, text: str) -> str:
         if len(text) > 4000:
-            raise ValueError("Approval details exceed Telegram's single-message limit")
+            raise ValueError("Telegram approval message exceeds the API message limit")
         url = f"https://api.telegram.org/bot{self.token}/sendMessage"
         data = urlencode({
             "chat_id": self.chat_id,
@@ -66,4 +53,27 @@ class TelegramApprovalNotifier:
         message = payload.get("result")
         if not isinstance(message, dict) or message.get("message_id") is None:
             raise RuntimeError("Telegram approval notification returned no message ID")
-        return {"chat_id": self.chat_id, "message_id": str(message["message_id"])}
+        return str(message["message_id"])
+
+    def __call__(self, approval: dict) -> dict[str, str]:
+        details = json.dumps(approval["details"], ensure_ascii=False, sort_keys=True)
+        header = (
+            f"@{self.igor_bot_username}\n"
+            "ILAN APPROVAL REQUEST\n"
+            f"Mission: {approval['mission_id']}\n"
+            f"Tool: {approval['tool_name']}\n"
+            f"Request ID: {approval['request_id']}\n"
+            f"Payload SHA256: {approval['payload_hash']}\n"
+            "Operation details follow:"
+        )
+        self._send(header)
+        for offset in range(0, len(details), 3000):
+            part = details[offset:offset + 3000]
+            self._send(f"Details ({offset + 1}-{offset + len(part)}):\n{part}")
+        prompt = (
+            "Reply to this message with exactly one command:\n"
+            f"/ilan_approve@{self.ilan_bot_username} {approval['request_id']} {approval['payload_hash']}\n"
+            f"/ilan_reject@{self.ilan_bot_username} {approval['request_id']} {approval['payload_hash']}"
+        )
+        message_id = self._send(prompt)
+        return {"chat_id": self.chat_id, "message_id": message_id}
