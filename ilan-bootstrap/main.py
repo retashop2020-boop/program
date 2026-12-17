@@ -10,7 +10,7 @@ from core.docker_executor import DockerTestExecutor
 from core.authorization import AuthorizationManager
 from core.approval_broker import ApprovalBroker
 from core.telegram_approval_notifier import TelegramApprovalNotifier
-from core.mission_context import get_current_mission_id
+from core.mission_context import get_current_mission_id, get_current_telegram_origin
 from core.file_tools import FileTools
 from core.test_execution import TestExecutionService
 from core.test_executor import ExecutionLimits
@@ -40,6 +40,7 @@ def request_authorization(operation, approval_broker):
         mission_id=mission_id,
         tool_name="run_tests",
         details={"operation": operation},
+        origin=get_current_telegram_origin(),
     )
 
 
@@ -51,6 +52,7 @@ def request_patch_approval(approval_request, approval_broker):
         mission_id=mission_id,
         tool_name="apply_patch",
         details=approval_request,
+        origin=get_current_telegram_origin(),
     )
 
 
