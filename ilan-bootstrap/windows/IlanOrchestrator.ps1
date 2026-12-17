@@ -46,7 +46,7 @@ try {
     Initialize-IlanTelegramTokenEnvironment | Out-Null
 
     $stage = "Ilan runtime"
-    $mainPath = Join-Path $config.WslBootstrapPath "main.py"
+    $mainPath = "$($config.WslBootstrapPath.TrimEnd('/'))/main.py"
     Write-Host "Starting Ilan in WSL..."
     & wsl.exe -d $config.WslDistribution --exec $config.WslPythonExe $mainPath
     $exitCode = $LASTEXITCODE
