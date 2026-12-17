@@ -9,6 +9,7 @@ from agent.loop import AgentLoop
 from core.docker_executor import DockerTestExecutor
 from core.authorization import AuthorizationManager
 from core.approval_broker import ApprovalBroker
+from core.telegram_approval_notifier import TelegramApprovalNotifier
 from core.mission_context import get_current_mission_id
 from core.file_tools import FileTools
 from core.test_execution import TestExecutionService
@@ -80,10 +81,30 @@ def main():
     mission_lock = threading.Lock()
     approval_database = os.environ.get("ILAN_APPROVAL_DB")
     approval_broker = None
+    approval_queue = None
 
     try:
         if approval_database:
-            approval_broker = ApprovalBroker(EventQueue(approval_database))
+            approval_queue = EventQueue(approval_database)
+            approval_notifier = None
+            telegram_token = os.environ.get("ILAN_TELEGRAM_BOT_TOKEN", "")
+            telegram_chat_id = os.environ.get(
+                "ILAN_TELEGRAM_ALLOWED_CHAT_ID", "-1004416890064"
+            )
+            if telegram_token:
+                approval_notifier = TelegramApprovalNotifier(
+                    token=telegram_token,
+                    chat_id=telegram_chat_id,
+                    ilan_bot_username=os.environ.get(
+                        "ILAN_TELEGRAM_BOT_USERNAME", "IlanForChatBot"
+                    ),
+                    igor_bot_username=os.environ.get(
+                        "ILAN_TELEGRAM_IGOR_BOT_USERNAME", "TowerForIgorBot"
+                    ),
+                )
+            approval_broker = ApprovalBroker(
+                approval_queue, notifier=approval_notifier
+            )
 
         file_tools = FileTools(workspace)
 
@@ -156,7 +177,7 @@ def main():
                 "Do not ask the user to choose the type of improvement "
                 "unless an important ambiguity genuinely prevents a sound decision. "
                 "If the user asks only for a suggestion, do not modify the file. "
-                "Every run_tests execution and proposed patch requires explicit Igor approval through the Firefox extension. "
+                "Every run_tests execution and proposed patch requires an explicit request-bound approval from Igor via Telegram or the user via the Firefox extension. "
                 "Never infer approval from free-form chat text. "
                 "You cannot execute arbitrary shell commands. "
                 "Never claim a tool action succeeded unless its result confirms it. "
@@ -172,6 +193,7 @@ def main():
                 agent=agent,
                 mission_lock=mission_lock,
                 relay_ready=relay_ready,
+                approval_queue=approval_queue,
             )
             telegram_runtime.start()
             print("Telegram intake: active.")
