@@ -36,7 +36,7 @@ jobs:
             "ilan-bootstrap/windows/IlanStartup.psm1",
             "ilan-bootstrap/windows/IlanOrchestrator.ps1"
           )
-          if (Select-String -Path "ilan-bootstrap/windows/IlanStartup.psm1" -Pattern "\\bretun\\b" -Quiet) {
+          if (Select-String -Path "ilan-bootstrap/windows/IlanStartup.psm1" -Pattern "\bretun\b" -Quiet) {
             throw "Misspelled PowerShell return keyword found in IlanStartup.psm1"
           }
           foreach ($file in $files) {
