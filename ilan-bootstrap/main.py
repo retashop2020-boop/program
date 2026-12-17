@@ -117,20 +117,6 @@ def main():
 
         print(f"Model provider: {model_provider}")
 
-        if os.environ.get("ILAN_TELEGRAM_BOT_TOKEN"):
-            relay_ready = None
-            if model_provider != "ollama":
-                relay_ready = lambda: True
-            telegram_runtime = TelegramRuntime.from_environment(
-                agent=agent,
-                mission_lock=mission_lock,
-                relay_ready=relay_ready,
-            )
-            telegram_runtime.start()
-            print("Telegram intake: active.")
-        else:
-            print("Telegram intake: disabled (bot token not configured).")
-
         agent = AgentLoop(
             model_client=model_client,
             tool_registry=tool_registry,
@@ -156,6 +142,20 @@ def main():
                 "Respond in Persian unless the user requests another language."
             ),
         )
+
+        if os.environ.get("ILAN_TELEGRAM_BOT_TOKEN"):
+            relay_ready = None
+            if model_provider != "ollama":
+                relay_ready = lambda: True
+            telegram_runtime = TelegramRuntime.from_environment(
+                agent=agent,
+                mission_lock=mission_lock,
+                relay_ready=relay_ready,
+            )
+            telegram_runtime.start()
+            print("Telegram intake: active.")
+        else:
+            print("Telegram intake: disabled (bot token not configured).")
 
         print("\nIlan is ready.")
         print(f"Workspace: {workspace_path}")
