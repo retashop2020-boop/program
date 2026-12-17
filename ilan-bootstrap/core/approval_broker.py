@@ -20,7 +20,7 @@ class ApprovalBroker:
         self.poll_interval = poll_interval
         self.notifier = notifier
 
-    def request(self, *, mission_id: str, tool_name: str, details: dict) -> bool:
+    def request(self, *, mission_id: str, tool_name: str, details: dict, origin: dict | None = None) -> bool:
         if not isinstance(mission_id, str) or not mission_id:
             raise ValueError('mission_id is required')
         if not isinstance(tool_name, str) or not tool_name:
@@ -31,6 +31,7 @@ class ApprovalBroker:
         created = self.queue.create_approval_request(
             request_id=request_id, mission_id=mission_id, tool_name=tool_name,
             details=details, timeout_seconds=self.timeout_seconds,
+            origin=origin,
         )
         if self.notifier is not None:
             try:
@@ -40,6 +41,8 @@ class ApprovalBroker:
                     "tool_name": tool_name,
                     "details": details,
                     "payload_hash": created["payload_hash"],
+                    "origin_chat_id": created.get("origin_chat_id"),
+                    "origin_message_id": created.get("origin_message_id"),
                 })
                 if not self.queue.record_approval_notification(
                     request_id, notice["chat_id"], notice["message_id"]
