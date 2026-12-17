@@ -32,7 +32,7 @@ For a new installation:
 4. Open the extension popup. Start **Tower intake** and enable **ChatGPT** trigger delivery as needed.
 5. Open **Igor approvals** whenever the extension badge indicates a pending request.
 
-Existing working installations should be preserved; do not reinstall or replace their local configuration merely to update the source tree.
+For an existing working installation, rerun `install_native_host.ps1` to refresh the copied Native Host code. If `-PythonPath` is omitted, the installer reuses the interpreter recorded in the existing config. This refreshes the host script, config, manifest, and registry entry but does not touch the DPAPI bot-token file or SQLite database. Do not delete or recreate either local data file. Reload the existing temporary Firefox add-on from the same `firefox-extension/manifest.json` path so the updated popup and background scripts are loaded; do not create a second profile or new extension identity.
 
 ## Limits and verification
 
