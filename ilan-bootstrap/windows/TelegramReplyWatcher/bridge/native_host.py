@@ -5,6 +5,8 @@ import os
 import struct
 import subprocess
 import sys
+from urllib.error import HTTPError
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 from pathlib import Path
 from typing import Any
 
@@ -65,6 +67,11 @@ def default_database_path() -> Path:
     return Path.home() / ".local" / "share" / "ilan" / "telegram-reply-watcher" / "events.sqlite3"
 
 
+class _NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
 class BridgeController:
     def _config(self) -> dict[str, str]:
         if not CONFIG_PATH.exists():
@@ -81,6 +88,49 @@ class BridgeController:
             return result.returncode == 0 and f'"{pid}"' in result.stdout
         except (OSError, subprocess.SubprocessError):
             return False
+
+
+    @staticmethod
+    def _relay_token(secret_path: str) -> str:
+        escaped = secret_path.replace("'", "''")
+        script = (
+            "$ErrorActionPreference='Stop'; "
+            f"$encrypted=[IO.File]::ReadAllText('{escaped}').Trim(); "
+            "$secure=ConvertTo-SecureString -String $encrypted; "
+            "$b=[Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure); "
+            "try { [Runtime.InteropServices.Marshal]::PtrToStringBSTR($b) } "
+            "finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($b) }"
+        )
+        powershell = str(Path(os.environ.get("WINDIR", r"C:\Windows")) / "System32" / "WindowsPowerShell" / "v1.0" / "powershell.exe")
+        result = subprocess.run(
+            [powershell, "-NoProfile", "-NonInteractive", "-Command", script],
+            capture_output=True, text=True, timeout=10,
+        )
+        token = result.stdout.strip()
+        if result.returncode != 0 or len(token) < 20:
+            raise RuntimeError("Relay credential unavailable")
+        return token
+
+    def approval_post(self, path: str, payload: dict[str, Any]) -> dict[str, Any]:
+        config = self._config()
+        token = self._relay_token(config["relay_secret_path"])
+        body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        request = Request(
+            config.get("relay_url", "http://172.24.32.1:18765") + path,
+            data=body,
+            headers={"Content-Type": "application/json", "X-Relay-Token": token},
+            method="POST",
+        )
+        try:
+            with build_opener(_NoRedirect()).open(request, timeout=5) as response:
+                result = json.loads(response.read().decode("utf-8"))
+        except HTTPError as exc:
+            raise RuntimeError("Relay rejected the approval operation") from exc
+        except Exception as exc:
+            raise RuntimeError("Relay approval service unavailable") from exc
+        if not isinstance(result, dict) or result.get("ok") is not True:
+            raise RuntimeError("Relay rejected the approval operation")
+        return result
 
     def status(self) -> dict[str, Any]:
         try:
@@ -156,6 +206,22 @@ class NativeHost:
             return {"ok": True, **self.bridge.start()}
         if command == "bridge_stop":
             return {"ok": True, **self.bridge.stop()}
+        if command == "approval_pending":
+            result = self.bridge.approval_post("/__relay/approval/pending", {})
+            return {"ok": True, "requests": result.get("requests", [])}
+        if command == "approval_decision":
+            try:
+                payload = {
+                    "request_id": str(request["request_id"]),
+                    "digest": str(request["digest"]),
+                    "decision": str(request["decision"]),
+                }
+            except (KeyError, TypeError, ValueError):
+                return {"ok": False, "error": "invalid approval decision"}
+            if payload["decision"] not in ("approve", "reject"):
+                return {"ok": False, "error": "invalid approval decision"}
+            result = self.bridge.approval_post("/__relay/approval/decision", payload)
+            return {"ok": result.get("ok") is True}
         if command == "lease_next":
             event = self.queue.lease_next()
             return {"ok": True, "event": event}
