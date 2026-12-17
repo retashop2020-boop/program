@@ -111,6 +111,7 @@ def test_igor_decision_flows_through_native_host_to_approval_broker(tmp_path):
     result = host.handle({"command": "process_approval_decisions"})
     assert result == {"ok": True, "accepted": 1, "rejected": 0, "ignored": 0}
     assert queue.get_approval_request(REQUEST_ID)["status"] == "approved"
+    assert queue.get_approval_request(REQUEST_ID)["decision_source"] == "chatgpt_via_igor_bot"
 
 
 def test_igor_decision_must_match_notification_message_and_digest(tmp_path):
@@ -145,6 +146,7 @@ def test_first_valid_decision_still_wins_between_igor_and_firefox(tmp_path):
         "message_id": "902",
     })
     assert queue.get_approval_request(REQUEST_ID)["status"] == "rejected"
+    assert queue.get_approval_request(REQUEST_ID)["decision_source"] == "user"
 
 
 
