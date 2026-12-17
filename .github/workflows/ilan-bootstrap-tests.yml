@@ -53,6 +53,7 @@ jobs:
             }
             Write-Host "PowerShell syntax OK: $file"
           }
-          Import-Module "ilan-bootstrap/windows/IlanStartup.psm1" -Force
+          $modulePath = Join-Path $PWD "ilan-bootstrap/windows/IlanStartup.psm1"
+          Import-Module $modulePath -Force
           $config = Get-IlanConfiguration
           if (-not $config.WslPythonExe -or -not $config.WslBootstrapPath) { throw "WSL runtime paths are missing" }
