@@ -32,20 +32,22 @@ _CONSOLE_LOCK = threading.RLock()
 
 
 def request_authorization(operation, approval_broker):
-    if approval_broker is None:
-        raise RuntimeError("Igor approval extension is not configured; operation denied.")
+    mission_id = get_current_mission_id()
+    if approval_broker is None or mission_id is None:
+        raise RuntimeError("A mission-bound Igor approval channel is required; operation denied.")
     return approval_broker.request(
-        mission_id=get_current_mission_id() or "unbound",
+        mission_id=mission_id,
         tool_name="administrative_operation",
         details={"operation": operation},
     )
 
 
 def request_patch_approval(preview, approval_broker):
-    if approval_broker is None:
-        raise RuntimeError("Igor approval extension is not configured; patch denied.")
+    mission_id = get_current_mission_id()
+    if approval_broker is None or mission_id is None:
+        raise RuntimeError("A mission-bound Igor approval channel is required; patch denied.")
     return approval_broker.request(
-        mission_id=get_current_mission_id() or "unbound",
+        mission_id=mission_id,
         tool_name="apply_patch",
         details=preview,
     )
