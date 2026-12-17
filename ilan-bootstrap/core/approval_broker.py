@@ -105,3 +105,8 @@ class ApprovalBroker:
         for item in self._requests.values():
             if item["status"] == "pending" and item["expires_at"] <= now:
                 item["status"] = "expired"
+        cutoff = now - 900
+        self._requests = {
+            key: item for key, item in self._requests.items()
+            if item["status"] == "pending" or item["created_at"] >= cutoff
+        }
