@@ -96,3 +96,34 @@ def test_poller_sends_chatgpt_decision_as_reply_and_marks_outbox_sent(tmp_path):
     )]
     assert queue.pending_telegram_outbox() == []
 
+
+
+def test_user_decision_cancels_unsent_chatgpt_reply_before_poller_flush(tmp_path):
+    queue = EventQueue(tmp_path / "events.db")
+    request_id = "c" * 32
+    created = queue.create_approval_request(
+        request_id=request_id,
+        mission_id="mission-racing-decisions",
+        tool_name="run_tests",
+        details={"profile": "unit"},
+        timeout_seconds=30,
+    )
+    assert queue.record_approval_notification(request_id, "-100123", "777")
+    assert queue.queue_chatgpt_approval_reply(
+        request_id, created["payload_hash"], "approved"
+    )
+
+    # Firefox wins before the Tower poller has sent ChatGPT's queued reply.
+    assert queue.decide_approval(
+        request_id, created["payload_hash"], "rejected"
+    )
+    assert queue.pending_telegram_outbox() == []
+
+    poller = TelegramReplyPoller("unused", queue, "-100123", 9001)
+    sent = []
+    poller._send_message = lambda *args: sent.append(args) or "778"
+
+    assert poller.flush_outbox() == 0
+    assert sent == []
+    assert queue.get_approval_request(request_id)["status"] == "rejected"
+    assert queue.get_approval_request(request_id)["decision_source"] == "user"
