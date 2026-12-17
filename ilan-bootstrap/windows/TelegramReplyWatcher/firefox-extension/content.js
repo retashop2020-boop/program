@@ -135,7 +135,8 @@ function inspectApprovalDecision() {
   if (document.querySelector('button[aria-label="Stop generating"]')) return;
   const last = messages[messages.length - 1];
   const text = (last.innerText || last.textContent || "").trim();
-  const match = text.match(/^\[ILAN_APPROVAL_DECISION v1\] request_id=([0-9a-f]{32}) payload_hash=([0-9a-f]{64}) decision=(approved|rejected)$/m);
+  const markerLine = text.split(/\r?\n/).map(line => line.trim()).filter(Boolean).pop() || "";
+  const match = markerLine.match(/^\[ILAN_APPROVAL_DECISION v1\] request_id=([0-9a-f]{32}) payload_hash=([0-9a-f]{64}) decision=(approved|rejected)$/);
   if (!match) return;
   awaitingApprovalDecision = false;
   browser.runtime.sendMessage({
@@ -161,5 +162,7 @@ browser.runtime.onMessage.addListener(async message => {
 
   assistantMessageBaseline = document.querySelectorAll('[data-message-author-role="assistant"]').length;
   awaitingApprovalDecision = true;
-  return insertAndSend(makeTrigger(message.payload));
+  const result = await insertAndSend(makeTrigger(message.payload));
+  if (!result.sent) awaitingApprovalDecision = false;
+  return result;
 });
