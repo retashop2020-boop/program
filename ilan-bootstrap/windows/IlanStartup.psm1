@@ -56,6 +56,29 @@ function Initialize-IlanTokenEnvironment {
         $encrypted = $null
     }
 }
+function Initialize-IlanTelegramTokenEnvironment {
+    $lookupScript = "import keyring; token = keyring.get_password('IlanTelegramReceiver', 'ILAN_BOT_TOKEN'); print(token or '')"
+    $tokenOutput = & $script:IlanConfig.PythonExe -c $lookupScript
+    if ($LASTEXITCODE -ne 0) {
+        throw "Telegram credential lookup failed."
+    }
+
+    $token = (@($tokenOutput) -join "").Trim()
+    if ($token.Length -lt 20) {
+        throw "Telegram bot token is missing or invalid in Windows Credential Manager."
+    }
+
+    $env:ILAN_TELEGRAM_BOT_TOKEN = $token
+    $entries = @()
+    if ($env:WSLENV) {
+        $entries = @($env:WSLENV -split ';')
+    }
+    if ($entries -notcontains 'ILAN_TELEGRAM_BOT_TOKEN/u') {
+        $env:WSLENV = (@($entries | Where-Object { $_ }) + 'ILAN_TELEGRAM_BOT_TOKEN/u') -join ';'
+    }
+
+    return $true
+}
 function Get-IlanRelayProcess {
     $connections = @(Get-NetTCPConnection -State Listen -LocalPort $script:IlanConfig.RelayPort -ErrorAction SilentlyContinue)
 
@@ -376,4 +399,4 @@ function Stop-IlanRelay {
         RemainingListenerProcessId = $null
     }
 }
-Export-ModuleMember -Function Get-IlanConfiguration, Start-IlanRelay, Initialize-IlanTokenEnvironment, Get-IlanRelayProcess, Get-IlanOllamaProcess, Test-IlanOllama, Start-IlanOllama, Test-IlanRelayAuthentication, Stop-IlanRelay
+Export-ModuleMember -Function Get-IlanConfiguration, Start-IlanRelay, Initialize-IlanTokenEnvironment, Initialize-IlanTelegramTokenEnvironment, Get-IlanRelayProcess, Get-IlanOllamaProcess, Test-IlanOllama, Start-IlanOllama, Test-IlanRelayAuthentication, Stop-IlanRelay
