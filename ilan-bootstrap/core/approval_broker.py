@@ -12,7 +12,7 @@ from typing import Any
 class ApprovalBroker:
     """In-memory, single-use Igor approval requests owned by one Relay process."""
 
-    def __init__(self, *, clock=None, max_pending=32, default_ttl=300):
+    def __init__(self, *, clock=None, max_pending=8, default_ttl=300):
         self._clock = clock or time.monotonic
         self._max_pending = max_pending
         self._default_ttl = default_ttl
@@ -77,6 +77,8 @@ class ApprovalBroker:
                     if item["status"] == "pending"]
 
     def decide(self, request_id, digest, decision):
+        if not isinstance(request_id, str) or not request_id or len(request_id) > 64:
+            return False
         if decision not in ("approve", "reject"):
             return False
         with self._changed:
@@ -92,6 +94,8 @@ class ApprovalBroker:
             return True
 
     def result(self, request_id):
+        if not isinstance(request_id, str) or not request_id or len(request_id) > 64:
+            return None
         with self._lock:
             self._expire_locked()
             item = self._requests.get(request_id)
