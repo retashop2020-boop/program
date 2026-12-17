@@ -60,6 +60,7 @@ def test_noop_transport_test_sends_fixed_request_and_waits_for_explicit_igor_rep
         "ILAN_TELEGRAM_ALLOWED_CHAT_ID": CHAT_ID,
         "ILAN_TELEGRAM_ALLOWED_SENDER_ID": SENDER_ID,
         "ILAN_TELEGRAM_NOOP_TIMEOUT_SECONDS": "30",
+        "ILAN_TELEGRAM_ORIGIN_MESSAGE_ID": "699",
     }
     notifier_instances = []
 
@@ -81,6 +82,10 @@ def test_noop_transport_test_sends_fixed_request_and_waits_for_explicit_igor_rep
     assert request["mission_id"].startswith(TEST_MISSION_PREFIX)
     assert request["details"] == TEST_DETAILS
     assert notifier_instances[0].notice["payload_hash"] == request["payload_hash"]
+    assert request["origin_chat_id"] == CHAT_ID
+    assert request["origin_message_id"] == "699"
+    assert notifier_instances[0].notice["origin_chat_id"] == CHAT_ID
+    assert notifier_instances[0].notice["origin_message_id"] == "699"
 
 
 def test_noop_transport_test_refuses_to_mix_with_an_existing_pending_approval(tmp_path):
@@ -133,3 +138,16 @@ def test_noop_powershell_wrapper_preserves_token_and_uses_wslenv_colons():
     assert "'ILAN_TELEGRAM_BOT_TOKEN/u'" in source
     assert "'ILAN_APPROVAL_DB/u'" in source
     assert "'ILAN_TELEGRAM_NOOP_TIMEOUT_SECONDS/u'" in source
+
+
+def test_noop_transport_test_requires_igor_origin_message_id(tmp_path):
+    env = {
+        "ILAN_TELEGRAM_BOT_TOKEN": TOKEN,
+        "ILAN_APPROVAL_DB": str(tmp_path / "approval.sqlite3"),
+    }
+    try:
+        run_noop_approval_transport_test(environ=env)
+    except RuntimeError as exc:
+        assert "origin message ID" in str(exc)
+    else:
+        raise AssertionError("The NO-OP test must require an Igor Bot origin message")
