@@ -1,6 +1,6 @@
 # نقشهٔ راه یکپارچهٔ پروژهٔ Igor–Ilan
 
-**نسخه:** 3.59  
+**نسخه:** 3.60  
 **تاریخ:** ۱۷ دسامبر ۲۰۲۶  
 **وضعیت:** مرجع یکپارچهٔ پروژه؛ ترکیب نقشهٔ اجرایی میزکار ایلان و یادداشت اکتشافی هسته و حافظهٔ Igor  
 **مالک پروژه و تصمیم‌گیر نهایی:** کاربر  
@@ -24,6 +24,21 @@
 تاریخچهٔ گفتگو، نام فایل یا وجود یک ماژول به‌تنهایی اثبات‌کنندهٔ اجرای موفق یا امنیت کامل آن نیست.
 
 ## وضعیت اجرایی جاری ــ مرجع شروع سریع گفتگوهای بعدی
+
+### آخرین وضعیت اجرایی ــ آزمون ایزولهٔ NO-OP برای تأیید تلگرامی Igor ــ ۱۷ دسامبر ۲۰۲۶
+
+- **PR شمارهٔ ۱۶ ادغام شد:** [Add isolated NO-OP Telegram approval transport test](https://github.com/retashop2020-boop/program/pull/16)، وضعیت نهایی closed و merged=true.
+- **Head نهایی PR:** d18478e474d4d820cc782f39fdc4dded2aa541d8.
+- **Review مستقل:** retashop2030-hub، وضعیت رسمی APPROVED؛ نظر ثبت‌شده: «عاااااالیس».
+- **CI نهایی:** Run 50145935994 روی Head نهایی با نتیجهٔ success؛ Jobهای pytest و windows-powershell-syntax موفق شدند. [CI](https://github.com/retashop2020-boop/program/actions/runs/50145935994)
+- **Merge Commit:** ddc33fd53fece5115f5ad7acab7c97eef18e5734؛ Merge با روش Squash و پس از تأیید صریح کاربر انجام شد.
+- **دامنهٔ تست ایزوله:** اسکریپت اختصاصی فقط درخواست ثابت approval_transport_test می‌سازد و اعلان را با Notifier موجود می‌فرستد؛ فرمان Igor را فقط از Parser ساختاریافته و متصل به همان پیام، Request ID و Digest می‌پذیرد. این فرایند AgentLoop، TelegramRuntime یا TelegramEventWorker را نمی‌سازد.
+- **حفاظت صف:** پیام‌های عادی ورودی در صف SQLite باقی می‌مانند و چون Worker اجرا نمی‌شود، Claim یا پردازش نمی‌شوند. اجرای تست فقط رکوردهای Approval و رویداد ورودی را در SQLite ثبت می‌کند؛ فایل‌های پروژه/Workspace تغییر نمی‌کنند و فرمان عملیاتی اجرا نمی‌شود.
+- **پیش‌شرط‌های آزمون زنده:** Ilan Runtime و Tower intake باید خاموش باشند؛ Native Host باید متصل باشد و هیچ Approval دیگری Pending نباشد. تست با تصمیم صریح Igor، Reject یا Approve، یا Timeout متوقف می‌شود.
+- **وضعیت محلی:** پس از Merge شمارهٔ ۱۶ هنوز همگام‌سازی checkout محلی main انجام نشده است. دو پوشهٔ Untracked موجود release-staging/ و release-staging-direct/ باید در Sync حفظ و دست‌نخورده باقی بمانند.
+- **گام بعدی:** Fetch و Fast-forward کنترل‌شدهٔ main، اجرای مجموعهٔ تست محلی، سپس اجرای همین NO-OP transport test با حفظ Runtime، Worker و Tower intake در وضعیت خاموش. این مجوز شامل روشن‌کردن Runtime کامل یا اجرای ابزار عملیاتی نیست.
+
+> این وضعیت جاری بر برنامهٔ قبلیِ پیش از PR #16 مقدم است. مجوز قبلی کاربر فقط آزمون زندهٔ ایزولهٔ NO-OP را پوشش می‌دهد؛ فعال‌سازی Runtime، Worker یا Tower intake همچنان به تأیید جداگانه نیاز دارد.
 
 ### آخرین وضعیت اجرایی ــ کانال دوطرفهٔ تأیید Igor از Telegram و Firefox ــ ۱۷ دسامبر ۲۰۲۶
 
@@ -6457,3 +6472,29 @@ PR شمارهٔ ۱۵ پس از پیاده‌سازی، تست خودکار، Rev
 - هنوز ارسال زندهٔ اعلان Approval، Reply واقعی Igor و رسیدن تصمیم از Telegram به Ilan آزمایش نشده است.
 - Runtime، Poller/Worker عملیاتی و Tower intake فعال نشده‌اند؛ هیچ آزمون زنده یا Production Activation در این PR انجام نشده است.
 - گام بعدی: همگام‌سازی محلی `main` با `origin/main`، حفظ دو پوشهٔ Staging موجود و سپس طراحی/اجرای آزمون زندهٔ محدود و بی‌خطر برای مسیر Igor و مسیر تصمیم مستقیم کاربر. Runtime کامل فقط با تأیید جداگانهٔ کاربر فعال می‌شود.
+
+### ۱۷.۸۳.۳۲. ادغام آزمون ایزولهٔ NO-OP برای مسیر Telegram Approval ــ ۱۷ دسامبر ۲۰۲۶
+
+برای آزمودن مسیر واقعی ارسال درخواست Approval به Igor در Telegram و بازگشت تصمیم صریح او، بدون روشن‌کردن Runtime اصلی، یک مسیر تست مستقل و محدود در PR شمارهٔ ۱۶ پیاده‌سازی و ادغام شد.
+
+**محدودهٔ پیاده‌سازی:**
+- ابزار ilan-bootstrap/tools/telegram_approval_noop_test.py از Notifier، Poller، Adapter، Parser و صف‌های SQLite موجود استفاده می‌کند؛ درخواست ثابت آن فقط ابزار approval_transport_test است.
+- ابزار فقط فرمان ساختاریافتهٔ Igor را که به پیام نهایی اعلان و همان Request ID و SHA-256 Digest متصل است معتبر می‌داند.
+- هیچ AgentLoop، TelegramRuntime یا TelegramEventWorker ساخته نمی‌شود؛ بنابراین هیچ Tool Call یا پردازش مأموریت عملیاتی در این فرایند وجود ندارد.
+- پیام‌های عادی ورودی در صف SQLite پایدار می‌مانند و Worker برای Claim یا پردازش آن‌ها اجرا نمی‌شود.
+- Launcher پاورشل از Credential موجود استفاده می‌کند و مسیر پایگاه SQLite نصب‌شدهٔ Native Host را به WSL منتقل می‌کند؛ پیش‌شرط‌ها و رفتار Timeout مستند شده‌اند.
+
+**Review، CI و ادغام:**
+- PR: https://github.com/retashop2020-boop/program/pull/16
+- Head نهایی: d18478e474d4d820cc782f39fdc4dded2aa541d8.
+- Review رسمی retashop2030-hub: APPROVED؛ نظر: «عاااااالیس».
+- CI Run 50145935994: نتیجهٔ success؛ Jobهای pytest و windows-powershell-syntax موفق شدند.
+- Merge Commit با روش Squash: ddc33fd53fece5115f5ad7acab7c97eef18e5734.
+- Merge پس از تأیید صریح کاربر انجام شد.
+
+**مرز اجرای زنده و گام بعدی:**
+- Merge و CI موفق، به‌تنهایی ارسال اعلان یا دریافت تصمیم زنده از Igor را اثبات نمی‌کنند؛ تست زندهٔ NO-OP هنوز اجرا نشده است.
+- اجرای تست منوط به خاموش‌بودن Runtime و Tower intake، اتصال Native Host و نبود Approval معلق دیگر است.
+- تنها آثار پایدار مجاز در تست، رکوردهای Approval و رویدادهای ورودی در SQLite هستند؛ هیچ فایل پروژه/Workspace یا فرمان عملیاتی نباید تغییر/اجرا شود.
+- پس از به‌روزرسانی این سند، checkout محلی باید با origin/main به‌صورت Fast-forward همگام شود؛ دو پوشهٔ release-staging/ و release-staging-direct/ باید حفظ شوند و حذف یا دستکاری نشوند.
+- پس از Sync و اجرای موفق تست‌های محلی، آزمون زندهٔ NO-OP که کاربر قبلاً صریحاً مجاز کرده است اجرا می‌شود. Runtime کامل، Worker و Tower intake تا دریافت تأیید جداگانه خاموش می‌مانند.
