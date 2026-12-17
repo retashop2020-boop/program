@@ -14,7 +14,7 @@ class TelegramApprovalNotifier:
         token: str,
         chat_id: int | str,
         ilan_bot_username: str = "IlanForChatBot",
-        igor_bot_username: str = "TowerForIgorBot",
+        igor_bot_username: str = "IgorForChatBot",
         transport=None,
     ) -> None:
         if not token or not str(chat_id):
