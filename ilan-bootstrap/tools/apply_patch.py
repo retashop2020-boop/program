@@ -2,7 +2,11 @@ def register_apply_patch(registry, file_tools, approval_callback):
     def execute_patch(arguments):
         preview = file_tools.preview_patch(arguments)
 
-        approved = approval_callback(preview)
+        approval_request = {
+            "preview": preview,
+            "arguments": arguments,
+        }
+        approved = approval_callback(approval_request)
 
         if not approved:
             return {
