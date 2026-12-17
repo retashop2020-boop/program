@@ -192,6 +192,27 @@ def test_early_igor_reply_waits_until_notification_message_is_bound(tmp_path):
     assert queue.get_approval_request(REQUEST_ID)["status"] == "approved"
 
 
+def test_chatgpt_decision_is_queued_as_reply_to_exact_ilan_prompt(tmp_path):
+    queue = EventQueue(tmp_path / "shared.sqlite3")
+    payload_hash = create_pending(queue)
+    assert queue.queue_chatgpt_approval_reply(
+        REQUEST_ID, payload_hash, "approved"
+    )
+    assert not queue.queue_chatgpt_approval_reply(
+        REQUEST_ID, payload_hash, "rejected"
+    )
+    assert not queue.queue_chatgpt_approval_reply(
+        REQUEST_ID, "c" * 64, "approved"
+    )
+    outgoing = queue.pending_telegram_outbox()
+    assert len(outgoing) == 1
+    assert outgoing[0]["chat_id"] == CHAT_ID
+    assert outgoing[0]["reply_to_message_id"] == "900"
+    assert outgoing[0]["text"] == (
+        f"/ilan_approve@IlanForChatBot {REQUEST_ID} {payload_hash}"
+    )
+
+
 def test_approval_broker_notifies_and_binds_the_exact_telegram_message(tmp_path):
     queue = EventQueue(tmp_path / "shared.sqlite3")
     notices = []
