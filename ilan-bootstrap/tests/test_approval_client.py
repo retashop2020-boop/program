@@ -3,6 +3,7 @@ import json
 import pytest
 
 from core.approval_client import ApprovalUnavailable, RelayApprovalClient
+from core.approval_broker import ApprovalBroker
 
 
 class FakeResponse:
@@ -20,10 +21,11 @@ class FakeResponse:
 
 
 def test_client_waits_for_explicit_extension_approval():
+    digest = ApprovalBroker.digest("apply_patch", "Apply patch", {"path": "a.py"})
     replies = [
-        {"ok": True, "request_id": "req-1"},
-        {"ok": True, "request_id": "req-1", "status": "pending"},
-        {"ok": True, "request_id": "req-1", "status": "approved"},
+        {"ok": True, "request_id": "req-1", "digest": digest},
+        {"ok": True, "request_id": "req-1", "digest": digest, "status": "pending"},
+        {"ok": True, "request_id": "req-1", "digest": digest, "status": "approved"},
     ]
     calls = []
 
