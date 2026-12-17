@@ -168,6 +168,17 @@ class NativeHost:
                 request_id, payload_hash, decision
             )
             return {"ok": accepted, "accepted": accepted}
+        if command == "queue_chatgpt_approval_decision":
+            try:
+                request_id = str(request["request_id"])
+                payload_hash = str(request["payload_hash"])
+                decision = str(request["decision"])
+            except (KeyError, TypeError, ValueError):
+                return {"ok": False, "queued": False, "error": "invalid approval decision"}
+            queued = self.queue.queue_chatgpt_approval_reply(
+                request_id, payload_hash, decision
+            )
+            return {"ok": queued, "queued": queued}
         if command == "bridge_status":
             return {"ok": True, **self.bridge.status()}
         if command == "bridge_start":
