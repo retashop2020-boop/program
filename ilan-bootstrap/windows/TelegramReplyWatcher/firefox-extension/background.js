@@ -85,7 +85,12 @@ async function updateApprovalBadge() {
   if (!nativePort) return;
   try {
     const result = await sendNative({ command: "pending_approvals" });
-    const count = result.ok && Array.isArray(result.approvals) ? result.approvals.length : 0;
+    if (!result.ok || !Array.isArray(result.approvals)) {
+      await browser.action.setBadgeText({ text: "!" });
+      await browser.action.setBadgeBackgroundColor({ color: "#b54708" });
+      return;
+    }
+    const count = result.approvals.length;
     await browser.action.setBadgeText({ text: count ? String(count) : "" });
     if (count) await browser.action.setBadgeBackgroundColor({ color: "#b42318" });
   } catch (_) {}
@@ -194,6 +199,7 @@ browser.runtime.onMessage.addListener(async message => {
   if (message && message.type === "get-watcher-status") {
     let queued = null;
     let approvals = [];
+    let approvalAvailable = false;
     if (nativePort) {
       try {
         const bridgeStatus = await sendNative({ command: "bridge_status" });
@@ -203,6 +209,7 @@ browser.runtime.onMessage.addListener(async message => {
         const approvalStatus = await sendNative({ command: "pending_approvals" });
         if (approvalStatus.ok && Array.isArray(approvalStatus.approvals)) {
           approvals = approvalStatus.approvals;
+          approvalAvailable = true;
         }
       } catch (_) {
         bridgeRunning = false;
@@ -215,6 +222,7 @@ browser.runtime.onMessage.addListener(async message => {
       bridgeEnabled: await getBridgeEnabled(),
       queued,
       approvals,
+      approvalAvailable,
       lastDelivery
     };
   }
