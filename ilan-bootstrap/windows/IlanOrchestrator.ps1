@@ -6,6 +6,9 @@ $stage = "Initialization"
 $exitCode = 0
 $relayProcessId = 0
 $stopRelayOnExit = $false
+$originalWslEnv = $env:WSLENV
+$originalRelayToken = $env:ILAN_RELAY_TOKEN
+$originalTelegramToken = $env:ILAN_TELEGRAM_BOT_TOKEN
 
 try {
     $modulePath = Join-Path $PSScriptRoot "IlanStartup.psm1"
@@ -39,6 +42,9 @@ try {
     }
     Write-Host "[4/4] Relay authenticated: $($relay.Status)"
 
+    $stage = "Telegram credential setup"
+    Initialize-IlanTelegramTokenEnvironment | Out-Null
+
     $stage = "Ilan runtime"
     $mainPath = Join-Path $config.WslBootstrapPath "main.py"
     Write-Host "Starting Ilan in WSL..."
@@ -68,6 +74,10 @@ finally {
             Add-Content -LiteralPath $logFile -Value ("[{0}] RELAY_STOP_FAILED | PID={1} | Error={2}" -f (Get-Date -Format o), $relayProcessId, $_.Exception.Message)
         }
     }
+
+    $env:WSLENV = $originalWslEnv
+    if ($null -eq $originalRelayToken) { Remove-Item Env:ILAN_RELAY_TOKEN -ErrorAction SilentlyContinue } else { $env:ILAN_RELAY_TOKEN = $originalRelayToken }
+    if ($null -eq $originalTelegramToken) { Remove-Item Env:ILAN_TELEGRAM_BOT_TOKEN -ErrorAction SilentlyContinue } else { $env:ILAN_TELEGRAM_BOT_TOKEN = $originalTelegramToken }
 }
 
 exit $exitCode
