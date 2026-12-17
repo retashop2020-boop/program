@@ -62,6 +62,16 @@ Set credentials through your shell environment or a secret manager. Do not commi
 
 The supported Windows orchestrator shares the Watcher SQLite database with WSL Ilan through `ILAN_APPROVAL_DB`. Operations requiring approval pause and appear in the Firefox extension's **Igor approvals** panel; Ilan also sends a request-bound Telegram notice to Igor's configured group. Igor can reply to that exact notice with an explicit `/ilan_approve@IlanForChatBot` or `/ilan_reject@IlanForChatBot` command containing the request ID and SHA-256 digest. The extension's Native Messaging Host consumes Telegram decisions from the shared SQLite inbox, independently of ChatGPT trigger delivery. The user retains the existing Firefox Approve/Reject controls. Both routes use the same atomic first-valid-decision rule; free-form text is never authorization. Telegram Bot-to-Bot Communication Mode must be enabled for both bots in BotFather. Missing notification, invalid command, rejection, or expiry never authorizes an operation. See `windows/TelegramReplyWatcher/README.md` for setup and limits.
 
+### Isolated NO-OP Telegram approval transport test
+
+When the main Ilan Runtime is stopped, Tower intake is stopped, Firefox reports **Native host: connected**, and no other approval is pending, run this from PowerShell:
+
+```powershell
+.\windows\run_telegram_approval_noop_test.ps1
+```
+
+The launcher retrieves the existing Telegram credential and invokes a dedicated one-shot test process. It sends a fixed `approval_transport_test` request whose details explicitly state that no files or commands will be changed or executed. The process runs only the Telegram poller; it does not construct an AgentLoop or a Worker. Accepted ordinary Igor messages are still committed to the durable Telegram SQLite queue and remain unclaimed. The Firefox extension's Native Host consumes the matching explicit Telegram decision from the shared approval inbox. The test stops after approval, rejection, or timeout. Igor must reply to the final command-prompt message with one of the exact request-bound commands. Do not run this test while the main Telegram Runtime or another poller is active.
+
 ## Workspace and tools
 
 - `ILAN_WORKSPACE` sets the workspace directory. The default is `~/ilan-lab/ilan-workbench/workspace`.
@@ -91,6 +101,7 @@ The following areas are not yet verified as complete:
 - Full WSL shutdown/reboot recovery and multi-process stress testing.
 
 Relay `/api/chat` requests require the configured `ILAN_RELAY_TOKEN`. The Windows orchestrator retrieves the Telegram bot token from the `IlanTelegramReceiver` / `ILAN_BOT_TOKEN` Windows credential and forwards it to WSL for the Ilan process lifetime. Do not expose the Relay beyond its trusted interface or treat this snapshot as a production-ready deployment. No firewall rules are changed automatically by this project.
+
 ## Project layout
 
 - `agent/` — agent loop.
