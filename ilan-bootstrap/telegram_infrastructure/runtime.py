@@ -120,6 +120,17 @@ class TelegramRuntime:
             if thread is not None and thread is not threading.current_thread():
                 thread.join(timeout=1.0)
 
+    def process_one_if_ready(self):
+        """Leave queued work untouched until Relay and the mission slot are ready."""
+        if not self._relay_is_ready():
+            return None
+        if not self.mission_lock.acquire(blocking=False):
+            return None
+        try:
+            return self.worker.run_once()
+        finally:
+            self.mission_lock.release()
+
     def _poll_loop(self) -> None:
         while not self._stop.is_set():
             try:
@@ -135,20 +146,18 @@ class TelegramRuntime:
 
     def _worker_loop(self) -> None:
         while not self._stop.is_set():
-            if not self._relay_is_ready():
-                self._stop.wait(1.0)
-                continue
-            if not self.mission_lock.acquire(blocking=False):
-                self._stop.wait(0.25)
-                continue
             try:
-                result = self.worker.run_once()
+                result = self.process_one_if_ready()
             except Exception as exc:
                 print(f"Telegram worker error: {type(exc).__name__}.")
                 self._stop.wait(1.0)
                 continue
-            finally:
-                self.mission_lock.release()
+            if not self._relay_is_ready():
+                self._stop.wait(1.0)
+                continue
+            if not self.mission_lock.locked() and result is None:
+                self._stop.wait(0.25)
+                continue
 
             if result is None:
                 self._stop.wait(0.25)
