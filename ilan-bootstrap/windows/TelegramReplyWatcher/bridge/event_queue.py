@@ -471,7 +471,7 @@ class EventQueue:
             now = time.time()
             queued = db.execute(
                 """
-                SELECT id, payload_hash, decision, created_at
+                SELECT id, payload_hash, decision, created_at, chat_id, reply_to_message_id
                 FROM approval_decisions
                 WHERE request_id = ? AND status = 'pending'
                 ORDER BY created_at, id LIMIT 1
@@ -481,7 +481,8 @@ class EventQueue:
             if queued is not None:
                 pending_request = db.execute(
                     """
-                    SELECT payload_hash, status, expires_at
+                    SELECT payload_hash, status, expires_at,
+                           notification_chat_id, notification_message_id
                     FROM approval_requests WHERE request_id = ?
                     """,
                     (request_id,),
