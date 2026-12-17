@@ -504,12 +504,12 @@ class EventQueue:
                         continue
                     cursor = db.execute(
                         """
-                        UPDATE approval_requests SET status = ?, decided_at = ?
+                        UPDATE approval_requests SET status = ?, decided_at = ?, decision_source = ?
                         WHERE request_id = ? AND payload_hash = ?
                           AND status = 'pending' AND expires_at > ?
                         """,
                         (
-                            item["decision"], now, item["request_id"],
+                            item["decision"], now, item["decision_source"], item["request_id"],
                             item["payload_hash"], now,
                         ),
                     )
@@ -613,12 +613,12 @@ class EventQueue:
                 ):
                     db.execute(
                         """
-                        UPDATE approval_requests SET status = ?, decided_at = ?
+                        UPDATE approval_requests SET status = ?, decided_at = ?, decision_source = ?
                         WHERE request_id = ? AND status = 'pending'
                           AND payload_hash = ? AND expires_at > ?
                         """,
                         (
-                            queued["decision"], queued["created_at"],
+                            queued["decision"], queued["created_at"], queued["decision_source"],
                             request_id, queued["payload_hash"], now,
                         ),
                     )
@@ -662,7 +662,7 @@ class EventQueue:
             cursor = db.execute(
                 """
                 UPDATE approval_requests
-                SET status = ?, decided_at = ?
+                SET status = ?, decided_at = ?, decision_source = 'user'
                 WHERE request_id = ? AND payload_hash = ? AND status = 'pending'
                 """,
                 (decision, now, request_id, payload_hash),
@@ -680,7 +680,7 @@ class EventQueue:
             row = db.execute(
                 """
                 SELECT request_id, mission_id, tool_name, details, payload_hash,
-                       status, created_at, expires_at, decided_at, origin_chat_id, origin_message_id
+                       status, created_at, expires_at, decided_at, origin_chat_id, origin_message_id, decision_source
                 FROM approval_requests WHERE request_id = ?
                 """,
                 (request_id,),
@@ -704,6 +704,7 @@ class EventQueue:
                 "created_at": row["created_at"],
                 "expires_at": row["expires_at"],
                 "decided_at": row["decided_at"],
+                "decision_source": row["decision_source"],
                 "origin_chat_id": row["origin_chat_id"],
                 "origin_message_id": row["origin_message_id"],
             }
