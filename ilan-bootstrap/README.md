@@ -2,7 +2,7 @@
 
 Ilan Bootstrap is a local Python agent workspace. It connects an agent loop to one of three model providers (Ollama, OpenRouter, or Gemini) and exposes a small set of workspace tools for listing and reading files, proposing patches, and running a registered test profile.
 
-This snapshot includes the Relay session manager, HTTP server, and lifecycle components with unit and integration tests. The Relay lifecycle is integrated into `main.py`: it starts with the application, binds to the dynamically discovered WSL `eth0` IPv4 address, and stops during application shutdown. This integration does not by itself establish a production-ready Windows deployment.
+This snapshot includes the Relay session manager, HTTP server, and lifecycle components with unit and integration tests. On Windows, `windows/IlanOrchestrator.ps1` is the supported launcher: it verifies Ollama and the target model, starts and authenticates the Windows Relay, then runs the WSL `main.py` process. When Ilan exits, the orchestrator stops only the Relay process it started; a Relay that was already running is left untouched. Running `main.py` directly does not start or supervise the Windows Relay.
 
 
 ## Requirements
@@ -73,13 +73,14 @@ The configured Docker command currently uses `sudo -n docker` on Linux. Adjustin
 
 ## Relay status and limitations
 
-The Relay session manager, HTTP server, and lifecycle components are implemented. The application lifecycle in `main.py` starts and stops the Relay, and the bind address is obtained by discovering the WSL `eth0` IPv4 address.
+The Relay session manager, HTTP server, and lifecycle components are implemented. The Windows orchestrator owns the Windows Relay process lifecycle and starts the WSL Ilan process only after Relay authentication succeeds. It records the PID returned by its own Relay start operation and requests shutdown only for that PID. A Relay that was already running before the orchestrator started is not stopped when Ilan exits. Ollama is started or reused by the orchestrator and is intentionally left running because this snapshot does not yet define an Ollama stop policy.
 
 The session manager generates and validates session, owner, and recovery credentials. A successful recovery reconnect rotates the owner and recovery tokens. The current session manager keeps this state in memory and does not provide filesystem persistence.
 
 The following areas are not yet verified as complete:
 
-- Windows-side Relay process ownership and launch supervision from WSL.
+- End-to-end Windows PowerShell orchestration on the target machine.
+- Automatic Telegram poller/worker startup and coordination with Relay readiness in the main runtime.
 - Secure persistence and transfer of recovery credentials across application or WSL restarts.
 - End-to-end communication through the Relay to the Windows Ollama service.
 - Deployment-specific firewall behavior and network exposure restrictions.
