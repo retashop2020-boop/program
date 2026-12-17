@@ -63,7 +63,8 @@ def test_rejected_patch_does_not_modify_file(setup_tool):
     assert result["status"] == "rejected"
     assert (tmp_path / "sample.py").read_text() == original
     assert len(approvals) == 1
-    assert "+value = 2" in approvals[0]["diff"]
+    assert "+value = 2" in approvals[0]["preview"]["diff"]
+    assert approvals[0]["arguments"]["expected_sha256"] == make_patch(original)["expected_sha256"]
 
 
 def test_approved_patch_is_applied(setup_tool):
