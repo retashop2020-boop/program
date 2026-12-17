@@ -152,15 +152,8 @@ class TelegramRuntime:
                 print(f"Telegram worker error: {type(exc).__name__}.")
                 self._stop.wait(1.0)
                 continue
-            if not self._relay_is_ready():
-                self._stop.wait(1.0)
-                continue
-            if not self.mission_lock.locked() and result is None:
-                self._stop.wait(0.25)
-                continue
-
             if result is None:
-                self._stop.wait(0.25)
+                self._stop.wait(0.5)
             elif result["status"] == "processed":
                 print(f"Telegram mission processed: {result['event_id']}.")
             elif result["status"] == "failed":
