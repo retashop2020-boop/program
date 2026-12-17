@@ -24,3 +24,29 @@ jobs:
       - name: Run test suite
         working-directory: ilan-bootstrap
         run: python -m pytest -q
+
+  windows-powershell-syntax:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Parse Ilan Windows startup scripts
+        shell: pwsh
+        run: |
+          $files = @(
+            "ilan-bootstrap/windows/IlanStartup.psm1",
+            "ilan-bootstrap/windows/IlanOrchestrator.ps1"
+          )
+          foreach ($file in $files) {
+            $tokens = $null
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile(
+              (Join-Path $PWD $file),
+              [ref]$tokens,
+              [ref]$errors
+            ) | Out-Null
+            if ($errors.Count -gt 0) {
+              $errors | ForEach-Object { Write-Error $_.Message }
+              throw "PowerShell parse failed: $file"
+            }
+            Write-Host "PowerShell syntax OK: $file"
+          }
