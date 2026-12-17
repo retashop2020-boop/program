@@ -80,13 +80,13 @@ The session manager generates and validates session, owner, and recovery credent
 The following areas are not yet verified as complete:
 
 - End-to-end Windows PowerShell orchestration on the target machine.
-- Automatic Telegram poller/worker startup and coordination with Relay readiness in the main runtime.
+- Live end-to-end Telegram-to-AgentLoop processing and restart/recovery behavior on the target Windows/WSL installation.
 - Secure persistence and transfer of recovery credentials across application or WSL restarts.
 - End-to-end communication through the Relay to the Windows Ollama service.
 - Deployment-specific firewall behavior and network exposure restrictions.
 - Full WSL shutdown/reboot recovery and multi-process stress testing.
 
-Authentication for the `/api/chat` endpoint is proposed separately in PR #4 and is not included in this snapshot. Do not expose the Relay beyond its trusted interface or treat this snapshot as a production-ready deployment. No firewall rules are changed automatically by this project.
+Relay `/api/chat` requests require the configured `ILAN_RELAY_TOKEN`. The Windows orchestrator retrieves the Telegram bot token from the `IlanTelegramReceiver` / `ILAN_BOT_TOKEN` Windows credential and forwards it to WSL for the Ilan process lifetime. Do not expose the Relay beyond its trusted interface or treat this snapshot as a production-ready deployment. No firewall rules are changed automatically by this project.
 ## Project layout
 
 - `agent/` — agent loop.
