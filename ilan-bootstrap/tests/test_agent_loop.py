@@ -88,7 +88,7 @@ def test_tool_call_executes_without_second_model_call():
     assert len(model.responses) == 1
 
 
-def test_all_tool_calls_are_executed_in_one_model_turn():
+def test_only_first_tool_call_executes_per_mission():
     model = FakeModel([
         make_response({
             "role": "assistant",
@@ -113,14 +113,13 @@ def test_all_tool_calls_are_executed_in_one_model_turn():
     ])
     dispatcher = FakeDispatcher()
 
-    agent = AgentLoop(model, FakeRegistry(), dispatcher)
-
-    result = agent.run("Use two tools")
+    result = AgentLoop(model, FakeRegistry(), dispatcher).run("Use two tools")
 
     assert len(model.calls) == 1
-    assert len(dispatcher.calls) == 2
+    assert len(dispatcher.calls) == 1
     assert "call-1" in result
     assert "call-2" in result
+    assert "ToolCallLimitExceeded" in result
 
 
 def test_api_error_is_not_retried():
@@ -138,7 +137,7 @@ def test_api_error_is_not_retried():
     assert len(model.calls) == 1
     assert dispatcher.calls == []
 
-def test_list_files_normalizes_missing_and_empty_path():
+def test_list_files_normalizes_missing_path_for_single_call():
     model = FakeModel([
         make_response({
             "role": "assistant",
@@ -165,7 +164,4 @@ def test_list_files_normalizes_missing_and_empty_path():
 
     AgentLoop(model, FakeRegistry(), dispatcher).run("List workspace files")
 
-    assert dispatcher.calls == [
-        ("list_files", {"path": "."}),
-        ("list_files", {"path": "."}),
-    ]
+    assert dispatcher.calls == [("list_files", {"path": "."})]
