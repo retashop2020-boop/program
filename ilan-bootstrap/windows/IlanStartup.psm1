@@ -258,7 +258,18 @@ function Start-IlanRelay {
     return [PSCustomObject]@{ Started=$true; Available=$auth.Reachable; Authenticated=$auth.Authenticated; ProcessId=$relay.ProcessId; Status=$(if ($auth.Authenticated) { "STARTED" } else { "AUTH_FAILED" }) }
 }
 function Stop-IlanRelay {
+    param([int]$ExpectedProcessId = 0)
+
     $relay = Get-IlanRelayProcess
+
+    if ($ExpectedProcessId -gt 0 -and ($null -eq $relay -or [int]$relay.ProcessId -ne $ExpectedProcessId)) {
+        return [PSCustomObject]@{
+            Stopped = $false
+            ProcessId = $ExpectedProcessId
+            Status = if ($null -eq $relay) { "EXPECTED_PROCESS_NOT_RUNNING" } else { "OWNERSHIP_CHANGED" }
+            RemainingListenerProcessId = if ($null -eq $relay) { $null } else { [int]$relay.ProcessId }
+        }
+    }
 
     if ($null -eq $relay) {
         return [PSCustomObject]@{
