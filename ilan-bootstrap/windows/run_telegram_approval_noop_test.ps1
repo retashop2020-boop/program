@@ -25,15 +25,16 @@ try {
 
     $entries = @()
     if ($env:WSLENV) {
-        $entries = @($env:WSLENV -split ';' | Where-Object {
+        $entries = @($env:WSLENV -split ':' | Where-Object {
             $_ -and $_ -notmatch '^ILAN_APPROVAL_DB(/.*)?$' -and
             $_ -notmatch '^ILAN_TELEGRAM_NOOP_TIMEOUT_SECONDS(/.*)?$'
         })
     }
     $env:WSLENV = (@($entries) + @(
+        'ILAN_TELEGRAM_BOT_TOKEN/u',
         'ILAN_APPROVAL_DB/u',
         'ILAN_TELEGRAM_NOOP_TIMEOUT_SECONDS/u'
-    )) -join ';'
+    ) | Select-Object -Unique) -join ':'
 
     & wsl.exe --distribution Ubuntu --exec env PYTHONPATH=/home/zardakh/ilan-lab/ilan-bootstrap /home/zardakh/ilan-lab/ilan-bootstrap/.venv/bin/python -m tools.telegram_approval_noop_test
     $ExitCode = $LASTEXITCODE

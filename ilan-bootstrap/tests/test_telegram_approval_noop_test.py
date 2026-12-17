@@ -1,3 +1,5 @@
+from pathlib import Path
+
 from telegram_infrastructure.events import TelegramEvent
 from tools.telegram_approval_noop_test import (
     TEST_DETAILS,
@@ -116,3 +118,18 @@ def test_noop_transport_test_requires_credentials_and_shared_database():
         assert "required" in str(exc)
     else:
         raise AssertionError("Missing credentials must fail closed")
+
+
+def test_noop_powershell_wrapper_preserves_token_and_uses_wslenv_colons():
+    wrapper = (
+        Path(__file__).resolve().parents[1]
+        / "windows"
+        / "run_telegram_approval_noop_test.ps1"
+    )
+    source = wrapper.read_text(encoding="utf-8")
+
+    assert "$env:WSLENV -split ':'" in source
+    assert ") -join ':'" in source
+    assert "'ILAN_TELEGRAM_BOT_TOKEN/u'" in source
+    assert "'ILAN_APPROVAL_DB/u'" in source
+    assert "'ILAN_TELEGRAM_NOOP_TIMEOUT_SECONDS/u'" in source
