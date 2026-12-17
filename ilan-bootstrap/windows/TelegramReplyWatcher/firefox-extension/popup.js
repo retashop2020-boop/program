@@ -41,7 +41,7 @@ async function refresh() {
   watcherState.textContent = `Trigger delivery: ${status.enabled ? "enabled" : "disabled"}`;
   chat.textContent = `ChatGPT conversation: ${ready ? "active" : "not ready"}`;
   delivery.textContent = `Delivery: ${status.lastDelivery || "idle"}`;
-  renderApprovals(status.approvals || []);
+  renderApprovals(status.approvals || [], status.approvalChannelReady === true);
   watcherToggle.textContent = status.enabled ? "Disable Trigger delivery" : "Enable Trigger delivery";
 }
 
@@ -78,9 +78,10 @@ refresh().catch(() => {
   watcherState.textContent = "Trigger delivery status unavailable";
 });
 
-function renderApprovals(items) {
+function renderApprovals(items, channelReady) {
   approvalList.replaceChildren();
   approvalEmpty.hidden = items.length > 0;
+  approvalEmpty.textContent = channelReady ? "No pending approvals." : "Approval channel unavailable (Relay or credential).";
   for (const item of items) {
     const card = document.createElement("article");
     const heading = document.createElement("strong");
