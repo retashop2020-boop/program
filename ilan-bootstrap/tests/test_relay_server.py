@@ -348,3 +348,62 @@ def test_close_releases_listener_socket():
     # Rebinding the exact address proves server_close released the listener.
     replacement = ThreadingHTTPServer(address, BaseHTTPRequestHandler)
     replacement.server_close()
+
+
+def test_igor_approval_request_decision_round_trip(relay_stack):
+    relay, _, _ = relay_stack
+    base = relay_url(relay, "/__relay/approval")
+    status, body = post_json(base + "/request", {
+        "tool_name": "apply_patch",
+        "operation": "Patch workspace file",
+        "arguments": {"path": "note.txt", "diff": "+approved"},
+        "ttl_seconds": 30,
+    })
+    assert status == 202
+    created = json.loads(body)
+    request_id = created["request_id"]
+    digest = created["digest"]
+
+    status, body = post_json(base + "/pending", {})
+    assert status == 200
+    requests = json.loads(body)["requests"]
+    assert len(requests) == 1
+    assert requests[0]["request_id"] == request_id
+    assert requests[0]["digest"] == digest
+    assert requests[0]["arguments"]["path"] == "note.txt"
+
+    status, _ = post_json(base + "/decision", {
+        "request_id": request_id, "digest": "wrong", "decision": "approve"
+    })
+    assert status == 409
+
+    status, body = post_json(base + "/decision", {
+        "request_id": request_id, "digest": digest, "decision": "approve"
+    })
+    assert status == 200
+    status, body = post_json(base + "/result", {"request_id": request_id})
+    assert status == 200
+    assert json.loads(body)["status"] == "approved"
+
+
+def test_igor_approval_endpoints_require_relay_token(relay_stack):
+    relay, _, _ = relay_stack
+    status, body = send_raw(
+        relay_url(relay, "/__relay/approval/pending"),
+        b"{}",
+        {"Content-Type": "application/json", "X-Relay-Token": "wrong"},
+    )
+    assert status == 401
+    assert json.loads(body)["error"] == "RELAY_AUTH_FAILED"
+
+
+def test_igor_approval_decision_is_single_use(relay_stack):
+    relay, _, _ = relay_stack
+    status, body = post_json(relay_url(relay, "/__relay/approval/request"), {
+        "tool_name": "run_tests", "operation": "Run unit tests",
+        "arguments": {"profile_id": "unit"}, "ttl_seconds": 30,
+    })
+    item = json.loads(body)
+    decision = {"request_id": item["request_id"], "digest": item["digest"], "decision": "reject"}
+    assert post_json(relay_url(relay, "/__relay/approval/decision"), decision)[0] == 200
+    assert post_json(relay_url(relay, "/__relay/approval/decision"), decision)[0] == 409
