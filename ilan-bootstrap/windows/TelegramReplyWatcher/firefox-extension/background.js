@@ -110,12 +110,6 @@ async function pollOnce() {
     connectNative();
     return;
   }
-  await updateApprovalBadge();
-  if (!(await getEnabled())) {
-    publishStatus({ lastDelivery: "disabled" });
-    schedulePoll(2000);
-    return;
-  }
   if (busy) {
     schedulePoll(500);
     return;
@@ -123,6 +117,11 @@ async function pollOnce() {
 
   busy = true;
   try {
+    await updateApprovalBadge();
+    if (!(await getEnabled())) {
+      publishStatus({ lastDelivery: "disabled" });
+      return;
+    }
     const tab = await activeChatTab();
     if (!tab) {
       lastDelivery = "waiting-for-chat";
