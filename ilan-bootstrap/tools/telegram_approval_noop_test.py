@@ -49,6 +49,9 @@ def run_noop_approval_transport_test(
     sender_id = env.get("ILAN_TELEGRAM_ALLOWED_SENDER_ID", "9226165876")
     bot_username = env.get("ILAN_TELEGRAM_BOT_USERNAME", "IlanForChatBot")
     igor_username = env.get("ILAN_TELEGRAM_IGOR_BOT_USERNAME", "TowerForIgorBot")
+    origin_message_id = str(env.get("ILAN_TELEGRAM_ORIGIN_MESSAGE_ID", "")).strip()
+    if not origin_message_id.isdigit():
+        raise RuntimeError("A numeric Igor Bot origin message ID is required")
     timeout_seconds = int(env.get("ILAN_TELEGRAM_NOOP_TIMEOUT_SECONDS", "180"))
     if not 15 <= timeout_seconds <= 300:
         raise ValueError("NO-OP test timeout must be between 15 and 300 seconds")
@@ -100,6 +103,7 @@ def run_noop_approval_transport_test(
         tool_name=TEST_TOOL_NAME,
         details=TEST_DETAILS,
         timeout_seconds=timeout_seconds,
+        origin={"chat_id": chat_id, "message_id": origin_message_id, "sender_id": sender_id},
     )
     try:
         notice = notifier({
@@ -108,6 +112,8 @@ def run_noop_approval_transport_test(
             "tool_name": TEST_TOOL_NAME,
             "details": TEST_DETAILS,
             "payload_hash": created["payload_hash"],
+            "origin_chat_id": chat_id,
+            "origin_message_id": origin_message_id,
         })
         if not approval_queue.record_approval_notification(
             request_id, notice["chat_id"], notice["message_id"]
@@ -117,7 +123,7 @@ def run_noop_approval_transport_test(
         approval_queue.expire_approval_request(request_id)
         raise
 
-    emit("NO-OP approval request sent; no operational tool or Worker is available.")
+    emit(f"NO-OP approval request sent as a reply to Igor Bot message {origin_message_id}; no operational tool or Worker is available.")
     deadline = clock() + timeout_seconds
     last_poll_error = None
     try:
