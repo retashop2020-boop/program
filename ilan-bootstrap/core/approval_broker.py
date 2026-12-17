@@ -1,0 +1,43 @@
+from __future__ import annotations
+
+import time
+import uuid
+
+
+class ApprovalBroker:
+    """Wait for an explicit, request-bound decision from the Firefox extension."""
+
+    def __init__(self, queue, timeout_seconds: int = 300, poll_interval: float = 0.25):
+        if not isinstance(timeout_seconds, int) or isinstance(timeout_seconds, bool) or timeout_seconds <= 0:
+            raise ValueError('timeout_seconds must be a positive integer')
+        if poll_interval <= 0:
+            raise ValueError('poll_interval must be positive')
+        self.queue = queue
+        self.timeout_seconds = timeout_seconds
+        self.poll_interval = poll_interval
+
+    def request(self, *, mission_id: str, tool_name: str, details: dict) -> bool:
+        if not isinstance(mission_id, str) or not mission_id:
+            raise ValueError('mission_id is required')
+        if not isinstance(tool_name, str) or not tool_name:
+            raise ValueError('tool_name is required')
+        if not isinstance(details, dict):
+            raise ValueError('approval details must be an object')
+        request_id = uuid.uuid4().hex
+        self.queue.create_approval_request(
+            request_id=request_id, mission_id=mission_id, tool_name=tool_name,
+            details=details, timeout_seconds=self.timeout_seconds,
+        )
+        deadline = time.monotonic() + self.timeout_seconds
+        while True:
+            request = self.queue.get_approval_request(request_id)
+            if request is None:
+                raise RuntimeError('Approval request disappeared')
+            if request['status'] == 'approved':
+                return True
+            if request['status'] in {'rejected', 'expired'}:
+                return False
+            if time.monotonic() >= deadline:
+                self.queue.expire_approval_request(request_id)
+                return False
+            time.sleep(self.poll_interval)
