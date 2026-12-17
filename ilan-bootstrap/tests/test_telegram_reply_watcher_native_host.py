@@ -1,6 +1,7 @@
 import io
 import json
 import struct
+from pathlib import Path
 
 from windows.TelegramReplyWatcher.bridge.event_queue import EventQueue
 from windows.TelegramReplyWatcher.bridge.native_host import (
@@ -104,3 +105,26 @@ def test_native_host_exposes_request_bound_approval_decisions(tmp_path):
         "payload_hash": approval["payload_hash"],
         "decision": "rejected",
     }) == {"ok": False, "accepted": False}
+
+
+def test_extension_only_relays_a_strict_completed_chatgpt_approval_marker():
+    source = (
+        Path(__file__).resolve().parents[1]
+        / "windows"
+        / "TelegramReplyWatcher"
+        / "firefox-extension"
+        / "content.js"
+    ).read_text(encoding="utf-8")
+    background = (
+        Path(__file__).resolve().parents[1]
+        / "windows"
+        / "TelegramReplyWatcher"
+        / "firefox-extension"
+        / "background.js"
+    ).read_text(encoding="utf-8")
+    assert "[ILAN_APPROVAL_DECISION v1]" in source
+    assert "assistantMessageBaseline" in source
+    assert "button[aria-label=\"Stop generating\"]" in source
+    assert 'type: "queue-chatgpt-approval-decision"' in source
+    assert 'sender.url.startsWith(CHATGPT_ORIGIN)' in background
+    assert 'command: "queue_chatgpt_approval_decision"' in background
