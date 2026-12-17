@@ -8,17 +8,18 @@ This is the Windows/Firefox side channel for Tower reply events and explicit Igo
 - SQLite commits matching events and Telegram's next update offset atomically, deduplicates by chat/message ID, and leases events until the extension confirms delivery.
 - The Native Messaging Host exposes the durable queue to the Firefox extension.
 - The extension sends the compact `[ILAN_TELEGRAM_REPLY_EVENT v1]` marker to the active ChatGPT conversation. It does not send Telegram messages on Ilan's behalf.
+- The watcher captures any group message that is a reply to the configured Igor bot message, including an Ilan Bot approval notice. It stores only chat/message IDs and sender ID; ChatGPT must use its authorized Telegram-reading integration to inspect the actual message before deciding.
 
 ## Igor approval path
 
 1. A gated Ilan tool pauses before performing its operation.
 2. Ilan writes a pending request to the shared SQLite database with a unique request ID, mission ID, tool name, exact details, SHA-256 digest, and expiry.
-3. Ilan's Telegram bot posts the request and exact decision commands in the configured Igor group. The message mentions Igor's bot and includes the request ID and digest. Ilan stores the Telegram message ID against that exact approval request.
-4. Igor can reply to that notice with exactly one command:
+3. Ilan's Telegram bot posts the approval request as a Telegram Reply to the original Igor Bot tool-request message. All approval detail chunks and the final decision prompt remain threaded to that original message. The final prompt message ID is stored separately against the approval request for binding the eventual decision.
+4. The Tower Reply Watcher captures the Ilan Bot reply to the original Igor Bot message and delivers a metadata-only trigger to ChatGPT. ChatGPT inspects that exact Telegram message through its authorized Telegram-reading integration. A decision relayed back through Igor Bot must reply to the exact final Ilan approval prompt with exactly one command:
    - `/ilan_approve@IlanForChatBot <request_id> <payload_sha256>`
    - `/ilan_reject@IlanForChatBot <request_id> <payload_sha256>`
-5. The Telegram runtime accepts only the configured Igor bot sender ID in the configured group, an exact command addressed to Ilan's bot, and a reply to the matching notification message. It stores the decision in the shared SQLite inbox; it does not send the command to AgentLoop or interpret free-form text.
-6. The Firefox extension's Native Messaging Host consumes that inbox and records the decision against the pending request. This path works independently of the ChatGPT trigger-delivery toggle and does not require an active ChatGPT tab.
+5. The Ilan Telegram runtime accepts only the configured Igor bot sender ID in the configured group, an exact command addressed to Ilan's bot, and a reply to the matching final approval prompt. It stores the decision in the shared SQLite inbox; it does not send the command to AgentLoop or interpret free-form text.
+6. The Firefox extension's Native Messaging Host consumes that inbox and records the decision against the pending request. This path works independently of the ChatGPT trigger-delivery toggle and does not require an active ChatGPT tab. The separate automatic ChatGPT-decision-to-Telegram reply path is still pending implementation; the existing `decide_approval` extension action is the user's direct decision path.
 7. The user can still explicitly **Approve** or **Reject** from the existing Firefox panel. Telegram and Firefox decisions use the same request ID, digest, expiry, and atomic first-valid-decision rule.
 8. Ilan continues only after an approved decision. Rejection, expiry, a mismatched digest, invalid Telegram reply, or an unavailable approval path never authorizes the operation.
 
@@ -42,5 +43,5 @@ For an existing working installation, rerun `install_native_host.ps1` to refresh
 
 - Approval requests expire after five minutes by default. No response means no execution.
 - The approval database is local to the Windows user profile and shared with WSL through DrvFS. It contains approval details, including patch previews, but no Telegram message text or bot token.
-- The extension does not grant authorization by itself; the explicit decision is made by Igor through the popup.
+- The extension does not grant authorization by itself; it transports the user's explicit decision and the Telegram approval inbox. ChatGPT's automatic decision return path must be implemented and verified separately.
 - Automated tests cover the queue, request binding, native-host protocol, and extension source syntax. They do not prove that the target Firefox profile, Native Messaging registration, or live end-to-end approval flow is installed and working; that still requires a controlled local acceptance test.
