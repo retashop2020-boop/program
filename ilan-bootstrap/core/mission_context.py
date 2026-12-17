@@ -2,10 +2,25 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 
 _current_mission_id = ContextVar('ilan_current_mission_id', default=None)
+_current_telegram_origin = ContextVar('ilan_current_telegram_origin', default=None)
 
 
 def get_current_mission_id():
     return _current_mission_id.get()
+
+
+def get_current_telegram_origin():
+    origin = _current_telegram_origin.get()
+    return dict(origin) if origin is not None else None
+
+
+@contextmanager
+def telegram_origin_context(origin):
+    token = _current_telegram_origin.set(dict(origin) if origin else None)
+    try:
+        yield
+    finally:
+        _current_telegram_origin.reset(token)
 
 
 @contextmanager
