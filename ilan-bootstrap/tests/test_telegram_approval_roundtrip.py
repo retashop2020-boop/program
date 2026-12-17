@@ -43,7 +43,7 @@ def test_approval_command_parser_requires_exact_reply_and_bot_identity():
         ilan_bot_username="IlanForChatBot",
     )
     valid = decision_event(
-        f"/ilan_approve@IlanForChatBot {REQUEST_ID} {payload_hash}"
+        f"/ilan_approve@IlanForChatBot {REQUEST_ID} {PAYLOAD_HASH}"
     )
     parsed = parser.parse(valid)
     assert parsed["valid"] is True
@@ -84,7 +84,7 @@ def test_telegram_notification_contains_bound_decision_commands():
     assert notice == {"chat_id": CHAT_ID, "message_id": "900"}
     message = captured["params"]["text"][0]
     assert f"/ilan_approve@IlanForChatBot {REQUEST_ID} {PAYLOAD_HASH}" in message
-    assert f"/ilan_reject@IlanForChatBot {REQUEST_ID} {payload_hash}" in message
+    assert f"/ilan_reject@IlanForChatBot {REQUEST_ID} {PAYLOAD_HASH}" in message
     assert captured["timeout"] == 10
     assert captured["url"].endswith("/sendMessage")
 
@@ -96,7 +96,7 @@ def test_igor_decision_flows_through_native_host_to_approval_broker(tmp_path):
         allowed_sender_id=IGOR_ID, allowed_chat_id=CHAT_ID
     )
     command = parser.parse(decision_event(
-        f"/ilan_approve@IlanForChatBot {REQUEST_ID} {PAYLOAD_HASH}"
+        f"/ilan_approve@IlanForChatBot {REQUEST_ID} {payload_hash}"
     ))
     assert queue.enqueue_approval_decision(command)
     assert not queue.enqueue_approval_decision(command)
@@ -109,7 +109,7 @@ def test_igor_decision_flows_through_native_host_to_approval_broker(tmp_path):
 
 def test_igor_decision_must_match_notification_message_and_digest(tmp_path):
     queue = EventQueue(tmp_path / "shared.sqlite3")
-    create_pending(queue)
+    payload_hash = create_pending(queue)
     parser = TelegramApprovalCommandParser(
         allowed_sender_id=IGOR_ID, allowed_chat_id=CHAT_ID
     )
@@ -127,7 +127,6 @@ def test_igor_decision_must_match_notification_message_and_digest(tmp_path):
 
 def test_first_valid_decision_still_wins_between_igor_and_firefox(tmp_path):
     queue = EventQueue(tmp_path / "shared.sqlite3")
-    create_pending(queue)
     payload_hash = create_pending(queue)
     assert queue.decide_approval(REQUEST_ID, payload_hash, "rejected")
     assert queue.enqueue_approval_decision({
@@ -159,7 +158,7 @@ def test_poller_routes_igor_commands_to_shared_approval_inbox(tmp_path):
             "from": {"id": int(IGOR_ID), "is_bot": True},
             "chat": {"id": int(CHAT_ID), "type": "supergroup"},
             "reply_to_message": {"message_id": 900},
-            "text": f"/ilan_reject@IlanForChatBot {REQUEST_ID} {PAYLOAD_HASH}",
+            "text": f"/ilan_reject@IlanForChatBot {REQUEST_ID} {payload_hash}",
         },
     }
     poller = TelegramBotPoller(
