@@ -36,6 +36,9 @@ jobs:
             "ilan-bootstrap/windows/IlanStartup.psm1",
             "ilan-bootstrap/windows/IlanOrchestrator.ps1"
           )
+          if (Select-String -Path "ilan-bootstrap/windows/IlanStartup.psm1" -Pattern "\\bretun\\b" -Quiet) {
+            throw "Misspelled PowerShell return keyword found in IlanStartup.psm1"
+          }
           foreach ($file in $files) {
             $tokens = $null
             $errors = $null
@@ -50,3 +53,6 @@ jobs:
             }
             Write-Host "PowerShell syntax OK: $file"
           }
+          Import-Module "ilan-bootstrap/windows/IlanStartup.psm1" -Force
+          $config = Get-IlanConfiguration
+          if (-not $config.WslPythonExe -or -not $config.WslBootstrapPath) { throw "WSL runtime paths are missing" }
