@@ -198,7 +198,7 @@ async function pollOnce() {
   }
 }
 
-browser.runtime.onMessage.addListener(async message => {
+browser.runtime.onMessage.addListener(async (message, sender) => {
   if (message && message.type === "get-watcher-status") {
     let queued = null;
     let approvals = [];
@@ -230,6 +230,9 @@ browser.runtime.onMessage.addListener(async message => {
     };
   }
   if (message && message.type === "queue-chatgpt-approval-decision") {
+    if (!sender || !sender.url || !sender.url.startsWith(CHATGPT_ORIGIN)) {
+      return { ok: false, queued: false, error: "untrusted decision source" };
+    }
     if (!nativePort) connectNative();
     try {
       if (!nativePort) throw new Error("Native host disconnected");
