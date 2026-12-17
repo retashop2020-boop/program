@@ -17,6 +17,7 @@
       "background.js"
     ]
   },
+  "icons": { "48": "icon.svg" },
   "action": {
     "default_title": "Ilan Reply Watcher",
     "default_popup": "popup.html"
