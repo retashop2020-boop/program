@@ -5,6 +5,7 @@ from .events import TelegramEvent
 from .poller import TelegramBotPoller, TelegramPollingError
 from .queue import TelegramEventQueue
 from .worker import TelegramEventWorker, IlanMessageHandler
+from .runtime import TelegramRuntime
 
 __all__ = [
     "TelegramEvent",
@@ -14,4 +15,5 @@ __all__ = [
     "TelegramEventQueue",
     "TelegramEventWorker",
     "IlanMessageHandler",
+    "TelegramRuntime",
 ]
