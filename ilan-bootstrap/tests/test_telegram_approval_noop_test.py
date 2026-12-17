@@ -101,6 +101,7 @@ def test_noop_transport_test_refuses_to_mix_with_an_existing_pending_approval(tm
     env = {
         "ILAN_TELEGRAM_BOT_TOKEN": TOKEN,
         "ILAN_APPROVAL_DB": str(approval_db),
+        "ILAN_TELEGRAM_ORIGIN_MESSAGE_ID": "699",
     }
 
     try:
@@ -138,6 +139,8 @@ def test_noop_powershell_wrapper_preserves_token_and_uses_wslenv_colons():
     assert "'ILAN_TELEGRAM_BOT_TOKEN/u'" in source
     assert "'ILAN_APPROVAL_DB/u'" in source
     assert "'ILAN_TELEGRAM_NOOP_TIMEOUT_SECONDS/u'" in source
+    assert "'ILAN_TELEGRAM_ORIGIN_MESSAGE_ID/u'" in source
+    assert "$OriginMessageId" in source
 
 
 def test_noop_transport_test_requires_igor_origin_message_id(tmp_path):
