@@ -29,7 +29,7 @@
 ### شواهد کد فعلی و شکاف‌های تأییدشده در بررسی GitHub ــ ۱۸ دسامبر ۲۰۲۶
 
 - `core/approval_broker.py` اکنون مبدأ تلگرامی مأموریت را از context می‌گیرد و همراه درخواست Approval نگه می‌دارد. این metadata شامل chat_id و message_id پیام اصلی Igor Bot است و در payload_hash عملیات وارد نمی‌شود؛ هش همچنان دقیقاً به mission/tool/details متصل است.
-- `core/telegram_approval_notifier.py` اکنون header، جزئیات و prompt نهایی را با Telegram Reply به پیام اصلی Igor Bot می‌فرستد؛ chat_id و message_id مبدأ در SQLite ذخیره می‌شوند و message_id پیام prompt نهایی جداگانه برای اعتبارسنجی Reply تصمیم نگهداری می‌شود. ارسال threaded فقط وقتی انجام می‌شود که هر دو شناسهٔ مبدأ موجود و chat_id با گروه مجاز یکسان باشد.
+- `core/telegram_approval_notifier.py` اکنون فقط header را با Telegram Reply به پیام اصلی Igor Bot می‌فرستد تا Tower watcher دقیقاً یک trigger بسازد؛ جزئیات و prompt نهایی به‌صورت replyهای تو‌در‌تو زیر header/جزئیات قبلی ارسال می‌شوند. chat_id و message_id مبدأ در SQLite ذخیره می‌شوند و message_id prompt نهایی جداگانه برای اعتبارسنجی Reply تصمیم نگهداری می‌شود. ارسال threaded فقط وقتی انجام می‌شود که هر دو شناسهٔ مبدأ موجود و chat_id با گروه مجاز یکسان باشد.
 - `main.py` مبدأ تلگرامی را از context می‌خواند و برای هر دو ابزار gated به ApprovalBroker می‌دهد؛ system prompt نیز Igor Bot را به‌عنوان پل انتقال تصمیم ChatGPT توصیف می‌کند، نه تصمیم‌گیرندهٔ مستقل.
 - `TelegramApprovalCommandParser` فرمان‌های برگشتی از Igor Bot را با فرستنده، گروه، Request ID، Digest و Reply به پیام prompt نهایی بررسی می‌کند. پاسخ خودکار ChatGPT اکنون از marker محدود در پاسخ assistant به content script، Native Host و outbox محلی می‌رسد؛ Tower poller آن را با Igor Bot به‌صورت Reply به prompt نهایی می‌فرستد تا همان parser آن را دریافت کند.
 - `EventQueue` شناسه‌های مبدأ را روی approval_requests نگه می‌دارد و outbox تصمیم ChatGPT را با درخواست pending، هش درست و پیام prompt نهایی bind می‌کند. ستون `decision_source` تصمیم‌های ChatGPT از مسیر Igor Bot را با مقدار `chatgpt_via_igor_bot` و تصمیم مستقیم افزونه را با مقدار `user` مشخص می‌کند؛ تصمیم مستقیم کاربر نیز در approval_decisions ثبت می‌شود. ثبت همهٔ تلاش‌های دیرهنگام/متعارض برای audit کامل هنوز نیازمند تکمیل است.
@@ -40,7 +40,7 @@
 ### ترتیب اصلاحات لازم
 
 1. **انجام‌شده در کد:** شناسهٔ پیام اصلی Igor Bot از TelegramEvent به mission context و سپس ApprovalBroker منتقل می‌شود.
-2. **انجام‌شده در کد:** notifier همهٔ پیام‌های Approval را به پیام اصلی Reply می‌کند و شناسهٔ prompt نهایی را جداگانه برای اعتبارسنجی تصمیم نگه می‌دارد.
+2. **انجام‌شده در کد:** notifier فقط header را به پیام اصلی Reply می‌کند، بقیهٔ پیام‌های Approval را در thread داخلی Ilan نگه می‌دارد تا trigger تکراری ساخته نشود، و شناسهٔ prompt نهایی را جداگانه نگه می‌دارد.
 3. مسیر موجود Tower Reply Watcher و Firefox Trigger، پیام Ilan Bot را پس از threaded شدن کشف و marker آن را به ChatGPT می‌رساند؛ نیازمند تست زندهٔ کنترل‌شده است و به فعال بودن Tower intake و Trigger delivery وابسته است.
 4. **پیاده‌سازی شده، CI جاری در حال اجرا:** content script فقط marker نهاییِ یک پاسخ assistant جدید را می‌پذیرد؛ background فقط پیام رسیده از دامنهٔ ChatGPT را می‌پذیرد؛ Native Host درخواست/هش/وضعیت و پیام prompt را اعتبارسنجی می‌کند؛ outbox از طریق Tower Bot به prompt نهایی Reply می‌زند.
 5. تصمیم کاربر از افزونه مستقل و همیشه باز می‌ماند. source تصمیم‌های پذیرفته‌شده در SQLite ثبت می‌شود؛ ثبت تمام تلاش‌های دیرهنگام/متعارض برای audit کامل هنوز باقی است. تصمیم اول معتبر باید اتمیک تعیین‌کننده باشد.
