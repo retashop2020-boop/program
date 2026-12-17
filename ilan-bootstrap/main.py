@@ -185,7 +185,7 @@ def main():
             for item in tool_registry.definitions()
         ]
         print(f"Available tools: {', '.join(available_tools)}")
-        print(f"Igor approvals: {'extension channel ready' if approval_broker else 'unavailable (gated tools fail closed)'}")
+        print(f"Igor approvals: {'shared queue configured; Firefox decision required' if approval_broker else 'unavailable (gated tools fail closed)'}")
 
         print("Type 'exit' to stop.\n")
 
