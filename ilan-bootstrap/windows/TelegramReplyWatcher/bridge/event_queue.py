@@ -667,6 +667,20 @@ class EventQueue:
                 """,
                 (decision, now, request_id, payload_hash),
             )
+            if cursor.rowcount == 1:
+                db.execute(
+                    """
+                    INSERT OR IGNORE INTO approval_decisions
+                    (decision_key, request_id, payload_hash, decision, sender_id,
+                     chat_id, reply_to_message_id, created_at, status, processed_at,
+                     decision_source)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'accepted', ?, 'user')
+                    """,
+                    (
+                        f"user:{request_id}", request_id, payload_hash, decision,
+                        "user", "firefox-extension", "extension", now, now,
+                    ),
+                )
             db.commit()
             return cursor.rowcount == 1
         except Exception:
