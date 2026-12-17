@@ -34,12 +34,23 @@
 - **اتصال به ابزارهای محافظت‌شده:** `apply_patch` و `run_tests` پیش از اجرای عملیات از Approval Client استفاده می‌کنند. نبود Relay، خطای ارتباط، رد، انقضا یا عدم تطابق Digest به رد اجرای ابزار منجر می‌شود؛ مسیر کنسول برای این تأییدها جایگزین نشده است.
 - **قرارداد جلوگیری از مجوز کهنه/تکراری:** هر درخواست شناسهٔ یکتا و SHA-256 روی ترکیب Tool Name، Operation و Arguments دارد؛ Relay تصمیم را فقط برای همان شناسه و Digest، فقط یک بار و تا پایان مهلت پنج‌دقیقه‌ای می‌پذیرد. حداکثر ۸ درخواست در انتظار نگه داشته می‌شود. با Restart شدن Relay، درخواست‌های معلق از بین می‌روند و Client fail-closed عمل می‌کند.
 - **CI روی Head فعلی PR #13:** Run `49948815218` با نتیجهٔ Success تکمیل شد؛ تست کامل Python برابر `387 passed in 2.41s` بود. بررسی JavaScript/Manifest و PowerShell نیز موفق شد.
-- **وضعیت Git:** PR #13 با عنوان `Integrate Telegram Reply Watcher and Igor approval flow` روی شاخهٔ `feature/telegram-reply-watcher-igor-approval`، بر پایهٔ `main` در Commit `ce334048f6938778993a87783a6da41a15d268bf`، باز است و هنوز Draft/Review‌نشده و Merge‌نشده محسوب می‌شود. Head کد آزموده‌شده: `083cc3fff0eaf1d8299f946ca501de982497733c`؛ Commit مستندات این نسخه از Master Plan: `d4473151a28a76792050858f155ee035198b2b70`. اجرای CI برای Commit مستندات تازه باید جداگانه تأیید شود.
+- **وضعیت Git:** PR #13 با عنوان `Integrate Telegram Reply Watcher and Igor approval flow` روی شاخهٔ `feature/telegram-reply-watcher-igor-approval`، بر پایهٔ `main` در Commit `ce334048f6938778993a87783a6da41a15d268bf`، باز است و هنوز Draft/Review‌نشده و Merge‌نشده محسوب می‌شود. Head کد آزموده‌شده: `083cc3fff0eaf1d8299f946ca501de982497733c`؛ مستندات این مرحله نیز در همین PR به‌روزرسانی شده‌اند.
 - **مرز اعتبار:** CI، تست‌های واحد/HTTP و بررسی نحوی موفق‌اند؛ اما نصب Native Host روی Windows، بارگذاری نسخهٔ جدید افزونه در Firefox، دریافت واقعی Approval در Popup، کلیک واقعی Igor و بازگشت تصمیم به Ilan هنوز در محیط کاربر End-to-End آزمایش نشده‌اند. Runtime Ilan نیز در این مرحله روشن نشده است.
 - **گام بعدی:** Review رسمی مستقل PR #13؛ سپس تأیید صریح مالک پروژه برای Merge. پس از Merge، همگام‌سازی محلی و آزمون پذیرش دستی Firefox/Relay/Approval؛ فقط بعد از موفقیت آن، Runtime تلگرام به‌صورت کنترل‌شده راه‌اندازی شود.
 
 - PR #13: https://github.com/retashop2020-boop/program/pull/13
 - CI: https://github.com/retashop2020-boop/program/actions/runs/49948815218
+
+### آخرین وضعیت اجرایی ــ زیرساخت تلگرام Ilan و چرخهٔ Relay ــ ۱۷ دسامبر ۲۰۲۶
+
+- **PR شمارهٔ ۱۲ ادغام شد:** `Integrate Relay lifecycle and Telegram runtime`؛ Merge Commit برابر `ce334048f6938778993a87783a6da41a15d268bf` است.
+- **اتصال Runtime در سورس main انجام شده است:** `main.py` در صورت وجود Token، `TelegramRuntime` را راه‌اندازی می‌کند؛ Runtime مالک Poller و Worker است و آن‌ها را با چرخهٔ عمر Ilan متوقف می‌کند.
+- **حفاظت صف:** Poller مستقل از آماده‌بودن Relay پیام‌ها را در صف پایدار SQLite ثبت می‌کند. Worker تا زمانی که Relay احراز هویت نشده و قفل مأموریت آزاد نباشد، رویداد را Claim نمی‌کند؛ بنابراین شروع Relay باعث حذف/مصرف زودهنگام پیام نمی‌شود.
+- **چرخهٔ Windows/WSL:** Orchestrator ابتدا Ollama و مدل هدف را بررسی می‌کند، Relay را راه‌اندازی و احراز هویت می‌کند، Token تلگرام را از Windows Credential Manager به نشست تازهٔ WSL منتقل می‌کند و سپس `main.py` را با Python canonical اجرا می‌کند. در پایان فقط Relayای را متوقف می‌کند که خودش راه‌اندازی کرده باشد.
+- **CI PR #12:** Run `49945225931` موفق شد؛ مجموعهٔ تست `365 passed in 2.10s` را گزارش کرد. پس از Fast-forward محلی نیز اجرای کامل تست‌ها `365 passed in 2.81s` بود.
+- **مرز عملیاتی:** PR #12 اتصال Poller/Worker به کد Runtime را پیاده‌سازی کرده، اما Runtime واقعی پس از ادغام هنوز روشن نشده است. اجرای زندهٔ دریافت پیام از Telegram در Runtime یکپارچه، چرخهٔ Start/Stop واقعی، ارسال پاسخ تلگرام و پذیرش کامل Firefox Reply Watcher هنوز جداگانه باید آزموده شوند.
+- **حفاظت داده:** سه رویداد واقعی SQLite با Message IDهای `232`، `244` و `251` در پایگاه آزمون قبلی عمداً مصرف یا تغییر وضعیت داده نشده‌اند.
+- **گام بعدی:** ابتدا تکمیل Review و Merge کنترل‌شدهٔ PR #13 و آزمون زندهٔ Reply Watcher/Igor Approval؛ پس از آن و فقط با تأیید کاربر، آزمون یکپارچهٔ Telegram→Runtime→AgentLoop در محیط کنترل‌شده. Runtime فعلاً اجرا نشده است.
 
 ### آخرین وضعیت اجرایی ــ کنترل قرارداد ابزارها و محدودیت مأموریت ــ ۱۷ دسامبر ۲۰۲۶
 
@@ -66,17 +77,6 @@
 - **گام بعدی:** همگام‌سازی محلی و بررسی Workspace/ابزارهای خواندنی برای اجرای اولین مأموریت واقعی؛ سپس آزمون Patch و اتصال عملیاتی تلگرام به چرخهٔ Runtime، طبق صف اجرایی مصوب.
 
 > این خلاصهٔ جاری بر هر عبارت تاریخی پایین‌تر از این بخش که PR شمارهٔ ۱۰ را باز، Draft یا Merge‌نشده معرفی می‌کند مقدم است. آن عبارت‌ها در بافت تاریخی خود حفظ شده‌اند و وضعیت جاری محسوب نمی‌شوند.
-
-### آخرین وضعیت اجرایی ــ زیرساخت تلگرام Ilan و چرخهٔ Relay ــ ۱۷ دسامبر ۲۰۲۶
-
-- **PR شمارهٔ ۱۲ ادغام شد:** `Integrate Relay lifecycle and Telegram runtime`؛ Merge Commit برابر `ce334048f6938778993a87783a6da41a15d268bf` است.
-- **اتصال Runtime در سورس main انجام شده است:** `main.py` در صورت وجود Token، `TelegramRuntime` را راه‌اندازی می‌کند؛ Runtime مالک Poller و Worker است و آن‌ها را با چرخهٔ عمر Ilan متوقف می‌کند.
-- **حفاظت صف:** Poller مستقل از آماده‌بودن Relay پیام‌ها را در صف پایدار SQLite ثبت می‌کند. Worker تا زمانی که Relay احراز هویت نشده و قفل مأموریت آزاد نباشد، رویداد را Claim نمی‌کند؛ بنابراین شروع Relay باعث حذف/مصرف زودهنگام پیام نمی‌شود.
-- **چرخهٔ Windows/WSL:** Orchestrator ابتدا Ollama و مدل هدف را بررسی می‌کند، Relay را راه‌اندازی و احراز هویت می‌کند، Token تلگرام را از Windows Credential Manager به نشست تازهٔ WSL منتقل می‌کند و سپس `main.py` را با Python canonical اجرا می‌کند. در پایان فقط Relayای را متوقف می‌کند که خودش راه‌اندازی کرده باشد.
-- **CI PR #12:** Run `49945225931` موفق شد؛ مجموعهٔ تست `365 passed in 2.10s` را گزارش کرد. پس از Fast-forward محلی نیز اجرای کامل تست‌ها `365 passed in 2.81s` بود.
-- **مرز عملیاتی:** PR #12 اتصال Poller/Worker به کد Runtime را پیاده‌سازی کرده، اما Runtime واقعی پس از ادغام هنوز روشن نشده است. اجرای زندهٔ دریافت پیام از Telegram در Runtime یکپارچه، چرخهٔ Start/Stop واقعی، ارسال پاسخ تلگرام و پذیرش کامل Firefox Reply Watcher هنوز جداگانه باید آزموده شوند.
-- **حفاظت داده:** سه رویداد واقعی SQLite با Message IDهای `232`، `244` و `251` در پایگاه آزمون قبلی عمداً مصرف یا تغییر وضعیت داده نشده‌اند.
-- **گام بعدی:** ابتدا تکمیل Review و Merge کنترل‌شدهٔ PR #13 و آزمون زندهٔ Reply Watcher/Igor Approval؛ پس از آن و فقط با تأیید کاربر، آزمون یکپارچهٔ Telegram→Runtime→AgentLoop در محیط کنترل‌شده. Runtime فعلاً اجرا نشده است.
 
 ### آخرین وضعیت یکپارچه ــ ۱۲ دسامبر ۲۰۲۶
 
