@@ -1,6 +1,6 @@
 # نقشهٔ راه یکپارچهٔ پروژهٔ Igor–Ilan
 
-**نسخه:** 3.56  
+**نسخه:** 3.57  
 **تاریخ:** ۱۷ دسامبر ۲۰۲۶  
 **وضعیت:** مرجع یکپارچهٔ پروژه؛ ترکیب نقشهٔ اجرایی میزکار ایلان و یادداشت اکتشافی هسته و حافظهٔ Igor  
 **مالک پروژه و تصمیم‌گیر نهایی:** کاربر  
@@ -24,6 +24,33 @@
 تاریخچهٔ گفتگو، نام فایل یا وجود یک ماژول به‌تنهایی اثبات‌کنندهٔ اجرای موفق یا امنیت کامل آن نیست.
 
 ## وضعیت اجرایی جاری ــ مرجع شروع سریع گفتگوهای بعدی
+
+### آخرین وضعیت اجرایی ــ Telegram Reply Watcher و تأیید Igor از طریق Firefox ــ ۱۷ دسامبر ۲۰۲۶
+
+- **ممیزی شاخهٔ قدیمی:** `feature/telegram-reply-watcher` نسبت به `main` به‌شدت واگرا بود (۸۰ کامیت جلو و ۱۱۶ عقب)؛ به همین دلیل ادغام مستقیم آن رد شد.
+- **انتقال گزینشی:** کد موجود Tower Bridge، SQLite Event Queue، Telegram Poller، Native Messaging Host، Firefox Extension، Popup، Installer و تست‌ها روی شاخهٔ جدیدی مبتنی بر `main` منتقل شدند؛ رفتار موجود Trigger حفظ شده و پروژه از صفر بازنویسی نشده است.
+- **رفع مغایرت اجرایی:** پارامتر `ProjectRoot` در `run_bridge.ps1` با Native Host هماهنگ شد؛ شناسهٔ HTML تکراری صف اصلاح شد؛ وضعیت «کانال تأیید در دسترس نیست» از صف خالی تفکیک شد.
+- **مسیر تأیید Igor:** Relay دارای API احراز هویت‌شده برای ایجاد درخواست، نمایش درخواست‌های در انتظار، ثبت تصمیم و استعلام نتیجه است. Firefox Popup درخواست را همراه نام ابزار، شرح عملیات، آرگومان‌های دقیق و Digest نمایش می‌دهد؛ Igor باید صریحاً روی Approve یا Reject کلیک کند.
+- **اتصال به ابزارهای محافظت‌شده:** `apply_patch` و `run_tests` پیش از اجرای عملیات از Approval Client استفاده می‌کنند. نبود Relay، خطای ارتباط، رد، انقضا یا عدم تطابق Digest به رد اجرای ابزار منجر می‌شود؛ مسیر کنسول برای این تأییدها جایگزین نشده است.
+- **قرارداد جلوگیری از مجوز کهنه/تکراری:** هر درخواست شناسهٔ یکتا و SHA-256 روی ترکیب Tool Name، Operation و Arguments دارد؛ Relay تصمیم را فقط برای همان شناسه و Digest، فقط یک بار و تا پایان مهلت پنج‌دقیقه‌ای می‌پذیرد. حداکثر ۸ درخواست در انتظار نگه داشته می‌شود. با Restart شدن Relay، درخواست‌های معلق از بین می‌روند و Client fail-closed عمل می‌کند.
+- **CI روی Head کد PR #13:** Run `49948815218` با نتیجهٔ Success تکمیل شد؛ تست کامل Python برابر `387 passed in 2.41s` بود. بررسی JavaScript/Manifest و PowerShell نیز موفق شد. پس از به‌روزرسانی وضعیت Review و مستندات، CI برای Head جدید نیز باید بررسی شود.
+- **وضعیت Git:** PR #13 با عنوان `Integrate Telegram Reply Watcher and Igor approval flow` روی شاخهٔ `feature/telegram-reply-watcher-igor-approval`، بر پایهٔ `main` در Commit `ce334048f6938778993a87783a6da41a15d268bf`، از Draft خارج شده و Ready for review است؛ درخواست Review رسمی از `retashop2030-hub` ثبت شده و منتظر نتیجه است؛ PR هنوز Merge نشده است. Head کد آزموده‌شده: `083cc3fff0eaf1d8299f946ca501de982497733c`؛ مستندات این مرحله نیز در همین PR به‌روزرسانی شده‌اند.
+- **مرز اعتبار:** CI، تست‌های واحد/HTTP و بررسی نحوی موفق‌اند؛ اما نصب Native Host روی Windows، بارگذاری نسخهٔ جدید افزونه در Firefox، دریافت واقعی Approval در Popup، کلیک واقعی Igor و بازگشت تصمیم به Ilan هنوز در محیط کاربر End-to-End آزمایش نشده‌اند. Runtime Ilan نیز در این مرحله روشن نشده است.
+- **گام بعدی:** Review رسمی مستقل PR #13؛ سپس تأیید صریح مالک پروژه برای Merge. پس از Merge، همگام‌سازی محلی و آزمون پذیرش دستی Firefox/Relay/Approval؛ فقط بعد از موفقیت آن، Runtime تلگرام به‌صورت کنترل‌شده راه‌اندازی شود.
+
+- PR #13: https://github.com/retashop2020-boop/program/pull/13
+- CI: https://github.com/retashop2020-boop/program/actions/runs/49948815218
+
+### آخرین وضعیت اجرایی ــ زیرساخت تلگرام Ilan و چرخهٔ Relay ــ ۱۷ دسامبر ۲۰۲۶
+
+- **PR شمارهٔ ۱۲ ادغام شد:** `Integrate Relay lifecycle and Telegram runtime`؛ Merge Commit برابر `ce334048f6938778993a87783a6da41a15d268bf` است.
+- **اتصال Runtime در سورس main انجام شده است:** `main.py` در صورت وجود Token، `TelegramRuntime` را راه‌اندازی می‌کند؛ Runtime مالک Poller و Worker است و آن‌ها را با چرخهٔ عمر Ilan متوقف می‌کند.
+- **حفاظت صف:** Poller مستقل از آماده‌بودن Relay پیام‌ها را در صف پایدار SQLite ثبت می‌کند. Worker تا زمانی که Relay احراز هویت نشده و قفل مأموریت آزاد نباشد، رویداد را Claim نمی‌کند؛ بنابراین شروع Relay باعث حذف/مصرف زودهنگام پیام نمی‌شود.
+- **چرخهٔ Windows/WSL:** Orchestrator ابتدا Ollama و مدل هدف را بررسی می‌کند، Relay را راه‌اندازی و احراز هویت می‌کند، Token تلگرام را از Windows Credential Manager به نشست تازهٔ WSL منتقل می‌کند و سپس `main.py` را با Python canonical اجرا می‌کند. در پایان فقط Relayای را متوقف می‌کند که خودش راه‌اندازی کرده باشد.
+- **CI PR #12:** Run `49945225931` موفق شد؛ مجموعهٔ تست `365 passed in 2.10s` را گزارش کرد. پس از Fast-forward محلی نیز اجرای کامل تست‌ها `365 passed in 2.81s` بود.
+- **مرز عملیاتی:** PR #12 اتصال Poller/Worker به کد Runtime را پیاده‌سازی کرده، اما Runtime واقعی پس از ادغام هنوز روشن نشده است. اجرای زندهٔ دریافت پیام از Telegram در Runtime یکپارچه، چرخهٔ Start/Stop واقعی، ارسال پاسخ تلگرام و پذیرش کامل Firefox Reply Watcher هنوز جداگانه باید آزموده شوند.
+- **حفاظت داده:** سه رویداد واقعی SQLite با Message IDهای `232`، `244` و `251` در پایگاه آزمون قبلی عمداً مصرف یا تغییر وضعیت داده نشده‌اند.
+- **گام بعدی:** ابتدا تکمیل Review و Merge کنترل‌شدهٔ PR #13 و آزمون زندهٔ Reply Watcher/Igor Approval؛ پس از آن و فقط با تأیید کاربر، آزمون یکپارچهٔ Telegram→Runtime→AgentLoop در محیط کنترل‌شده. Runtime فعلاً اجرا نشده است.
 
 ### آخرین وضعیت اجرایی ــ کنترل قرارداد ابزارها و محدودیت مأموریت ــ ۱۷ دسامبر ۲۰۲۶
 
@@ -50,16 +77,6 @@
 - **گام بعدی:** همگام‌سازی محلی و بررسی Workspace/ابزارهای خواندنی برای اجرای اولین مأموریت واقعی؛ سپس آزمون Patch و اتصال عملیاتی تلگرام به چرخهٔ Runtime، طبق صف اجرایی مصوب.
 
 > این خلاصهٔ جاری بر هر عبارت تاریخی پایین‌تر از این بخش که PR شمارهٔ ۱۰ را باز، Draft یا Merge‌نشده معرفی می‌کند مقدم است. آن عبارت‌ها در بافت تاریخی خود حفظ شده‌اند و وضعیت جاری محسوب نمی‌شوند.
-
-### آخرین وضعیت اجرایی ــ زیرساخت تلگرام Ilan ــ ۱۶ دسامبر ۲۰۲۶
-
-- **پیاده‌سازی و آزمون‌های مستقل:** Event، Adapter، Poller، صف SQLite و Worker پیاده‌سازی شده‌اند. آزمون Worker با پایگاه موقت و Handler کنترل‌شده موفق بود؛ رویداد آزمایشی Claim، پردازش و ACK شد و صف موقت به صفر رسید.
-- **دریافت واقعی Telegram ــ تأییدشده:** ربات Igor با شناسهٔ `9226165876` پیام آزمایشی `ILAN_POLL_TEST_001` را در گروه `IgorInterview` با شناسهٔ `-1004416890064` فرستاد. Poller یک‌باره ۲۰ Update دریافت کرد؛ Adapter سه رویداد را پذیرفت و ۱۷ مورد را رد کرد.
-- **SQLite واقعی ــ حفاظت‌شده:** سه رویداد با Message IDهای `232`، `244` و `251` در پایگاه واقعی ثبت شده‌اند. رویدادها برای آزمون‌های بعدی عمداً مصرف یا تغییر وضعیت داده نشده‌اند.
-- **اتصال Worker به AgentLoop ــ تأییدشده در محیط ایزوله:** Worker و `IlanMessageHandler` به کلاس واقعی `AgentLoop` متصل شدند؛ ورودی دقیقاً به مدل ساختگی رسید، فقط یک فراخوانی مدل انجام شد، پاسخ کنترل‌شده برگشت و رویداد آزمایشی ACK شد.
-- **اتصال واقعی Relay/Ollama از مسیر Worker ــ تأییدشده در محیط ایزوله:** با `OllamaAgentClient` واقعی و تنظیمات محیطی موجود، Worker یک مأموریت موقت را به AgentLoop تحویل داد. لاگ‌ها `model_call_succeeded finish_reason=stop` و `request_completed model_calls=1 tool_calls=0` را نشان دادند؛ پاسخ دقیق مدل `ILAN_RELAY_OLLAMA_OK` بود، زمان پاسخ ۲۴٫۵ ثانیه و تعداد ردیف‌های صف موقت پس از ACK صفر بود.
-- **مرز اثبات:** زنجیرهٔ دریافت واقعی Telegram تا SQLite و زنجیرهٔ مستقل Worker→Handler→AgentLoop→Relay/Ollama هرکدام جداگانه اثبات شده‌اند؛ هنوز اتصال عملیاتی Poller/Worker به چرخهٔ اجرای اصلی `main.py`، اجرای پیوسته، مدیریت چرخهٔ عمر Runtime و ارسال پاسخ به Telegram اثبات نشده‌اند.
-- **حفاظت و گام بعدی:** سه رویداد واقعی SQLite نباید در آزمون‌های Worker مصرف یا تغییر وضعیت داده شوند. پیش از هر تغییر در `main.py`، طراحی اتصال Runtime باید جداگانه بررسی و تأیید شود. جزئیات آزمون‌ها در بخش‌های ۱۷.۵۴ و ۱۷.۵۵ ثبت شده‌اند.
 
 ### آخرین وضعیت یکپارچه ــ ۱۲ دسامبر ۲۰۲۶
 
@@ -6334,3 +6351,39 @@ GitHub Actions با Python 3.10 روی Head فعلی PR شمارهٔ ۹ موفق
 - نتیجهٔ واقعی: **`340 passed in 2.02s`**؛ خطای تستی گزارش نشد.
 
 **مرز اعتبار:** این ثبت، صحت اجرای تست‌های مجموعهٔ محلی و وضعیت GitHub را مستند می‌کند. هنوز نباید آن را شاهد اجرای End-to-End مأموریت واقعی در Runtime یا اتصال عملیاتی Telegram Worker به چرخهٔ اصلی `main.py` تلقی کرد. هیچ Production activation، تغییر Runtime فعال یا دستکاری پوشه‌های Staging در این مرحله انجام نشد.
+
+
+### ۱۷.۸۳.۲۹. ممیزی گزینشی Reply Watcher و پیاده‌سازی چرخهٔ تأیید Igor ــ ۱۷ دسامبر ۲۰۲۶
+
+**مبنای Git و انتخاب مسیر انتقال:**
+- شاخهٔ قدیمی `feature/telegram-reply-watcher` در مقایسه با `main` دارای ۸۰ Commit جلو و ۱۱۶ Commit عقب بود؛ بنابراین به‌جای Merge کامل، فایل‌های لازم به‌صورت گزینشی روی شاخهٔ جدید مبتنی بر `main` منتقل شدند.
+- PR #13 در مخزن `retashop2020-boop/program` با عنوان `Integrate Telegram Reply Watcher and Igor approval flow` ساخته شد؛ Base برابر Commit `ce334048f6938778993a87783a6da41a15d268bf` و Head ثبت‌شده در این مرحله `083cc3fff0eaf1d8299f946ca501de982497733c` است.
+- PR #13 از Draft خارج شده و Ready for review است؛ درخواست Review رسمی از `retashop2030-hub` ثبت شده و منتظر نتیجه است. PR هنوز Review نهایی یا Merge نشده و این ثبت مجوز Merge نیست.
+
+**فایل‌ها و رفتارهای منتقل/اصلاح‌شده:**
+- Tower Reply Watcher: `event_queue.py`، `telegram_poller.py`، `native_host.py`، Firefox `background.js`، `content.js`، `manifest.json`، `popup.html`، `popup.js`، Installer و تست‌های Poller/Queue/Native Host منتقل شدند.
+- قرارداد Trigger موجود حفظ شد: Trigger فقط شناسه‌های لازم رویداد/پیام را حمل می‌کند و متن پیام Telegram را به ChatGPT Trigger اضافه نمی‌کند.
+- پارامتر `ProjectRoot` که Native Host هنگام اجرای Bridge ارسال می‌کرد، به `run_bridge.ps1` افزوده شد تا قرارداد PowerShell یکسان باشد.
+- شناسهٔ HTML تکراری صف حذف شد؛ Popup اکنون پنل Approval را مستقل از دو بخش Tower intake و ChatGPT delivery نشان می‌دهد و وضعیت unavailable را با صف خالی اشتباه نمی‌گیرد.
+- Native Host Token Relay را در زمان نیاز از DPAPI موجود می‌خواند؛ Token در فایل Config ذخیره نمی‌شود و فقط در حافظهٔ فرایند Native Host Cache می‌شود.
+
+**پیاده‌سازی مسیر Approval:**
+- فایل‌های جدید `core/approval_broker.py` و `core/approval_client.py` اضافه شدند.
+- Relay چهار مسیر احراز هویت‌شدهٔ `request`، `pending`، `decision` و `result` برای Approval دارد.
+- هر درخواست به Tool Name، Operation، Arguments، Request ID یکتا و Digest دقیق SHA-256 متصل است. تصمیم فقط با Digest برابر، وضعیت pending و یک‌بار قابل ثبت است؛ مهلت پیش‌فرض ۳۰۰ ثانیه و ظرفیت صف معلق ۸ درخواست است.
+- Firefox Popup درخواست را همراه جزئیات نمایش می‌دهد و تصمیم فقط از کلیک صریح Igor روی Approve یا Reject ارسال می‌شود.
+- `main.py` مسیر تأیید `apply_patch` و `run_tests` را از کنسول به Relay Approval Client منتقل کرد. عدم دسترسی، رد یا انقضای درخواست به اجرای ابزار مجوز نمی‌دهد.
+- این مسیر در صورت Restart Relay، درخواست معلق را حفظ نمی‌کند؛ نتیجهٔ ناشناخته/منقضی رد می‌شود. این رفتار fail-closed عمداً مستند شده است.
+
+**تست و CI:**
+- تست‌های Approval Broker، Approval Client، Relay API و Native Host افزوده شدند.
+- Workflow اکنون Syntax فایل‌های JavaScript و JSON Manifest را بررسی می‌کند و اسکریپت‌های PowerShell Installer و Bridge را نیز Parse می‌کند.
+- Run نهایی مستندشده `49948815218` روی Head `083cc3fff0eaf1d8299f946ca501de982497733c` موفق شد: **۳۸۷ تست Python موفق**؛ بررسی JavaScript/Manifest و PowerShell نیز Success بود.
+- PR: https://github.com/retashop2020-boop/program/pull/13
+- CI: https://github.com/retashop2020-boop/program/actions/runs/49948815218
+
+**مرز اثبات و ادامهٔ کار:**
+- تست‌های خودکار، قراردادهای داخلی و HTTP را تأیید می‌کنند؛ اما نصب/اجرای Native Host در Windows، نسخهٔ Firefox روی پروفایل واقعی، نمایش و کلیک Approval توسط Igor و بازگشت نتیجه به همان مأموریت Ilan هنوز آزمون End-to-End زنده نشده است.
+- PR #13 باید Review رسمی مستقل بگیرد و سپس فقط با تأیید صریح کاربر Merge شود.
+- همگام‌سازی محلی تا بعد از Merge انجام نمی‌شود. دو پوشهٔ محلی `release-staging/` و `release-staging-direct/` باید دست‌نخورده بمانند.
+- Runtime تلگرام هنوز اجرا نشده است؛ راه‌اندازی آن تا پایان پذیرش Reply Watcher/Approval متوقف می‌ماند.

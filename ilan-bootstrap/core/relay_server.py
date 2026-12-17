@@ -15,6 +15,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.error import HTTPError, URLError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
+from .approval_broker import ApprovalBroker
+
 UPSTREAM_URL = "http://172.24.32.1:11434"
 MAX_UPSTREAM_RESPONSE_BYTES = 64 * 1024 * 1024
 INBOUND_SOCKET_TIMEOUT_SECONDS = 30
@@ -68,6 +70,7 @@ class RelayHTTPServer(ThreadingHTTPServer):
         self.max_body_bytes = max_body_bytes
         self.max_response_bytes = max_response_bytes
         self.relay_token = os.environ.get('ILAN_RELAY_TOKEN')
+        self.approval_broker = ApprovalBroker()
         self._ready = threading.Event()
         self._on_shutdown_requested = on_shutdown_requested
         super().__init__(server_address, self._make_handler())
@@ -178,6 +181,14 @@ class RelayHTTPServer(ThreadingHTTPServer):
                     self._heartbeat()
                 elif self.path == "/__relay/shutdown":
                     self._shutdown()
+                elif self.path == "/__relay/approval/request":
+                    self._approval_request()
+                elif self.path == "/__relay/approval/pending":
+                    self._approval_pending()
+                elif self.path == "/__relay/approval/decision":
+                    self._approval_decision()
+                elif self.path == "/__relay/approval/result":
+                    self._approval_result()
                 else:
                     self._json(404, {"error": "NOT_FOUND"})
 
@@ -252,6 +263,65 @@ class RelayHTTPServer(ThreadingHTTPServer):
                 callback = server._on_shutdown_requested
                 if callback is not None:
                     callback()
+
+            def _approval_authenticated(self):
+                expected_token = server.relay_token
+                supplied_tokens = self.headers.get_all("X-Relay-Token", [])
+                if not expected_token:
+                    self._json(503, {"error": "RELAY_AUTH_NOT_CONFIGURED"})
+                    return False
+                if len(supplied_tokens) != 1 or not hmac.compare_digest(supplied_tokens[0], expected_token):
+                    self._json(401, {"error": "RELAY_AUTH_FAILED"})
+                    return False
+                content_types = self.headers.get_all("Content-Type", [])
+                if len(content_types) != 1 or content_types[0].split(";", 1)[0].strip().lower() != "application/json":
+                    self._json(415, {"error": "APPLICATION_JSON_REQUIRED"})
+                    return False
+                return True
+
+            def _approval_request(self):
+                if not self._approval_authenticated():
+                    return
+                payload = self._parse_json_object()
+                if payload is None:
+                    return
+                try:
+                    item = server.approval_broker.create(payload.get("tool_name"), payload.get("operation"), payload.get("arguments"), payload.get("ttl_seconds"))
+                except (TypeError, ValueError, RuntimeError):
+                    self._json(400, {"error": "INVALID_APPROVAL_REQUEST"})
+                    return
+                self._json(202, {"ok": True, "request_id": item["request_id"], "digest": item["digest"]})
+
+            def _approval_pending(self):
+                if not self._approval_authenticated():
+                    return
+                if self._parse_json_object() is None:
+                    return
+                self._json(200, {"ok": True, "requests": server.approval_broker.pending()})
+
+            def _approval_decision(self):
+                if not self._approval_authenticated():
+                    return
+                payload = self._parse_json_object()
+                if payload is None:
+                    return
+                accepted = server.approval_broker.decide(payload.get("request_id"), payload.get("digest"), payload.get("decision"))
+                if not accepted:
+                    self._json(409, {"ok": False, "error": "APPROVAL_NOT_PENDING_OR_MISMATCH"})
+                    return
+                self._json(200, {"ok": True})
+
+            def _approval_result(self):
+                if not self._approval_authenticated():
+                    return
+                payload = self._parse_json_object()
+                if payload is None:
+                    return
+                result = server.approval_broker.result(payload.get("request_id"))
+                if result is None:
+                    self._json(200, {"ok": True, "status": "unknown"})
+                    return
+                self._json(200, {"ok": True, **result})
 
             def _proxy_chat(self):
                 expected_token = server.relay_token

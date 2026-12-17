@@ -1,0 +1,42 @@
+{
+  "manifest_version": 3,
+  "name": "Ilan Telegram Reply Watcher",
+  "version": "0.3.0",
+  "description": "Delivers reply-event triggers to the active ChatGPT conversation.",
+  "permissions": [
+    "nativeMessaging",
+    "storage",
+    "tabs",
+    "notifications"
+  ],
+  "host_permissions": [
+    "https://chatgpt.com/*"
+  ],
+  "background": {
+    "scripts": [
+      "background.js"
+    ]
+  },
+  "icons": { "48": "icon.svg" },
+  "action": {
+    "default_title": "Ilan Reply Watcher",
+    "default_popup": "popup.html"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://chatgpt.com/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "ilan-telegram-reply-watcher@example.local",
+      "strict_min_version": "128.0"
+    }
+  }
+}

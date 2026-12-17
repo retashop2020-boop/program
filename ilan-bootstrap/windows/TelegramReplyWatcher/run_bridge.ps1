@@ -1,5 +1,6 @@
 param(
     [string]$PythonPath = "",
+    [string]$ProjectRoot = "",
     [string]$ChatId = "-1004416890064",
     [string]$TargetBotId = "9226165876"
 )
@@ -19,7 +20,13 @@ try {
     $env:TELEGRAM_REPLY_WATCHER_BOT_TOKEN = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($Bstr)
     $env:TELEGRAM_REPLY_WATCHER_CHAT_ID = $ChatId
     $env:TELEGRAM_REPLY_WATCHER_TARGET_BOT_ID = $TargetBotId
-    Push-Location (Resolve-Path (Join-Path $PSScriptRoot "..\.."))
+    if (-not $ProjectRoot) {
+        $ProjectRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
+    }
+    if (-not (Test-Path $ProjectRoot)) {
+        throw "Project root not found: $ProjectRoot"
+    }
+    Push-Location $ProjectRoot
     try {
         & $PythonPath -m windows.TelegramReplyWatcher.bridge.telegram_poller
         if ($LASTEXITCODE -ne 0) { throw "Telegram bridge exited with code $LASTEXITCODE." }
