@@ -46,3 +46,8 @@ For an existing working installation, rerun `install_native_host.ps1` to refresh
 - The approval database is local to the Windows user profile and shared with WSL through DrvFS. It contains approval details, including patch previews, but no Telegram message text or bot token.
 - The extension does not grant authorization by itself; it relays a strict ChatGPT decision marker through a digest-bound Native Host outbox, and separately transports the user's explicit decision. The ChatGPT marker path requires the active ChatGPT conversation and both Tower intake and Trigger delivery to be enabled.
 - Automated tests cover the queue, request binding, native-host protocol, and extension source syntax. They do not prove that the target Firefox profile, Native Messaging registration, or live end-to-end approval flow is installed and working; that still requires a controlled local acceptance test.
+
+
+## Controlled NO-OP acceptance
+
+The NO-OP launcher now requires the numeric message ID of the original Igor Bot request in the configured group. Supply it as `-OriginMessageId <message_id>`. The test binds the generated approval to that origin and Ilan's first approval header must be posted as a Reply to it. Without this origin ID, the test refuses to start. This does not itself start Tower intake or ChatGPT Trigger delivery; those must be enabled deliberately for the controlled acceptance window. The test still has no Worker or operational tool available.
