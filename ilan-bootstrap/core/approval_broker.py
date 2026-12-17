@@ -15,6 +15,7 @@ class ApprovalBroker:
         self.queue = queue
         self.timeout_seconds = timeout_seconds
         self.poll_interval = poll_interval
+        self.notifier = notifier
 
     def request(self, *, mission_id: str, tool_name: str, details: dict) -> bool:
         if not isinstance(mission_id, str) or not mission_id:
@@ -24,10 +25,25 @@ class ApprovalBroker:
         if not isinstance(details, dict):
             raise ValueError('approval details must be an object')
         request_id = uuid.uuid4().hex
-        self.queue.create_approval_request(
+        created = self.queue.create_approval_request(
             request_id=request_id, mission_id=mission_id, tool_name=tool_name,
             details=details, timeout_seconds=self.timeout_seconds,
         )
+        if self.notifier is not None:
+            try:
+                notice = self.notifier({
+                    "request_id": request_id,
+                    "mission_id": mission_id,
+                    "tool_name": tool_name,
+                    "details": details,
+                    "payload_hash": created["payload_hash"],
+                })
+                if not self.queue.record_approval_notification(
+                    request_id, notice["chat_id"], notice["message_id"]
+                ):
+                    raise RuntimeError("Approval notification could not be bound to the pending request")
+            except Exception as exc:
+                print(f"Igor Telegram approval notification unavailable: {type(exc).__name__}. Firefox approval remains available.")
         deadline = time.monotonic() + self.timeout_seconds
         while True:
             request = self.queue.get_approval_request(request_id)
