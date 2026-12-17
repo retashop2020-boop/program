@@ -116,9 +116,11 @@ class TelegramRuntime:
 
     def stop(self) -> None:
         self._stop.set()
-        for thread in (self._poll_thread, self._worker_thread):
-            if thread is not None and thread is not threading.current_thread():
-                thread.join(timeout=1.0)
+        if self._poll_thread is not None and self._poll_thread is not threading.current_thread():
+            self._poll_thread.join(timeout=1.0)
+        # Do not close WorkspaceBoundary while a Telegram mission is using it.
+        if self._worker_thread is not None and self._worker_thread is not threading.current_thread():
+            self._worker_thread.join()
 
     def process_one_if_ready(self):
         """Leave queued work untouched until Relay and the mission slot are ready."""
