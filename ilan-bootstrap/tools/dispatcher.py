@@ -2,6 +2,8 @@ import json
 from dataclasses import asdict, is_dataclass
 from pathlib import Path
 
+from jsonschema import validate
+
 
 class ToolDispatcher:
     def __init__(self, registry):
@@ -15,6 +17,8 @@ class ToolDispatcher:
 
         if not isinstance(arguments, dict):
             raise ValueError("Tool arguments must be a JSON object")
+
+        validate(instance=arguments, schema=tool["parameters"])
 
         result = tool["execute"](arguments)
 
