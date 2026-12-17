@@ -1,4 +1,5 @@
 import os
+import threading
 
 from adapters.cli_input import CliInputAdapter
 from core.message_processor import MessageProcessor
@@ -21,6 +22,7 @@ from tools.list_files import register_list_files
 from tools.registry import ToolRegistry
 from tools.run_tests import register_run_tests
 from tools.apply_patch import register_apply_patch
+from telegram_infrastructure import TelegramRuntime
 
 
 
@@ -63,6 +65,8 @@ def main():
 
     workspace_path.mkdir(parents=True, exist_ok=True)
     workspace = WorkspaceBoundary(workspace_path)
+    telegram_runtime = None
+    mission_lock = threading.Lock()
 
     try:
 
@@ -112,6 +116,20 @@ def main():
             )
 
         print(f"Model provider: {model_provider}")
+
+        if os.environ.get("ILAN_TELEGRAM_BOT_TOKEN"):
+            relay_ready = None
+            if model_provider != "ollama":
+                relay_ready = lambda: True
+            telegram_runtime = TelegramRuntime.from_environment(
+                agent=agent,
+                mission_lock=mission_lock,
+                relay_ready=relay_ready,
+            )
+            telegram_runtime.start()
+            print("Telegram intake: active.")
+        else:
+            print("Telegram intake: disabled (bot token not configured).")
 
         agent = AgentLoop(
             model_client=model_client,
@@ -170,7 +188,8 @@ def main():
 
 
             try:
-                answer = agent.run(user_message)
+                with mission_lock:
+                    answer = agent.run(user_message)
                 print(f"\nIlan: {answer}\n")
             except (OpenRouterError, GeminiError, OllamaError, ConnectionError, TimeoutError) as exc:
                 print(f"\nIlan: درخواست متوقف شد. خطای ارتباط با {model_provider}:")
@@ -182,7 +201,8 @@ def main():
                 print(f"\nRunner error: {type(exc).__name__}: {exc}\n")
 
     finally:
-
+        if telegram_runtime is not None:
+            telegram_runtime.stop()
         workspace.close()
 
 
