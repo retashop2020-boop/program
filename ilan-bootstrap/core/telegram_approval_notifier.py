@@ -36,7 +36,7 @@ class TelegramApprovalNotifier:
         with urlopen(request, timeout=timeout) as response:
             return response.read()
 
-    def _send(self, text: str) -> str:
+    def _send(self, text: str, reply_to_message_id: str | None = None) -> str:
         if len(text) > 4000:
             raise ValueError("Telegram approval message exceeds the API message limit")
         url = f"https://api.telegram.org/bot{self.token}/sendMessage"
@@ -44,6 +44,7 @@ class TelegramApprovalNotifier:
             "chat_id": self.chat_id,
             "text": text,
             "disable_web_page_preview": "true",
+            **({"reply_to_message_id": str(reply_to_message_id)} if reply_to_message_id else {}),
         }).encode("utf-8")
         raw = self.transport(url, data, 10)
         payload = json.loads(raw.decode("utf-8"))
@@ -66,14 +67,18 @@ class TelegramApprovalNotifier:
             f"Payload SHA256: {approval['payload_hash']}\n"
             "Operation details follow:"
         )
-        self._send(header)
+        origin_chat_id = approval.get("origin_chat_id")
+        origin_message_id = approval.get("origin_message_id")
+        if origin_chat_id and str(origin_chat_id) != self.chat_id:
+            raise ValueError("Approval origin chat does not match the configured Telegram group")
+        self._send(header, reply_to_message_id=origin_message_id)
         for offset in range(0, len(details), 3000):
             part = details[offset:offset + 3000]
-            self._send(f"Details ({offset + 1}-{offset + len(part)}):\n{part}")
+            self._send(f"Details ({offset + 1}-{offset + len(part)}):\n{part}", reply_to_message_id=origin_message_id)
         prompt = (
             "Reply to this message with exactly one command:\n"
             f"/ilan_approve@{self.ilan_bot_username} {approval['request_id']} {approval['payload_hash']}\n"
             f"/ilan_reject@{self.ilan_bot_username} {approval['request_id']} {approval['payload_hash']}"
         )
-        message_id = self._send(prompt)
+        message_id = self._send(prompt, reply_to_message_id=origin_message_id)
         return {"chat_id": self.chat_id, "message_id": message_id}
