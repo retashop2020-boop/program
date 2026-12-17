@@ -8,6 +8,7 @@ from pathlib import Path
 from agent.loop import AgentLoop
 from core.docker_executor import DockerTestExecutor
 from core.authorization import AuthorizationManager
+from core.approval_client import RelayApprovalClient
 from core.file_tools import FileTools
 from core.test_execution import TestExecutionService
 from core.test_executor import ExecutionLimits
@@ -26,23 +27,22 @@ from telegram_infrastructure import TelegramRuntime
 
 
 _CONSOLE_LOCK = threading.RLock()
+_APPROVAL_CLIENT = None
 
 
 def request_authorization(operation):
-    with _CONSOLE_LOCK:
-        print("\nدرخواست مجوز مدیریتی برای:")
-        print(operation)
-        answer = input("اجازه می‌دهید؟ [y/N]: ").strip().lower()
-    return answer in {"y", "yes"}
+    if _APPROVAL_CLIENT is None:
+        return False
+    return _APPROVAL_CLIENT.request_approval(
+        "run_tests", operation, {"operation": operation}
+    )
+
 
 def request_patch_approval(preview):
-    with _CONSOLE_LOCK:
-        print("\nپیش‌نمایش تغییرات:")
-        print(f"File: {preview['path']}")
-        print(preview["diff"])
-
-        answer = input("Apply this patch? [y/N]: ").strip().lower()
-    return answer in {"y", "yes"}
+    if _APPROVAL_CLIENT is None:
+        return False
+    operation = f"Apply patch to {preview['path']}\n{preview['diff']}"
+    return _APPROVAL_CLIENT.request_approval("apply_patch", operation, preview)
 
 
 def read_user_message(input_adapter, message_processor):
@@ -70,6 +70,14 @@ def main():
     workspace = WorkspaceBoundary(workspace_path)
     telegram_runtime = None
     mission_lock = threading.Lock()
+
+    global _APPROVAL_CLIENT
+    relay_url = os.environ.get("ILAN_OLLAMA_URL", "http://172.24.32.1:18765")
+    relay_token = os.environ.get("ILAN_RELAY_TOKEN", "")
+    _APPROVAL_CLIENT = (
+        RelayApprovalClient(relay_url, relay_token)
+        if relay_token else None
+    )
 
     try:
 
