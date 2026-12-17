@@ -81,6 +81,16 @@ function sendNative(message) {
   return result;
 }
 
+async function updateApprovalBadge() {
+  if (!nativePort) return;
+  try {
+    const result = await sendNative({ command: "pending_approvals" });
+    const count = result.ok && Array.isArray(result.approvals) ? result.approvals.length : 0;
+    await browser.action.setBadgeText({ text: count ? String(count) : "" });
+    if (count) await browser.action.setBadgeBackgroundColor({ color: "#b42318" });
+  } catch (_) {}
+}
+
 function schedulePoll(delay = 1200) {
   if (pollTimer) clearTimeout(pollTimer);
   pollTimer = setTimeout(pollOnce, delay);
@@ -96,13 +106,14 @@ async function activeChatTab() {
 
 async function pollOnce() {
   pollTimer = null;
+  if (!nativePort) {
+    connectNative();
+    return;
+  }
+  await updateApprovalBadge();
   if (!(await getEnabled())) {
     publishStatus({ lastDelivery: "disabled" });
     schedulePoll(2000);
-    return;
-  }
-  if (!nativePort) {
-    connectNative();
     return;
   }
   if (busy) {
@@ -183,12 +194,17 @@ async function pollOnce() {
 browser.runtime.onMessage.addListener(async message => {
   if (message && message.type === "get-watcher-status") {
     let queued = null;
+    let approvals = [];
     if (nativePort) {
       try {
         const bridgeStatus = await sendNative({ command: "bridge_status" });
         bridgeRunning = bridgeStatus.ok === true && bridgeStatus.running === true;
         const queueStatus = await sendNative({ command: "queue_status" });
         if (queueStatus.ok) queued = queueStatus.queued;
+        const approvalStatus = await sendNative({ command: "pending_approvals" });
+        if (approvalStatus.ok && Array.isArray(approvalStatus.approvals)) {
+          approvals = approvalStatus.approvals;
+        }
       } catch (_) {
         bridgeRunning = false;
       }
@@ -199,8 +215,25 @@ browser.runtime.onMessage.addListener(async message => {
       bridgeRunning,
       bridgeEnabled: await getBridgeEnabled(),
       queued,
+      approvals,
       lastDelivery
     };
+  }
+  if (message && message.type === "decide-approval") {
+    if (!nativePort) connectNative();
+    try {
+      if (!nativePort) throw new Error("Native host disconnected");
+      const result = await sendNative({
+        command: "decide_approval",
+        request_id: message.request_id,
+        payload_hash: message.payload_hash,
+        decision: message.decision
+      });
+      await updateApprovalBadge();
+      return result;
+    } catch (error) {
+      return { ok: false, error: error.message };
+    }
   }
   if (message && message.type === "set-bridge-enabled") {
     const enabled = message.enabled === true;
