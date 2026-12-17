@@ -8,6 +8,8 @@ from pathlib import Path
 from agent.loop import AgentLoop
 from core.docker_executor import DockerTestExecutor
 from core.authorization import AuthorizationManager
+from core.approval_broker import ApprovalBroker
+from core.mission_context import get_current_mission_id
 from core.file_tools import FileTools
 from core.test_execution import TestExecutionService
 from core.test_executor import ExecutionLimits
@@ -23,26 +25,30 @@ from tools.registry import ToolRegistry
 from tools.run_tests import register_run_tests
 from tools.apply_patch import register_apply_patch
 from telegram_infrastructure import TelegramRuntime
+from windows.TelegramReplyWatcher.bridge.event_queue import EventQueue
 
 
 _CONSOLE_LOCK = threading.RLock()
 
 
-def request_authorization(operation):
-    with _CONSOLE_LOCK:
-        print("\nدرخواست مجوز مدیریتی برای:")
-        print(operation)
-        answer = input("اجازه می‌دهید؟ [y/N]: ").strip().lower()
-    return answer in {"y", "yes"}
+def request_authorization(operation, approval_broker):
+    if approval_broker is None:
+        raise RuntimeError("Igor approval extension is not configured; operation denied.")
+    return approval_broker.request(
+        mission_id=get_current_mission_id() or "unbound",
+        tool_name="administrative_operation",
+        details={"operation": operation},
+    )
 
-def request_patch_approval(preview):
-    with _CONSOLE_LOCK:
-        print("\nپیش‌نمایش تغییرات:")
-        print(f"File: {preview['path']}")
-        print(preview["diff"])
 
-        answer = input("Apply this patch? [y/N]: ").strip().lower()
-    return answer in {"y", "yes"}
+def request_patch_approval(preview, approval_broker):
+    if approval_broker is None:
+        raise RuntimeError("Igor approval extension is not configured; patch denied.")
+    return approval_broker.request(
+        mission_id=get_current_mission_id() or "unbound",
+        tool_name="apply_patch",
+        details=preview,
+    )
 
 
 def read_user_message(input_adapter, message_processor):
@@ -70,6 +76,11 @@ def main():
     workspace = WorkspaceBoundary(workspace_path)
     telegram_runtime = None
     mission_lock = threading.Lock()
+    approval_database = os.environ.get('ILAN_APPROVAL_DB')
+    approval_broker = (
+        ApprovalBroker(EventQueue(approval_database))
+        if approval_database else None
+    )
 
     try:
 
@@ -83,7 +94,9 @@ def main():
         )
 
         authorization_manager = AuthorizationManager(
-            approval_callback=request_authorization
+            approval_callback=lambda operation: request_authorization(
+                operation, approval_broker
+            )
         )
         executor = DockerTestExecutor(
             authorization_manager=authorization_manager
@@ -98,7 +111,10 @@ def main():
         tool_registry = ToolRegistry()
         register_read_file(tool_registry, file_tools)
         register_list_files(tool_registry, file_tools)
-        register_apply_patch(tool_registry, file_tools, request_patch_approval)
+        register_apply_patch(
+            tool_registry, file_tools,
+            lambda preview: request_patch_approval(preview, approval_broker),
+        )
         register_run_tests(tool_registry, test_service, workspace, profile_registry)
 
         dispatcher = ToolDispatcher(tool_registry)
@@ -168,6 +184,7 @@ def main():
             for item in tool_registry.definitions()
         ]
         print(f"Available tools: {', '.join(available_tools)}")
+        print(f"Igor approvals: {'extension channel ready' if approval_broker else 'unavailable (gated tools fail closed)'}")
 
         print("Type 'exit' to stop.\n")
 
