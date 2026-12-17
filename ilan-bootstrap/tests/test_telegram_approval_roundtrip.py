@@ -130,7 +130,7 @@ def test_first_valid_decision_still_wins_between_igor_and_firefox(tmp_path):
     queue = EventQueue(tmp_path / "shared.sqlite3")
     payload_hash = create_pending(queue)
     assert queue.decide_approval(REQUEST_ID, payload_hash, "rejected")
-    assert queue.enqueue_approval_decision({
+    assert not queue.enqueue_approval_decision({
         "request_id": REQUEST_ID,
         "payload_hash": payload_hash,
         "decision": "approved",
@@ -139,8 +139,6 @@ def test_first_valid_decision_still_wins_between_igor_and_firefox(tmp_path):
         "reply_to_message_id": "900",
         "message_id": "902",
     })
-    result = NativeHost(queue).handle({"command": "process_approval_decisions"})
-    assert result["ignored"] == 1
     assert queue.get_approval_request(REQUEST_ID)["status"] == "rejected"
 
 
