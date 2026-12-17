@@ -76,13 +76,12 @@ def main():
     workspace = WorkspaceBoundary(workspace_path)
     telegram_runtime = None
     mission_lock = threading.Lock()
-    approval_database = os.environ.get('ILAN_APPROVAL_DB')
-    approval_broker = (
-        ApprovalBroker(EventQueue(approval_database))
-        if approval_database else None
-    )
+    approval_database = os.environ.get("ILAN_APPROVAL_DB")
+    approval_broker = None
 
     try:
+        if approval_database:
+            approval_broker = ApprovalBroker(EventQueue(approval_database))
 
         file_tools = FileTools(workspace)
 
