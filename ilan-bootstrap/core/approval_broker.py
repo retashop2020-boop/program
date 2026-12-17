@@ -7,7 +7,10 @@ import uuid
 class ApprovalBroker:
     """Wait for an explicit, request-bound Igor or user decision."""
 
-    def __init__(self, queue, timeout_seconds: int = 300, poll_interval: float = 0.25):
+    def __init__(
+        self, queue, timeout_seconds: int = 300, poll_interval: float = 0.25,
+        notifier=None,
+    ):
         if not isinstance(timeout_seconds, int) or isinstance(timeout_seconds, bool) or timeout_seconds <= 0:
             raise ValueError('timeout_seconds must be a positive integer')
         if poll_interval <= 0:
