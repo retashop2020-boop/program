@@ -283,15 +283,30 @@ function Start-IlanRelay {
 function Stop-IlanRelay {
     param([int]$ExpectedProcessId = 0)
 
-    $relay = Get-IlanRelayProcess
-
-    if ($ExpectedProcessId -gt 0 -and ($null -eq $relay -or [int]$relay.ProcessId -ne $ExpectedProcessId)) {
-        return [PSCustomObject]@{
-            Stopped = $false
-            ProcessId = $ExpectedProcessId
-            Status = if ($null -eq $relay) { "EXPECTED_PROCESS_NOT_RUNNING" } else { "OWNERSHIP_CHANGED" }
-            RemainingListenerProcessId = if ($null -eq $relay) { $null } else { [int]$relay.ProcessId }
+    if ($ExpectedProcessId -gt 0) {
+        $relay = Get-CimInstance Win32_Process -Filter "ProcessId = $ExpectedProcessId" -ErrorAction SilentlyContinue
+        if ($null -eq $relay) {
+            return [PSCustomObject]@{
+                Stopped = $true
+                ProcessId = $ExpectedProcessId
+                Status = "EXPECTED_PROCESS_NOT_RUNNING"
+                RemainingListenerProcessId = $null
+            }
         }
+        if (
+            $relay.ExecutablePath -ine $script:IlanConfig.PythonExe -or
+            $relay.CommandLine -notmatch '-m\\s+core\\.windows_relay_runner'
+        ) {
+            return [PSCustomObject]@{
+                Stopped = $false
+                ProcessId = $ExpectedProcessId
+                Status = "OWNERSHIP_CHANGED"
+                RemainingListenerProcessId = $ExpectedProcessId
+            }
+        }
+    }
+    else {
+        $relay = Get-IlanRelayProcess
     }
 
     if ($null -eq $relay) {
