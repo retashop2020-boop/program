@@ -24,3 +24,36 @@ jobs:
       - name: Run test suite
         working-directory: ilan-bootstrap
         run: python -m pytest -q
+
+  windows-powershell-syntax:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Parse Ilan Windows startup scripts
+        shell: pwsh
+        run: |
+          $files = @(
+            "ilan-bootstrap/windows/IlanStartup.psm1",
+            "ilan-bootstrap/windows/IlanOrchestrator.ps1"
+          )
+          if (Select-String -Path "ilan-bootstrap/windows/IlanStartup.psm1" -Pattern "\bretun\b" -Quiet) {
+            throw "Misspelled PowerShell return keyword found in IlanStartup.psm1"
+          }
+          foreach ($file in $files) {
+            $tokens = $null
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile(
+              (Join-Path $PWD $file),
+              [ref]$tokens,
+              [ref]$errors
+            ) | Out-Null
+            if ($errors.Count -gt 0) {
+              $errors | ForEach-Object { Write-Error $_.Message }
+              throw "PowerShell parse failed: $file"
+            }
+            Write-Host "PowerShell syntax OK: $file"
+          }
+          $modulePath = Join-Path $PWD "ilan-bootstrap/windows/IlanStartup.psm1"
+          Import-Module $modulePath -Force
+          $config = Get-IlanConfiguration
+          if (-not $config.WslPythonExe -or -not $config.WslBootstrapPath) { throw "WSL runtime paths are missing" }
