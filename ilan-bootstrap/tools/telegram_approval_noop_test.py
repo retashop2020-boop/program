@@ -48,7 +48,7 @@ def run_noop_approval_transport_test(
     chat_id = env.get("ILAN_TELEGRAM_ALLOWED_CHAT_ID", "-1004416890064")
     sender_id = env.get("ILAN_TELEGRAM_ALLOWED_SENDER_ID", "9226165876")
     bot_username = env.get("ILAN_TELEGRAM_BOT_USERNAME", "IlanForChatBot")
-    igor_username = env.get("ILAN_TELEGRAM_IGOR_BOT_USERNAME", "TowerForIgorBot")
+    igor_username = env.get("ILAN_TELEGRAM_IGOR_BOT_USERNAME", "IgorForChatBot")
     origin_message_id = str(env.get("ILAN_TELEGRAM_ORIGIN_MESSAGE_ID", "")).strip()
     if not origin_message_id.isdigit():
         raise RuntimeError("A numeric Igor Bot origin message ID is required")
