@@ -1,0 +1,269 @@
+import json
+from urllib.parse import parse_qs
+
+from core.approval_broker import ApprovalBroker
+from core.telegram_approval_notifier import TelegramApprovalNotifier
+from windows.TelegramReplyWatcher.bridge.event_queue import EventQueue
+from windows.TelegramReplyWatcher.bridge.native_host import NativeHost
+from telegram_infrastructure import TelegramBotPoller, TelegramEvent, TelegramEventQueue, TelegramUpdateAdapter
+from telegram_infrastructure.approval_commands import TelegramApprovalCommandParser
+
+
+REQUEST_ID = "a" * 32
+PAYLOAD_HASH = "b" * 64
+CHAT_ID = "-1004416890064"
+IGOR_ID = "9226165876"
+
+
+def create_pending(queue):
+    created = queue.create_approval_request(
+        request_id=REQUEST_ID,
+        mission_id="mission-telegram",
+        tool_name="apply_patch",
+        details={"path": "sample.py", "preview": "+safe"},
+        timeout_seconds=60,
+    )
+    assert queue.record_approval_notification(REQUEST_ID, CHAT_ID, "900")
+    return created["payload_hash"]
+
+
+def decision_event(text, *, sender_id=IGOR_ID, chat_id=CHAT_ID, reply_id="900"):
+    return TelegramEvent(
+        chat_id=chat_id,
+        message_id="901",
+        sender_id=sender_id,
+        reply_to_message_id=reply_id,
+        text=text,
+    )
+
+
+def test_approval_command_parser_requires_exact_reply_and_bot_identity():
+    parser = TelegramApprovalCommandParser(
+        allowed_sender_id=IGOR_ID,
+        allowed_chat_id=CHAT_ID,
+        ilan_bot_username="IlanForChatBot",
+    )
+    valid = decision_event(
+        f"/ilan_approve@IlanForChatBot {REQUEST_ID} {PAYLOAD_HASH}"
+    )
+    parsed = parser.parse(valid)
+    assert parsed["valid"] is True
+    assert parsed["decision"] == "approved"
+    assert parsed["request_id"] == REQUEST_ID
+    assert parser.parse(decision_event("please approve this")) is None
+    assert parser.parse(decision_event(
+        f"/ilan_approve@IlanForChatBot {REQUEST_ID} {PAYLOAD_HASH}",
+        sender_id="172924761",
+    ))["valid"] is False
+    assert parser.parse(decision_event(
+        f"/ilan_approve@IlanForChatBot {REQUEST_ID} {PAYLOAD_HASH}",
+        reply_id=None,
+    ))["valid"] is False
+
+
+def test_telegram_notification_contains_bound_decision_commands():
+    captured = {}
+
+    def transport(url, data, timeout):
+        captured.update(url=url, params=parse_qs(data.decode()), timeout=timeout)
+        return json.dumps({"ok": True, "result": {"message_id": 900}}).encode()
+
+    notifier = TelegramApprovalNotifier(
+        token="test-token",
+        chat_id=CHAT_ID,
+        ilan_bot_username="IlanForChatBot",
+        igor_bot_username="TowerForIgorBot",
+        transport=transport,
+    )
+    notice = notifier({
+        "request_id": REQUEST_ID,
+        "mission_id": "mission-telegram",
+        "tool_name": "apply_patch",
+        "payload_hash": PAYLOAD_HASH,
+        "details": {"path": "sample.py"},
+    })
+    assert notice == {"chat_id": CHAT_ID, "message_id": "900"}
+    message = captured["params"]["text"][0]
+    assert f"/ilan_approve@IlanForChatBot {REQUEST_ID} {PAYLOAD_HASH}" in message
+    assert f"/ilan_reject@IlanForChatBot {REQUEST_ID} {PAYLOAD_HASH}" in message
+    assert captured["timeout"] == 10
+    assert captured["url"].endswith("/sendMessage")
+
+
+def test_igor_decision_flows_through_native_host_to_approval_broker(tmp_path):
+    queue = EventQueue(tmp_path / "shared.sqlite3")
+    payload_hash = create_pending(queue)
+    parser = TelegramApprovalCommandParser(
+        allowed_sender_id=IGOR_ID, allowed_chat_id=CHAT_ID
+    )
+    command = parser.parse(decision_event(
+        f"/ilan_approve@IlanForChatBot {REQUEST_ID} {payload_hash}"
+    ))
+    assert queue.enqueue_approval_decision(command)
+    assert not queue.enqueue_approval_decision(command)
+
+    host = NativeHost(queue)
+    result = host.handle({"command": "process_approval_decisions"})
+    assert result == {"ok": True, "accepted": 1, "rejected": 0, "ignored": 0}
+    assert queue.get_approval_request(REQUEST_ID)["status"] == "approved"
+
+
+def test_igor_decision_must_match_notification_message_and_digest(tmp_path):
+    queue = EventQueue(tmp_path / "shared.sqlite3")
+    payload_hash = create_pending(queue)
+    parser = TelegramApprovalCommandParser(
+        allowed_sender_id=IGOR_ID, allowed_chat_id=CHAT_ID
+    )
+    wrong_reply = parser.parse(decision_event(
+        f"/ilan_reject@IlanForChatBot {REQUEST_ID} {payload_hash}",
+        reply_id="899",
+    ))
+    wrong_hash = parser.parse(decision_event(
+        f"/ilan_reject@IlanForChatBot {REQUEST_ID} {'c' * 64}"
+    ))
+    assert not queue.enqueue_approval_decision(wrong_reply)
+    assert not queue.enqueue_approval_decision(wrong_hash)
+    assert queue.get_approval_request(REQUEST_ID)["status"] == "pending"
+
+
+def test_first_valid_decision_still_wins_between_igor_and_firefox(tmp_path):
+    queue = EventQueue(tmp_path / "shared.sqlite3")
+    payload_hash = create_pending(queue)
+    assert queue.decide_approval(REQUEST_ID, payload_hash, "rejected")
+    assert not queue.enqueue_approval_decision({
+        "request_id": REQUEST_ID,
+        "payload_hash": payload_hash,
+        "decision": "approved",
+        "sender_id": IGOR_ID,
+        "chat_id": CHAT_ID,
+        "reply_to_message_id": "900",
+        "message_id": "902",
+    })
+    assert queue.get_approval_request(REQUEST_ID)["status"] == "rejected"
+
+
+
+def test_telegram_decision_arriving_first_wins_even_before_extension_poll(tmp_path):
+    queue = EventQueue(tmp_path / "shared.sqlite3")
+    payload_hash = create_pending(queue)
+    command = {
+        "request_id": REQUEST_ID,
+        "payload_hash": payload_hash,
+        "decision": "approved",
+        "sender_id": IGOR_ID,
+        "chat_id": CHAT_ID,
+        "reply_to_message_id": "900",
+        "message_id": "903",
+    }
+    assert queue.enqueue_approval_decision(command)
+    # A user click arriving after the Telegram command cannot overtake it.
+    assert not queue.decide_approval(REQUEST_ID, payload_hash, "rejected")
+    assert queue.get_approval_request(REQUEST_ID)["status"] == "approved"
+
+
+def test_early_igor_reply_waits_until_notification_message_is_bound(tmp_path):
+    queue = EventQueue(tmp_path / "shared.sqlite3")
+    created = queue.create_approval_request(
+        request_id=REQUEST_ID,
+        mission_id="mission-early-reply",
+        tool_name="apply_patch",
+        details={"path": "sample.py"},
+        timeout_seconds=60,
+    )
+    command = {
+        "request_id": REQUEST_ID,
+        "payload_hash": created["payload_hash"],
+        "decision": "approved",
+        "sender_id": IGOR_ID,
+        "chat_id": CHAT_ID,
+        "reply_to_message_id": "920",
+        "message_id": "921",
+    }
+    assert queue.enqueue_approval_decision(command)
+    assert queue.process_pending_approval_decisions()["accepted"] == 0
+    assert queue.get_approval_request(REQUEST_ID)["status"] == "pending"
+    assert queue.record_approval_notification(REQUEST_ID, CHAT_ID, "920")
+    assert queue.process_pending_approval_decisions()["accepted"] == 1
+    assert queue.get_approval_request(REQUEST_ID)["status"] == "approved"
+
+
+def test_approval_broker_notifies_and_binds_the_exact_telegram_message(tmp_path):
+    queue = EventQueue(tmp_path / "shared.sqlite3")
+    notices = []
+
+    def notifier(approval):
+        notices.append(approval)
+        return {"chat_id": CHAT_ID, "message_id": "910"}
+
+    broker = ApprovalBroker(
+        queue, timeout_seconds=3, poll_interval=0.01, notifier=notifier
+    )
+    import threading
+    result = []
+    worker = threading.Thread(target=lambda: result.append(broker.request(
+        mission_id="mission-notified",
+        tool_name="run_tests",
+        details={"profile": "unit"},
+    )))
+    worker.start()
+    import time
+    deadline = time.monotonic() + 2
+    request = None
+    while time.monotonic() < deadline:
+        pending = queue.pending_approvals()
+        if pending:
+            request = pending[0]
+            break
+        time.sleep(0.01)
+    assert request is not None
+    assert notices and notices[0]["request_id"] == request["request_id"]
+    assert queue.enqueue_approval_decision({
+        "request_id": request["request_id"],
+        "payload_hash": request["payload_hash"],
+        "decision": "rejected",
+        "sender_id": IGOR_ID,
+        "chat_id": CHAT_ID,
+        "reply_to_message_id": "910",
+        "message_id": "911",
+    })
+    queue.process_pending_approval_decisions()
+    worker.join(timeout=2)
+    assert result == [False]
+
+
+def test_poller_routes_igor_commands_to_shared_approval_inbox(tmp_path):
+    approvals = EventQueue(tmp_path / "approvals.sqlite3")
+    payload_hash = create_pending(approvals)
+    telegram_queue = TelegramEventQueue(tmp_path / "telegram.sqlite3")
+    parser = TelegramApprovalCommandParser(
+        allowed_sender_id=IGOR_ID, allowed_chat_id=CHAT_ID
+    )
+    update = {
+        "update_id": 700,
+        "message": {
+            "message_id": 901,
+            "from": {"id": int(IGOR_ID), "is_bot": True},
+            "chat": {"id": int(CHAT_ID), "type": "supergroup"},
+            "reply_to_message": {"message_id": 900},
+            "text": f"/ilan_reject@IlanForChatBot {REQUEST_ID} {payload_hash}",
+        },
+    }
+    poller = TelegramBotPoller(
+        token="test-token",
+        adapter=TelegramUpdateAdapter(
+            allowed_sender_id=IGOR_ID, allowed_chat_id=CHAT_ID
+        ),
+        queue=telegram_queue,
+        poll_timeout=0,
+        transport=lambda *_: json.dumps({"ok": True, "result": [update]}).encode(),
+        approval_command_parser=parser,
+        approval_queue=approvals,
+    )
+    result = poller.poll_once()
+    assert result["approval_decisions"] == 1
+    assert result["accepted"] == 0
+    assert telegram_queue.count() == 0
+    assert telegram_queue.get_update_offset() == 701
+    host_result = NativeHost(approvals).handle({"command": "process_approval_decisions"})
+    assert host_result["accepted"] == 1
+    assert approvals.get_approval_request(REQUEST_ID)["status"] == "rejected"

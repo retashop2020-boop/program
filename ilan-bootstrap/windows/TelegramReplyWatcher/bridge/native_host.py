@@ -152,6 +152,11 @@ class NativeHost:
             return {"ok": True, "queued": self.queue.pending_count()}
         if command == "pending_approvals":
             return {"ok": True, "approvals": self.queue.pending_approvals()}
+        if command == "process_approval_decisions":
+            return {
+                "ok": True,
+                **self.queue.process_pending_approval_decisions(),
+            }
         if command == "decide_approval":
             try:
                 request_id = str(request["request_id"])

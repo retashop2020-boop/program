@@ -12,13 +12,17 @@ This is the Windows/Firefox side channel for Tower reply events and explicit Igo
 ## Igor approval path
 
 1. A gated Ilan tool pauses before performing its operation.
-2. Ilan writes a pending request to the same SQLite database with a unique request ID, mission ID, tool name, exact details, and an expiry.
-3. The extension shows the request in the **Igor approvals** panel and displays a badge while requests are waiting.
-4. Igor reviews the operation and explicitly clicks **Approve** or **Reject**.
-5. The Native Messaging Host records only the first valid decision. The request ID and SHA-256 digest bind that decision to the exact mission, tool, and details.
-6. Ilan continues only after an approved decision for that request. Rejection, expiry, a mismatched digest, or an unavailable channel fails closed.
+2. Ilan writes a pending request to the shared SQLite database with a unique request ID, mission ID, tool name, exact details, SHA-256 digest, and expiry.
+3. Ilan's Telegram bot posts the request and exact decision commands in the configured Igor group. The message mentions Igor's bot and includes the request ID and digest. Ilan stores the Telegram message ID against that exact approval request.
+4. Igor can reply to that notice with exactly one command:
+   - `/ilan_approve@IlanForChatBot <request_id> <payload_sha256>`
+   - `/ilan_reject@IlanForChatBot <request_id> <payload_sha256>`
+5. The Telegram runtime accepts only the configured Igor bot sender ID in the configured group, an exact command addressed to Ilan's bot, and a reply to the matching notification message. It stores the decision in the shared SQLite inbox; it does not send the command to AgentLoop or interpret free-form text.
+6. The Firefox extension's Native Messaging Host consumes that inbox and records the decision against the pending request. This path works independently of the ChatGPT trigger-delivery toggle and does not require an active ChatGPT tab.
+7. The user can still explicitly **Approve** or **Reject** from the existing Firefox panel. Telegram and Firefox decisions use the same request ID, digest, expiry, and atomic first-valid-decision rule.
+8. Ilan continues only after an approved decision. Rejection, expiry, a mismatched digest, invalid Telegram reply, or an unavailable approval path never authorizes the operation.
 
-The approval panel is independent of the reply-trigger delivery toggle. Approval decisions are never inferred from free-form ChatGPT text.
+Telegram Bot-to-Bot Communication Mode must be enabled in BotFather for both participating bots. The Igor bot must be able to receive group messages from other bots (for example, by being a group administrator); its reply must explicitly address Ilan's bot. The approval panel remains independent of the reply-trigger delivery toggle. Approval decisions are never inferred from free-form chat or model text.
 
 ## Setup
 

@@ -9,6 +9,7 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 from .adapter import TelegramUpdateAdapter
+from .approval_commands import TelegramApprovalCommandParser
 from .poller import TelegramBotPoller
 from .queue import TelegramEventQueue
 from .worker import IlanMessageHandler, TelegramEventWorker
@@ -31,6 +32,8 @@ class TelegramRuntime:
         relay_ready: Callable[[], bool] | None = None,
         poll_timeout: int = 25,
         transport=None,
+        approval_queue=None,
+        ilan_bot_username: str = "IlanForChatBot",
     ):
         if not token:
             raise ValueError("Telegram bot token is required")
@@ -44,12 +47,22 @@ class TelegramRuntime:
             allowed_sender_id=allowed_sender_id,
             allowed_chat_id=allowed_chat_id,
         )
+        approval_parser = (
+            TelegramApprovalCommandParser(
+                allowed_sender_id=allowed_sender_id,
+                allowed_chat_id=allowed_chat_id,
+                ilan_bot_username=ilan_bot_username,
+            )
+            if approval_queue is not None else None
+        )
         self.poller = TelegramBotPoller(
             token=token,
             adapter=adapter,
             queue=self.queue,
             poll_timeout=poll_timeout,
             transport=transport,
+            approval_command_parser=approval_parser,
+            approval_queue=approval_queue,
         )
         self.worker = TelegramEventWorker(
             self.queue,
@@ -64,7 +77,9 @@ class TelegramRuntime:
         self._worker_thread = None
 
     @classmethod
-    def from_environment(cls, *, agent, mission_lock, relay_ready=None):
+    def from_environment(
+        cls, *, agent, mission_lock, relay_ready=None, approval_queue=None
+    ):
         token = os.environ.get("ILAN_TELEGRAM_BOT_TOKEN", "")
         relay_url = os.environ.get(
             "ILAN_OLLAMA_URL", "http://172.24.32.1:18765"
@@ -95,6 +110,10 @@ class TelegramRuntime:
             ),
             mission_lock=mission_lock,
             relay_ready=relay_ready,
+            approval_queue=approval_queue,
+            ilan_bot_username=os.environ.get(
+                "ILAN_TELEGRAM_BOT_USERNAME", "IlanForChatBot"
+            ),
         )
 
     def start(self) -> None:
