@@ -31,6 +31,8 @@ $Config = @{
     bridge_script = $BridgeScript
     python_path = $PythonPath
     project_root = $ProjectRoot
+    relay_url = "http://172.24.32.1:18765"
+    relay_secret_path = (Join-Path $env:LOCALAPPDATA "Ilan\secrets\relay-token.dpapi")
 }
 [System.IO.File]::WriteAllText($ConfigPath, ($Config | ConvertTo-Json -Depth 4), (New-Object System.Text.UTF8Encoding($false)))
 
