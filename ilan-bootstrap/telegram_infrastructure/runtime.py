@@ -85,16 +85,20 @@ class TelegramRuntime:
             "ILAN_OLLAMA_URL", "http://172.24.32.1:18765"
         )
         relay_token = os.environ.get("ILAN_RELAY_TOKEN", "")
-        database = os.environ.get(
-            "ILAN_TELEGRAM_QUEUE_DB",
-            str(
-                Path.home()
-                / "ilan-lab"
-                / "ilan-workbench"
-                / "workspace"
-                / "telegram-infrastructure"
-                / "events.sqlite3"
-            ),
+        database = (
+            approval_queue.database
+            if approval_queue is not None
+            else os.environ.get(
+                "ILAN_TELEGRAM_QUEUE_DB",
+                str(
+                    Path.home()
+                    / "ilan-lab"
+                    / "ilan-workbench"
+                    / "workspace"
+                    / "telegram-infrastructure"
+                    / "events.sqlite3"
+                ),
+            )
         )
         return cls(
             agent=agent,
