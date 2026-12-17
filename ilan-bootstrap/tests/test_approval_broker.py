@@ -61,3 +61,43 @@ def test_expired_request_is_not_approvable(tmp_path):
     worker.join(timeout=2)
     assert result == [False]
     assert not queue.decide_approval(request['request_id'], request['payload_hash'], 'approved')
+
+
+def test_native_host_and_ilan_share_approval_database(tmp_path):
+    database = tmp_path / "shared-events.sqlite3"
+    ilan_queue = EventQueue(database)
+    native_queue = EventQueue(database)
+    broker = ApprovalBroker(ilan_queue, timeout_seconds=3, poll_interval=0.01)
+    from windows.TelegramReplyWatcher.bridge.native_host import NativeHost
+
+    host = NativeHost(native_queue)
+    result = []
+    worker = threading.Thread(target=lambda: result.append(broker.request(
+        mission_id="mission-shared", tool_name="apply_patch",
+        details={"path": "module.py", "diff": "+shared"},
+    )))
+    worker.start()
+    request = wait_for_pending(native_queue)
+    response = host.handle({
+        "command": "decide_approval",
+        "request_id": request["request_id"],
+        "payload_hash": request["payload_hash"],
+        "decision": "approved",
+    })
+    worker.join(timeout=2)
+
+    assert response == {"ok": True, "accepted": True}
+    assert result == [True]
+
+
+def test_approval_digest_binds_mission_and_tool(tmp_path):
+    queue = EventQueue(tmp_path / "events.sqlite3")
+    first = queue.create_approval_request(
+        request_id="r1", mission_id="mission-a", tool_name="apply_patch",
+        details={"same": "details"}, timeout_seconds=30,
+    )
+    second = queue.create_approval_request(
+        request_id="r2", mission_id="mission-b", tool_name="run_tests",
+        details={"same": "details"}, timeout_seconds=30,
+    )
+    assert first["payload_hash"] != second["payload_hash"]
