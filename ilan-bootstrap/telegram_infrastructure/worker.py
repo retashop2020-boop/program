@@ -5,6 +5,7 @@ from typing import Any
 
 from .events import TelegramEvent
 from .queue import TelegramEventQueue
+from core.mission_context import telegram_origin_context
 
 
 class IlanMessageHandler:
@@ -14,7 +15,13 @@ class IlanMessageHandler:
         self.agent = agent
 
     def __call__(self, event: TelegramEvent) -> str:
-        return self.agent.run(event.text)
+        origin = {
+            "chat_id": event.chat_id,
+            "message_id": event.message_id,
+            "sender_id": event.sender_id,
+        }
+        with telegram_origin_context(origin):
+            return self.agent.run(event.text)
 
 
 class TelegramEventWorker:
