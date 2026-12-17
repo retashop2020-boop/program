@@ -1,6 +1,7 @@
 import json
 from urllib.parse import parse_qs
 
+from core.approval_broker import ApprovalBroker
 from core.telegram_approval_notifier import TelegramApprovalNotifier
 from windows.TelegramReplyWatcher.bridge.event_queue import EventQueue
 from windows.TelegramReplyWatcher.bridge.native_host import NativeHost
@@ -143,11 +144,73 @@ def test_first_valid_decision_still_wins_between_igor_and_firefox(tmp_path):
     assert queue.get_approval_request(REQUEST_ID)["status"] == "rejected"
 
 
+
+def test_telegram_decision_arriving_first_wins_even_before_extension_poll(tmp_path):
+    queue = EventQueue(tmp_path / "shared.sqlite3")
+    payload_hash = create_pending(queue)
+    command = {
+        "request_id": REQUEST_ID,
+        "payload_hash": payload_hash,
+        "decision": "approved",
+        "sender_id": IGOR_ID,
+        "chat_id": CHAT_ID,
+        "reply_to_message_id": "900",
+        "message_id": "903",
+    }
+    assert queue.enqueue_approval_decision(command)
+    # A user click arriving after the Telegram command cannot overtake it.
+    assert not queue.decide_approval(REQUEST_ID, payload_hash, "rejected")
+    assert queue.get_approval_request(REQUEST_ID)["status"] == "approved"
+
+
+def test_approval_broker_notifies_and_binds_the_exact_telegram_message(tmp_path):
+    queue = EventQueue(tmp_path / "shared.sqlite3")
+    notices = []
+
+    def notifier(approval):
+        notices.append(approval)
+        return {"chat_id": CHAT_ID, "message_id": "910"}
+
+    broker = ApprovalBroker(
+        queue, timeout_seconds=3, poll_interval=0.01, notifier=notifier
+    )
+    import threading
+    result = []
+    worker = threading.Thread(target=lambda: result.append(broker.request(
+        mission_id="mission-notified",
+        tool_name="run_tests",
+        details={"profile": "unit"},
+    )))
+    worker.start()
+    import time
+    deadline = time.monotonic() + 2
+    request = None
+    while time.monotonic() < deadline:
+        pending = queue.pending_approvals()
+        if pending:
+            request = pending[0]
+            break
+        time.sleep(0.01)
+    assert request is not None
+    assert notices and notices[0]["request_id"] == request["request_id"]
+    assert queue.enqueue_approval_decision({
+        "request_id": request["request_id"],
+        "payload_hash": request["payload_hash"],
+        "decision": "rejected",
+        "sender_id": IGOR_ID,
+        "chat_id": CHAT_ID,
+        "reply_to_message_id": "910",
+        "message_id": "911",
+    })
+    queue.process_pending_approval_decisions()
+    worker.join(timeout=2)
+    assert result == [False]
+
+
 def test_poller_routes_igor_commands_to_shared_approval_inbox(tmp_path):
-    database = tmp_path / "shared.sqlite3"
-    approvals = EventQueue(database)
+    approvals = EventQueue(tmp_path / "approvals.sqlite3")
     payload_hash = create_pending(approvals)
-    telegram_queue = TelegramEventQueue(database)
+    telegram_queue = TelegramEventQueue(tmp_path / "telegram.sqlite3")
     parser = TelegramApprovalCommandParser(
         allowed_sender_id=IGOR_ID, allowed_chat_id=CHAT_ID
     )
