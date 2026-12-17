@@ -62,7 +62,8 @@ class EventQueue:
                     notification_chat_id TEXT,
                     notification_message_id TEXT,
                     origin_chat_id TEXT,
-                    origin_message_id TEXT
+                    origin_message_id TEXT,
+                    decision_source TEXT
                 )
             """)
             columns = {row["name"] for row in db.execute("PRAGMA table_info(approval_requests)")}
@@ -74,6 +75,8 @@ class EventQueue:
                 db.execute("ALTER TABLE approval_requests ADD COLUMN origin_chat_id TEXT")
             if "origin_message_id" not in columns:
                 db.execute("ALTER TABLE approval_requests ADD COLUMN origin_message_id TEXT")
+            if "decision_source" not in columns:
+                db.execute("ALTER TABLE approval_requests ADD COLUMN decision_source TEXT")
             db.execute("""
                 CREATE TABLE IF NOT EXISTS approval_decisions (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -86,9 +89,13 @@ class EventQueue:
                     reply_to_message_id TEXT NOT NULL,
                     created_at REAL NOT NULL,
                     status TEXT NOT NULL DEFAULT 'pending',
-                    processed_at REAL
+                    processed_at REAL,
+                    decision_source TEXT NOT NULL DEFAULT 'chatgpt_via_igor_bot'
                 )
             """)
+            decision_columns = {row["name"] for row in db.execute("PRAGMA table_info(approval_decisions)")}
+            if "decision_source" not in decision_columns:
+                db.execute("ALTER TABLE approval_decisions ADD COLUMN decision_source TEXT NOT NULL DEFAULT 'chatgpt_via_igor_bot'")
             db.execute("""
                 CREATE INDEX IF NOT EXISTS idx_approval_decisions_status
                 ON approval_decisions(status, id)
