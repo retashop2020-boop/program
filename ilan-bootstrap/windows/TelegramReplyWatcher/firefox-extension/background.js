@@ -84,6 +84,9 @@ function sendNative(message) {
 async function updateApprovalBadge() {
   if (!nativePort) return;
   try {
+    // Telegram decisions are consumed through this extension even when
+    // ChatGPT trigger delivery is disabled or no ChatGPT tab is active.
+    await sendNative({ command: "process_approval_decisions" });
     const result = await sendNative({ command: "pending_approvals" });
     if (!result.ok || !Array.isArray(result.approvals)) {
       await browser.action.setBadgeText({ text: "!" });
