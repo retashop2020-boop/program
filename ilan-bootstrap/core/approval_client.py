@@ -6,6 +6,8 @@ import time
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
+from .approval_broker import ApprovalBroker
+
 
 class ApprovalUnavailable(RuntimeError):
     pass
@@ -52,11 +54,17 @@ class RelayApprovalClient:
             "ttl_seconds": self.timeout_seconds,
         })
         request_id = created.get("request_id")
-        if not isinstance(request_id, str) or not request_id:
+        expected_digest = ApprovalBroker.digest(tool_name, operation, arguments)
+        if (
+            not isinstance(request_id, str) or not request_id
+            or created.get("digest") != expected_digest
+        ):
             raise ApprovalUnavailable("Relay returned an invalid approval request")
         deadline = time.monotonic() + self.timeout_seconds
         while time.monotonic() < deadline:
             result = self._post("/__relay/approval/result", {"request_id": request_id})
+            if result.get("digest") != expected_digest:
+                raise ApprovalUnavailable("Relay approval payload digest mismatch")
             status = result.get("status")
             if status == "approved":
                 return True
