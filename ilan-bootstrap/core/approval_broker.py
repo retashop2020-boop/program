@@ -5,7 +5,7 @@ import uuid
 
 
 class ApprovalBroker:
-    """Wait for an explicit, request-bound Igor or user decision."""
+    """Wait for an explicit, request-bound ChatGPT or user decision."""
 
     def __init__(
         self, queue, timeout_seconds: int = 300, poll_interval: float = 0.25,
