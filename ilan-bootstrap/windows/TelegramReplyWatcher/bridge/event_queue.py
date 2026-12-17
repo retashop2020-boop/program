@@ -94,9 +94,108 @@ class EventQueue:
                 ON approval_decisions(status, id)
             """)
             db.execute("""
+                CREATE TABLE IF NOT EXISTS telegram_outbox (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    outbox_key TEXT NOT NULL UNIQUE,
+                    chat_id TEXT NOT NULL,
+                    reply_to_message_id TEXT NOT NULL,
+                    text TEXT NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'pending',
+                    created_at REAL NOT NULL,
+                    sent_at REAL,
+                    telegram_message_id TEXT
+                )
+            """)
+            db.execute("""
+                CREATE INDEX IF NOT EXISTS idx_telegram_outbox_status
+                ON telegram_outbox(status, id)
+            """)
+            db.execute("""
                 CREATE INDEX IF NOT EXISTS idx_approval_requests_status
                 ON approval_requests(status, expires_at, created_at)
             """)
+
+    def queue_chatgpt_approval_reply(
+        self, request_id: str, payload_hash: str, decision: str,
+        ilan_bot_username: str = "IlanForChatBot",
+    ) -> bool:
+        if decision not in {"approved", "rejected"}:
+            return False
+        if not request_id or not payload_hash or not ilan_bot_username:
+            return False
+        db = self._connect()
+        try:
+            db.execute("BEGIN IMMEDIATE")
+            now = time.time()
+            request = db.execute(
+                """
+                SELECT payload_hash, status, expires_at,
+                       notification_chat_id, notification_message_id
+                FROM approval_requests WHERE request_id = ?
+                """,
+                (request_id,),
+            ).fetchone()
+            if (
+                request is None
+                or request["status"] != "pending"
+                or request["expires_at"] <= now
+                or request["payload_hash"] != payload_hash
+                or not request["notification_chat_id"]
+                or not request["notification_message_id"]
+            ):
+                db.commit()
+                return False
+            command = (
+                f"/ilan_approve@{ilan_bot_username} {request_id} {payload_hash}"
+                if decision == "approved"
+                else f"/ilan_reject@{ilan_bot_username} {request_id} {payload_hash}"
+            )
+            cursor = db.execute(
+                """
+                INSERT OR IGNORE INTO telegram_outbox
+                (outbox_key, chat_id, reply_to_message_id, text, created_at)
+                VALUES (?, ?, ?, ?, ?)
+                """,
+                (
+                    f"chatgpt-approval:{request_id}:{payload_hash}",
+                    request["notification_chat_id"],
+                    request["notification_message_id"],
+                    command,
+                    now,
+                ),
+            )
+            db.commit()
+            return cursor.rowcount == 1
+        except Exception:
+            db.rollback()
+            raise
+        finally:
+            db.close()
+
+    def pending_telegram_outbox(self, limit: int = 20) -> list[dict[str, Any]]:
+        with self._connect() as db:
+            rows = db.execute(
+                """
+                SELECT id, outbox_key, chat_id, reply_to_message_id, text
+                FROM telegram_outbox
+                WHERE status = 'pending'
+                ORDER BY id LIMIT ?
+                """,
+                (limit,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def mark_telegram_outbox_sent(self, outbox_key: str, message_id: str) -> bool:
+        with self._connect() as db:
+            cursor = db.execute(
+                """
+                UPDATE telegram_outbox
+                SET status = 'sent', sent_at = ?, telegram_message_id = ?
+                WHERE outbox_key = ? AND status = 'pending'
+                """,
+                (time.time(), str(message_id), outbox_key),
+            )
+            return cursor.rowcount == 1
 
     def get_update_offset(self) -> int:
         with self._connect() as db:
