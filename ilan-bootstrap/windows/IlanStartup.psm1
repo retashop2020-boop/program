@@ -11,7 +11,7 @@
 }
 
 function Get-IlanConfiguration {
-    retun $script:IlanConfig.Clone()
+    return $script:IlanConfig.Clone()
 }
 function Initialize-IlanTokenEnvironment {
     $secretPath = $script:IlanConfig.SecretPath
@@ -43,7 +43,7 @@ function Initialize-IlanTokenEnvironment {
             $env:WSLENV = (@($entries | Where-Object { $_ }) + 'ILAN_RELAY_TOKEN/u') -join ';'
         }
 
-        retun $true
+        return $true
     }
     finally {
         if ($bstr -ne [IntPtr]::Zero) {
@@ -68,11 +68,11 @@ function Get-IlanRelayProcess {
             $process.ExecutablePath -ieq $script:IlanConfig.PythonExe -and
             (($process.CommandLine -match 'core\.relay_server' -and $process.CommandLine -match '172\.24\.32\.1.*18765') -or $process.CommandLine -match '-m\s+core\.windows_relay_runner')
         ) {
-            retun $process
+            return $process
         }
     }
 
-    retun $null
+    return $null
 }
 function Test-IlanRelayAuthentication {
     Initialize-IlanTokenEnvironment | Out-Null
@@ -95,7 +95,7 @@ function Test-IlanRelayAuthentication {
             -UseBasicParsing `
             -ErrorAction Stop | Out-Null
 
-        retun [PSCustomObject]@{
+        return [PSCustomObject]@{
             Reachable      = $true
             Authenticated  = $false
             Status         = "UNEXPECTED_RESPONSE"
@@ -105,7 +105,7 @@ function Test-IlanRelayAuthentication {
         $response = $_.Exception.Response
 
         if ($null -eq $response) {
-            retun [PSCustomObject]@{
+            return [PSCustomObject]@{
                 Reachable      = $false
                 Authenticated  = $false
                 Status         = "CONNECTION_FAILED"
@@ -116,28 +116,28 @@ function Test-IlanRelayAuthentication {
 
         switch ($statusCode) {
             415 {
-                retun [PSCustomObject]@{
+                return [PSCustomObject]@{
                     Reachable      = $true
                     Authenticated  = $true
                     Status         = "TOKEN_VALID"
                 }
             }
             401 {
-                retun [PSCustomObject]@{
+                return [PSCustomObject]@{
                     Reachable      = $true
                     Authenticated  = $false
                     Status         = "TOKEN_INVALID"
                 }
             }
             503 {
-                retun [PSCustomObject]@{
+                return [PSCustomObject]@{
                     Reachable      = $true
                     Authenticated  = $false
                     Status         = "TOKEN_NOT_CONFIGURED"
                 }
             }
             default {
-                retun [PSCustomObject]@{
+                return [PSCustomObject]@{
                     Reachable      = $true
                     Authenticated  = $false
                     Status         = "HTTP_$statusCode"
@@ -160,24 +160,24 @@ function Get-IlanOllamaProcess {
             $process.ExecutablePath -ieq $script:IlanConfig.OllamaExe -and
             $process.CommandLine -match 'serve'
         ) {
-            retun $process
+            return $process
         }
     }
 
-    retun $null
+    return $null
 }
 function Test-IlanOllama {
     $uri = "http://$($script:IlanConfig.RelayAddress):$($script:IlanConfig.OllamaPort)/api/tags"
 
     try {
         $response = Invoke-RestMethod -Uri $uri -TimeoutSec 5 -ErrorAction Stop
-        retun [PSCustomObject]@{
+        return [PSCustomObject]@{
             Available  = $true
             ModelCount = @($response.models).Count
         }
     }
     catch {
-        retun [PSCustomObject]@{
+        return [PSCustomObject]@{
             Available  = $false
             ModelCount = 0
         }
@@ -187,7 +187,7 @@ function Start-IlanOllama {
     $health = Test-IlanOllama
 
     if ($health.Available) {
-        retun [PSCustomObject]@{
+        return [PSCustomObject]@{
             Started    = $false
             Available  = $true
             ModelCount = $health.ModelCount
@@ -227,7 +227,7 @@ function Start-IlanOllama {
         $health = Test-IlanOllama
 
         if ($health.Available) {
-            retun [PSCustomObject]@{
+            return [PSCustomObject]@{
                 Started    = $true
                 Available  = $true
                 ModelCount = $health.ModelCount
@@ -242,24 +242,24 @@ function Start-IlanOllama {
 function Start-IlanRelay {
     Initialize-IlanTokenEnvironment | Out-Null
     $existing = Get-IlanRelayProcess
-    if ($null -ne $existing) { $auth=Test-IlanRelayAuthentication; retun [PSCustomObject]@{ Started=$false; Available=($auth.Reachable -and $auth.Authenticated); Authenticated=$auth.Authenticated; ProcessId=$existing.ProcessId; Status=$(if($auth.Authenticated){"ALREADY_RUNNING"}else{$auth.Status}) } }
+    if ($null -ne $existing) { $auth=Test-IlanRelayAuthentication; return [PSCustomObject]@{ Started=$false; Available=($auth.Reachable -and $auth.Authenticated); Authenticated=$auth.Authenticated; ProcessId=$existing.ProcessId; Status=$(if($auth.Authenticated){"ALREADY_RUNNING"}else{$auth.Status}) } }
     $listeners = @(Get-NetTCPConnection -State Listen -LocalPort $script:IlanConfig.RelayPort -ErrorAction SilentlyContinue | Where-Object { $_.LocalAddress -in @($script:IlanConfig.RelayAddress,"0.0.0.0","::") })
-    if ($listeners.Count -gt 0) { retun [PSCustomObject]@{ Started=$false; Available=$false; Authenticated=$false; ProcessId=$listeners[0].OwningProcess; Status="PORT_OCCUPIED_UNKNOWN" } }
+    if ($listeners.Count -gt 0) { return [PSCustomObject]@{ Started=$false; Available=$false; Authenticated=$false; ProcessId=$listeners[0].OwningProcess; Status="PORT_OCCUPIED_UNKNOWN" } }
     $runner = Join-Path $script:IlanConfig.ProjectPath "core\windows_relay_runner.py"
     if (-not (Test-Path -LiteralPath $script:IlanConfig.ProjectPath -PathType Container)) { throw "Ilan project path not found." }
     if (-not (Test-Path -LiteralPath $runner -PathType Leaf)) { throw "Windows Relay runner not found." }
     $proc = Start-Process -FilePath $script:IlanConfig.PythonExe -ArgumentList "-m core.windows_relay_runner" -WorkingDirectory $script:IlanConfig.ProjectPath -WindowStyle Hidden -PassThru -ErrorAction Stop
     $deadline = (Get-Date).AddSeconds(15)
     do { $relay = Get-IlanRelayProcess; if ($null -ne $relay) { break }; Start-Sleep -Milliseconds 500 } while ((Get-Date) -lt $deadline)
-    if ($null -eq $relay) { retun [PSCustomObject]@{ Started=$true; Available=$false; Authenticated=$false; ProcessId=$proc.Id; Status="START_TIMEOUT" } }
+    if ($null -eq $relay) { return [PSCustomObject]@{ Started=$true; Available=$false; Authenticated=$false; ProcessId=$proc.Id; Status="START_TIMEOUT" } }
     $auth = Test-IlanRelayAuthentication
-    retun [PSCustomObject]@{ Started=$true; Available=$auth.Reachable; Authenticated=$auth.Authenticated; ProcessId=$relay.ProcessId; Status=$(if ($auth.Authenticated) { "STARTED" } else { "AUTH_FAILED" }) }
+    return [PSCustomObject]@{ Started=$true; Available=$auth.Reachable; Authenticated=$auth.Authenticated; ProcessId=$relay.ProcessId; Status=$(if ($auth.Authenticated) { "STARTED" } else { "AUTH_FAILED" }) }
 }
 function Stop-IlanRelay {
     $relay = Get-IlanRelayProcess
 
     if ($null -eq $relay) {
-        retun [PSCustomObject]@{
+        return [PSCustomObject]@{
             Stopped = $false
             ProcessId = $null
             Status = "NOT_RUNNING"
@@ -268,7 +268,7 @@ function Stop-IlanRelay {
     }
 
     if ($relay.CommandLine -notmatch '-m\s+core\.windows_relay_runner') {
-        retun [PSCustomObject]@{
+        return [PSCustomObject]@{
             Stopped = $false
             ProcessId = $relay.ProcessId
             Status = "LEGACY_RELAY_PROTECTED"
@@ -281,7 +281,7 @@ function Stop-IlanRelay {
     $process = Get-Process -Id $processId -ErrorAction SilentlyContinue
 
     if ($null -eq $process) {
-        retun [PSCustomObject]@{
+        return [PSCustomObject]@{
             Stopped = $true
             ProcessId = $processId
             Status = "ALREADY_EXITED"
@@ -293,7 +293,7 @@ function Stop-IlanRelay {
         $stopEvent = [System.Threading.EventWaitHandle]::OpenExisting($eventName)
     }
     catch {
-        retun [PSCustomObject]@{
+        return [PSCustomObject]@{
             Stopped = $false
             ProcessId = $processId
             Status = "STOP_EVENT_NOT_FOUND"
@@ -306,7 +306,7 @@ function Stop-IlanRelay {
     }
     catch {
         $stopEvent.Dispose()
-        retun [PSCustomObject]@{
+        return [PSCustomObject]@{
             Stopped = $false
             ProcessId = $processId
             Status = "STOP_SIGNAL_FAILED"
@@ -317,7 +317,7 @@ function Stop-IlanRelay {
     $stopEvent.Dispose()
 
     if (-not $process.WaitForExit(15000)) {
-        retun [PSCustomObject]@{
+        return [PSCustomObject]@{
             Stopped = $false
             ProcessId = $processId
             Status = "STOP_TIMEOUT"
@@ -348,7 +348,7 @@ function Stop-IlanRelay {
     } while ((Get-Date) -lt $deadline)
 
     if ($listeners.Count -gt 0) {
-        retun [PSCustomObject]@{
+        return [PSCustomObject]@{
             Stopped = $true
             ProcessId = $processId
             Status = "STOPPED_PORT_STILL_OCCUPIED"
@@ -356,7 +356,7 @@ function Stop-IlanRelay {
         }
     }
 
-    retun [PSCustomObject]@{
+    return [PSCustomObject]@{
         Stopped = $true
         ProcessId = $processId
         Status = "STOPPED"
