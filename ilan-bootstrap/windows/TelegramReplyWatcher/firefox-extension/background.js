@@ -1,0 +1,276 @@
+const HOST = "com.ilan.telegram_reply_watcher";
+const CHATGPT_ORIGIN = "https://chatgpt.com/";
+let nativePort = null;
+let pollTimer = null;
+let busy = false;
+let lastDelivery = "idle";
+let bridgeRunning = false;
+let nativeCommandChain = Promise.resolve();
+
+async function getEnabled() {
+  const state = await browser.storage.local.get({ enabled: false });
+  return state.enabled === true;
+}
+
+async function getBridgeEnabled() {
+  const state = await browser.storage.local.get({ bridgeEnabled: false });
+  return state.bridgeEnabled === true;
+}
+
+async function ensureBridgePreference() {
+  if (!nativePort || !(await getBridgeEnabled())) return;
+  try {
+    const result = await sendNative({ command: "bridge_start" });
+    bridgeRunning = result.ok === true && result.running === true;
+    publishStatus();
+  } catch (_) {
+    bridgeRunning = false;
+    publishStatus({ lastDelivery: "bridge-start-error" });
+  }
+}
+
+function publishStatus(extra = {}) {
+  browser.runtime.sendMessage({
+    type: "watcher-status",
+    enabled: undefined,
+    nativeConnected: !!nativePort,
+    lastDelivery,
+    ...extra
+  }).catch(() => {});
+}
+
+function connectNative() {
+  if (nativePort) return;
+  try {
+    nativePort = browser.runtime.connectNative(HOST);
+    nativePort.onDisconnect.addListener(() => {
+      nativePort = null;
+      bridgeRunning = false;
+      busy = false;
+      publishStatus({ lastDelivery: "native-disconnected" });
+      schedulePoll(3000);
+    });
+    publishStatus();
+    ensureBridgePreference();
+    schedulePoll(250);
+  } catch (_) {
+    nativePort = null;
+    publishStatus({ lastDelivery: "native-error" });
+    schedulePoll(5000);
+  }
+}
+
+function sendNative(message) {
+  const execute = () => new Promise((resolve, reject) => {
+    if (!nativePort) return reject(new Error("Native host disconnected"));
+    const port = nativePort;
+    const onMessage = response => {
+      port.onMessage.removeListener(onMessage);
+      resolve(response);
+    };
+    port.onMessage.addListener(onMessage);
+    try {
+      port.postMessage(message);
+    } catch (error) {
+      port.onMessage.removeListener(onMessage);
+      reject(error);
+    }
+  });
+  const result = nativeCommandChain.then(execute, execute);
+  nativeCommandChain = result.catch(() => {});
+  return result;
+}
+
+async function updateApprovalBadge() {
+  if (!nativePort) return;
+  try {
+    const result = await sendNative({ command: "pending_approvals" });
+    if (!result.ok || !Array.isArray(result.approvals)) {
+      await browser.action.setBadgeText({ text: "!" });
+      await browser.action.setBadgeBackgroundColor({ color: "#b54708" });
+      return;
+    }
+    const count = result.approvals.length;
+    await browser.action.setBadgeText({ text: count ? String(count) : "" });
+    if (count) await browser.action.setBadgeBackgroundColor({ color: "#b42318" });
+  } catch (_) {}
+}
+
+function schedulePoll(delay = 1200) {
+  if (pollTimer) clearTimeout(pollTimer);
+  pollTimer = setTimeout(pollOnce, delay);
+}
+
+async function activeChatTab() {
+  const tabs = await browser.tabs.query({ active: true, lastFocusedWindow: true });
+  const tab = tabs[0];
+  if (!tab || !tab.url || !tab.url.startsWith(CHATGPT_ORIGIN)) return null;
+  if (!/\/c\/[A-Za-z0-9_-]+/.test(new URL(tab.url).pathname)) return null;
+  return tab;
+}
+
+async function pollOnce() {
+  pollTimer = null;
+  if (!nativePort) {
+    connectNative();
+    return;
+  }
+  if (busy) {
+    schedulePoll(500);
+    return;
+  }
+
+  busy = true;
+  try {
+    await updateApprovalBadge();
+    if (!(await getEnabled())) {
+      publishStatus({ lastDelivery: "disabled" });
+      return;
+    }
+    const tab = await activeChatTab();
+    if (!tab) {
+      lastDelivery = "waiting-for-chat";
+      publishStatus();
+      schedulePoll(1500);
+      return;
+    }
+
+    const result = await sendNative({ command: "lease_next" });
+    if (!result.ok || !result.event) {
+      lastDelivery = "idle";
+      publishStatus();
+      schedulePoll(1200);
+      return;
+    }
+
+    // Re-check the toggle and active tab immediately before dispatch.
+    if (!(await getEnabled())) {
+      await sendNative({
+        command: "nack",
+        id: result.event.id,
+        lease_token: result.event.lease_token
+      });
+      lastDelivery = "disabled";
+      publishStatus();
+      schedulePoll(1500);
+      return;
+    }
+    const currentTab = await activeChatTab();
+    if (!currentTab || currentTab.id !== tab.id) {
+      await sendNative({
+        command: "nack",
+        id: result.event.id,
+        lease_token: result.event.lease_token
+      });
+      lastDelivery = "waiting-for-chat";
+      publishStatus();
+      schedulePoll(1500);
+      return;
+    }
+
+    const response = await browser.tabs.sendMessage(tab.id, {
+      type: "deliver-trigger",
+      payload: result.event.payload
+    });
+    if (response && response.sent === true) {
+      await sendNative({
+        command: "ack",
+        id: result.event.id,
+        lease_token: result.event.lease_token
+      });
+      lastDelivery = "sent";
+    } else {
+      // Keep the event leased after a failed UI dispatch. Immediate NACK
+      // caused the same trigger to be inserted again on every poll cycle.
+      // The lease expires after 60 seconds, allowing a cautious retry.
+      lastDelivery = (response && response.reason) || "retry-wait-lease-expiry";
+    }
+    publishStatus();
+  } catch (_) {
+    lastDelivery = "delivery-error";
+    publishStatus();
+  } finally {
+    busy = false;
+    schedulePoll(lastDelivery === "delivery-error" ? 3000 : 800);
+  }
+}
+
+browser.runtime.onMessage.addListener(async message => {
+  if (message && message.type === "get-watcher-status") {
+    let queued = null;
+    let approvals = [];
+    let approvalAvailable = false;
+    if (nativePort) {
+      try {
+        const bridgeStatus = await sendNative({ command: "bridge_status" });
+        bridgeRunning = bridgeStatus.ok === true && bridgeStatus.running === true;
+        const queueStatus = await sendNative({ command: "queue_status" });
+        if (queueStatus.ok) queued = queueStatus.queued;
+        const approvalStatus = await sendNative({ command: "pending_approvals" });
+        if (approvalStatus.ok && Array.isArray(approvalStatus.approvals)) {
+          approvals = approvalStatus.approvals;
+          approvalAvailable = true;
+        }
+      } catch (_) {
+        bridgeRunning = false;
+      }
+    }
+    return {
+      enabled: await getEnabled(),
+      nativeConnected: !!nativePort,
+      bridgeRunning,
+      bridgeEnabled: await getBridgeEnabled(),
+      queued,
+      approvals,
+      approvalAvailable,
+      lastDelivery
+    };
+  }
+  if (message && message.type === "decide-approval") {
+    if (!nativePort) connectNative();
+    try {
+      if (!nativePort) throw new Error("Native host disconnected");
+      const result = await sendNative({
+        command: "decide_approval",
+        request_id: message.request_id,
+        payload_hash: message.payload_hash,
+        decision: message.decision
+      });
+      await updateApprovalBadge();
+      return result;
+    } catch (error) {
+      return { ok: false, error: error.message };
+    }
+  }
+  if (message && message.type === "set-bridge-enabled") {
+    const enabled = message.enabled === true;
+    await browser.storage.local.set({ bridgeEnabled: enabled });
+    if (!nativePort) connectNative();
+    try {
+      if (!nativePort) throw new Error("Native host disconnected");
+      const result = await sendNative({ command: enabled ? "bridge_start" : "bridge_stop" });
+      if (!result.ok) throw new Error(result.error || "Bridge command failed");
+      bridgeRunning = result.running === true;
+      publishStatus({ lastDelivery: enabled ? "bridge-started" : "bridge-stopped" });
+      return { ok: true, bridgeRunning };
+    } catch (error) {
+      if (!enabled) bridgeRunning = false;
+      publishStatus({ lastDelivery: "bridge-control-error" });
+      return { ok: false, error: error.message };
+    }
+  }
+  if (message && message.type === "set-watcher-enabled") {
+    await browser.storage.local.set({ enabled: message.enabled === true });
+    if (message.enabled === true) connectNative();
+    publishStatus({ lastDelivery: message.enabled ? "enabled" : "disabled" });
+    schedulePoll(50);
+    return { ok: true };
+  }
+});
+
+browser.runtime.onStartup.addListener(() => connectNative());
+browser.runtime.onInstalled.addListener(() => connectNative());
+browser.storage.onChanged.addListener((changes, area) => {
+  if (area === "local" && changes.enabled) schedulePoll(50);
+});
+connectNative();

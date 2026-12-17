@@ -102,3 +102,5 @@ def test_authorization_happens_before_docker_start(
     assert exc.value.code == "DOCKER_START_FAILED"
     assert events == ["authorization", "docker"]
     assert len(authorization.calls) == 1
+    assert "profile 'pytest'" in authorization.calls[0]
+    assert "command ['python', '-m', 'pytest', '-q']" in authorization.calls[0]

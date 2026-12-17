@@ -63,7 +63,8 @@ def test_rejected_patch_does_not_modify_file(setup_tool):
     assert result["status"] == "rejected"
     assert (tmp_path / "sample.py").read_text() == original
     assert len(approvals) == 1
-    assert "+value = 2" in approvals[0]["diff"]
+    assert "+value = 2" in approvals[0]["preview"]["diff"]
+    assert approvals[0]["arguments"]["expected_sha256"] == make_patch(original)["expected_sha256"]
 
 
 def test_approved_patch_is_applied(setup_tool):
@@ -106,3 +107,20 @@ def test_stale_patch_is_not_applied_after_preview(setup_tool):
 
     assert (tmp_path / "sample.py").read_text() == "value = 3\n"
     assert len(approvals) == 1
+
+
+def test_unavailable_approval_channel_does_not_modify_file(setup_tool):
+    tool, file_tools, _, tmp_path = setup_tool
+    original = "value = 1\n"
+    file_tools.write_file("sample.py", original)
+
+    def unavailable(_approval_request):
+        raise RuntimeError("Igor approval extension is unavailable")
+
+    registry = ToolRegistry()
+    register_apply_patch(registry, file_tools, unavailable)
+
+    with pytest.raises(RuntimeError, match="approval extension is unavailable"):
+        registry.get("apply_patch")["execute"](make_patch(original))
+
+    assert (tmp_path / "sample.py").read_text() == original

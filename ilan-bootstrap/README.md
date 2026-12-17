@@ -58,11 +58,15 @@ Select the provider with `ILAN_MODEL_PROVIDER` (`ollama`, `openrouter`, or `gemi
 
 Set credentials through your shell environment or a secret manager. Do not commit API keys, tokens, or `.env` files.
 
+## Igor approval channel
+
+The supported Windows orchestrator shares the Watcher SQLite database with WSL Ilan through `ILAN_APPROVAL_DB`. Operations requiring approval pause and appear in the Firefox extension's **Igor approvals** panel. Only an explicit Approve/Reject action for the matching request, mission, tool, and details is accepted. Missing extension connectivity, rejection, or expiry fails closed. See `windows/TelegramReplyWatcher/README.md` for setup and limits.
+
 ## Workspace and tools
 
 - `ILAN_WORKSPACE` sets the workspace directory. The default is `~/ilan-lab/ilan-workbench/workspace`.
 - Registered tools include `list_files`, `read_file`, `apply_patch`, and `run_tests`.
-- Patch application requires interactive approval. Administrative operations use an approval callback.
+- Patch application and administrative operations require explicit Igor approval through the Firefox extension. If the approval channel is unavailable, gated operations fail closed.
 - The test execution tool uses Docker with the image `ilan-test:0.1`; `Dockerfile.test` defines that image. Build it from the repository root with:
 
 ```bash

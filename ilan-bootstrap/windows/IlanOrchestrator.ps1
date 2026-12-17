@@ -9,6 +9,7 @@ $stopRelayOnExit = $false
 $originalWslEnv = $env:WSLENV
 $originalRelayToken = $env:ILAN_RELAY_TOKEN
 $originalTelegramToken = $env:ILAN_TELEGRAM_BOT_TOKEN
+$originalApprovalDb = $env:ILAN_APPROVAL_DB
 
 try {
     $modulePath = Join-Path $PSScriptRoot "IlanStartup.psm1"
@@ -45,6 +46,24 @@ try {
     $stage = "Telegram credential setup"
     Initialize-IlanTelegramTokenEnvironment | Out-Null
 
+    $approvalDbWindows = Join-Path $env:LOCALAPPDATA "Ilan\TelegramReplyWatcher\events.sqlite3"
+    $approvalDbDirectory = Split-Path -Parent $approvalDbWindows
+    New-Item -ItemType Directory -Path $approvalDbDirectory -Force | Out-Null
+    $approvalDbOutput = & wsl.exe -d $config.WslDistribution --exec wslpath -u $approvalDbWindows
+    if ($LASTEXITCODE -ne 0) {
+        throw "Unable to translate the shared approval database path into WSL."
+    }
+    $approvalDbWsl = (@($approvalDbOutput) -join "").Trim()
+    if (-not $approvalDbWsl.StartsWith("/")) {
+        throw "The shared approval database path is invalid."
+    }
+    $env:ILAN_APPROVAL_DB = $approvalDbWsl
+    $wslEnvEntries = @()
+    if ($env:WSLENV) { $wslEnvEntries = @($env:WSLENV -split ';') }
+    if ($wslEnvEntries -notcontains 'ILAN_APPROVAL_DB/u') {
+        $env:WSLENV = (@($wslEnvEntries | Where-Object { $_ }) + 'ILAN_APPROVAL_DB/u') -join ';'
+    }
+
     $stage = "Ilan runtime"
     $mainPath = "$($config.WslBootstrapPath.TrimEnd('/'))/main.py"
     Write-Host "Starting Ilan in WSL..."
@@ -78,6 +97,7 @@ finally {
     $env:WSLENV = $originalWslEnv
     if ($null -eq $originalRelayToken) { Remove-Item Env:ILAN_RELAY_TOKEN -ErrorAction SilentlyContinue } else { $env:ILAN_RELAY_TOKEN = $originalRelayToken }
     if ($null -eq $originalTelegramToken) { Remove-Item Env:ILAN_TELEGRAM_BOT_TOKEN -ErrorAction SilentlyContinue } else { $env:ILAN_TELEGRAM_BOT_TOKEN = $originalTelegramToken }
+    if ($null -eq $originalApprovalDb) { Remove-Item Env:ILAN_APPROVAL_DB -ErrorAction SilentlyContinue } else { $env:ILAN_APPROVAL_DB = $originalApprovalDb }
 }
 
 exit $exitCode

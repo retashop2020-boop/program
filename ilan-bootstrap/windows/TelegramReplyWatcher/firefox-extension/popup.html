@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ilan Reply Watcher</title>
+  <style>
+    body { font: 14px sans-serif; min-width: 330px; max-width: 420px; padding: 12px; }
+    nav { display: flex; gap: 5px; margin-bottom: 12px; }
+    nav button { flex: 1; padding: 8px 4px; }
+    section[hidden] { display: none; }
+    section p { margin: 9px 0; }
+    section > button { width: 100%; padding: 10px; margin-top: 10px; }
+    .status { font-weight: 600; }
+    .approval { border: 1px solid #999; border-radius: 6px; padding: 9px; margin: 10px 0; }
+    .approval pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 220px; overflow: auto; font: 12px monospace; }
+    .approval-actions { display: flex; gap: 8px; }
+    .approval-actions button { flex: 1; padding: 9px; }
+    .approve { font-weight: 700; }
+  </style>
+</head>
+<body>
+  <nav aria-label="Watcher sections">
+    <button id="tab-bridge" type="button" aria-selected="true">Tower intake</button>
+    <button id="tab-chatgpt" type="button" aria-selected="false">ChatGPT</button>
+    <button id="tab-approvals" type="button" aria-selected="false">Igor approvals</button>
+  </nav>
+  <section id="bridge-panel">
+    <p class="status" id="bridge-state">Tower intake: checking…</p>
+    <p id="native">Native host: checking…</p>
+    <p id="queue">Queued events: checking…</p>
+    <button id="bridge-toggle" type="button">Start Bridge</button>
+  </section>
+  <section id="chatgpt-panel" hidden>
+    <p class="status" id="watcher-state">Trigger delivery: checking…</p>
+    <p id="chat">ChatGPT conversation: checking…</p>
+    <p id="delivery">Delivery: idle</p>
+    <button id="watcher-toggle" type="button">Enable Trigger delivery</button>
+  </section>
+  <section id="approvals-panel" hidden>
+    <p class="status" id="approval-state">Checking pending approvals…</p>
+    <p>Approve only after reviewing the exact operation and details below.</p>
+    <div id="approval-list"></div>
+  </section>
+  <script src="popup.js"></script>
+</body>
+</html>

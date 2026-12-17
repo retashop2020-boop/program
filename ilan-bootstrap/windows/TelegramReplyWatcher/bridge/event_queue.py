@@ -1,0 +1,366 @@
+from __future__ import annotations
+
+import hashlib
+import json
+import sqlite3
+import time
+import uuid
+from pathlib import Path
+from typing import Any
+
+
+class EventQueue:
+    def __init__(self, database: str | Path):
+        self.database = str(database)
+        Path(self.database).parent.mkdir(parents=True, exist_ok=True)
+        self._initialize()
+
+    def _connect(self):
+        connection = sqlite3.connect(
+            self.database, timeout=10, isolation_level=None
+        )
+        connection.row_factory = sqlite3.Row
+        return connection
+
+    def _initialize(self):
+        with self._connect() as db:
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS events (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    event_key TEXT NOT NULL UNIQUE,
+                    chat_id TEXT NOT NULL,
+                    message_id TEXT NOT NULL,
+                    payload TEXT NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'pending',
+                    lease_token TEXT,
+                    lease_until REAL,
+                    attempts INTEGER NOT NULL DEFAULT 0,
+                    created_at REAL NOT NULL
+                )
+            """)
+            db.execute("""
+                CREATE INDEX IF NOT EXISTS idx_events_delivery
+                ON events(status, lease_until, id)
+            """)
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS watcher_state (
+                    key TEXT PRIMARY KEY,
+                    value TEXT NOT NULL
+                )
+            """)
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS approval_requests (
+                    request_id TEXT PRIMARY KEY,
+                    mission_id TEXT NOT NULL,
+                    tool_name TEXT NOT NULL,
+                    details TEXT NOT NULL,
+                    payload_hash TEXT NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'pending',
+                    created_at REAL NOT NULL,
+                    expires_at REAL NOT NULL,
+                    decided_at REAL
+                )
+            """)
+            db.execute("""
+                CREATE INDEX IF NOT EXISTS idx_approval_requests_status
+                ON approval_requests(status, expires_at, created_at)
+            """)
+
+    def get_update_offset(self) -> int:
+        with self._connect() as db:
+            row = db.execute(
+                "SELECT value FROM watcher_state WHERE key = 'update_offset'"
+            ).fetchone()
+            return int(row["value"]) if row else 0
+
+    def commit_poll_batch(
+        self,
+        updates: list[dict[str, Any]],
+        events: list[dict[str, Any]],
+    ) -> int:
+        """Persist matching events and Telegram's next offset atomically."""
+        if not updates:
+            return self.get_update_offset()
+
+        next_offset = max(int(item["update_id"]) for item in updates) + 1
+        db = self._connect()
+        try:
+            db.execute("BEGIN IMMEDIATE")
+            for event in events:
+                chat_id = str(event["chat_id"])
+                message_id = str(event["message_id"])
+                db.execute(
+                    """
+                    INSERT OR IGNORE INTO events
+                    (event_key, chat_id, message_id, payload, created_at)
+                    VALUES (?, ?, ?, ?, ?)
+                    """,
+                    (
+                        f"{chat_id}:{message_id}",
+                        chat_id,
+                        message_id,
+                        json.dumps(event, ensure_ascii=False),
+                        time.time(),
+                    ),
+                )
+            db.execute(
+                """
+                INSERT INTO watcher_state(key, value)
+                VALUES ('update_offset', ?)
+                ON CONFLICT(key) DO UPDATE SET value = excluded.value
+                """,
+                (str(max(next_offset, self._get_offset_in_transaction(db))),),
+            )
+            db.commit()
+            return self.get_update_offset()
+        except Exception:
+            db.rollback()
+            raise
+        finally:
+            db.close()
+
+    @staticmethod
+    def _get_offset_in_transaction(db) -> int:
+        row = db.execute(
+            "SELECT value FROM watcher_state WHERE key = 'update_offset'"
+        ).fetchone()
+        return int(row["value"]) if row else 0
+
+    def enqueue(self, chat_id: str, message_id: str,
+                payload: dict[str, Any]) -> bool:
+        with self._connect() as db:
+            cursor = db.execute(
+                """
+                INSERT OR IGNORE INTO events
+                (event_key, chat_id, message_id, payload, created_at)
+                VALUES (?, ?, ?, ?, ?)
+                """,
+                (
+                    f"{chat_id}:{message_id}", str(chat_id), str(message_id),
+                    json.dumps(payload, ensure_ascii=False), time.time(),
+                ),
+            )
+            return cursor.rowcount == 1
+
+    def lease_next(self, lease_seconds: int = 60):
+        db = self._connect()
+        try:
+            db.execute("BEGIN IMMEDIATE")
+            now = time.time()
+            row = db.execute(
+                """
+                SELECT * FROM events
+                WHERE status = 'pending'
+                   OR (status = 'leased' AND lease_until < ?)
+                ORDER BY id LIMIT 1
+                """,
+                (now,),
+            ).fetchone()
+            if row is None:
+                db.commit()
+                return None
+
+            token = str(uuid.uuid4())
+            db.execute(
+                """
+                UPDATE events
+                SET status = 'leased', lease_token = ?, lease_until = ?,
+                    attempts = attempts + 1
+                WHERE id = ?
+                """,
+                (token, now + lease_seconds, row["id"]),
+            )
+            db.commit()
+            return {
+                "id": row["id"],
+                "event_key": row["event_key"],
+                "payload": json.loads(row["payload"]),
+                "lease_token": token,
+                "attempts": row["attempts"] + 1,
+            }
+        except Exception:
+            db.rollback()
+            raise
+        finally:
+            db.close()
+
+    def ack(self, event_id: int, lease_token: str) -> bool:
+        with self._connect() as db:
+            cursor = db.execute(
+                """
+                DELETE FROM events
+                WHERE id = ? AND status = 'leased' AND lease_token = ?
+                """,
+                (event_id, lease_token),
+            )
+            return cursor.rowcount == 1
+
+    def nack(self, event_id: int, lease_token: str) -> bool:
+        with self._connect() as db:
+            cursor = db.execute(
+                """
+                UPDATE events
+                SET status = 'pending', lease_token = NULL, lease_until = NULL
+                WHERE id = ? AND status = 'leased' AND lease_token = ?
+                """,
+                (event_id, lease_token),
+            )
+            return cursor.rowcount == 1
+
+    def create_approval_request(
+        self,
+        *,
+        request_id: str,
+        mission_id: str,
+        tool_name: str,
+        details: dict[str, Any],
+        timeout_seconds: int,
+    ) -> dict[str, str]:
+        encoded = json.dumps(
+            details, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+        )
+        bound_payload = json.dumps(
+            {"mission_id": mission_id, "tool_name": tool_name, "details": details},
+            ensure_ascii=False, sort_keys=True, separators=(",", ":"),
+        )
+        payload_hash = hashlib.sha256(bound_payload.encode("utf-8")).hexdigest()
+        now = time.time()
+        with self._connect() as db:
+            db.execute(
+                """
+                INSERT INTO approval_requests
+                (request_id, mission_id, tool_name, details, payload_hash,
+                 status, created_at, expires_at)
+                VALUES (?, ?, ?, ?, ?, 'pending', ?, ?)
+                """,
+                (
+                    request_id, mission_id, tool_name, encoded, payload_hash,
+                    now, now + timeout_seconds,
+                ),
+            )
+        return {"request_id": request_id, "payload_hash": payload_hash}
+
+    def pending_approvals(self, limit: int = 10) -> list[dict[str, Any]]:
+        now = time.time()
+        with self._connect() as db:
+            db.execute(
+                """
+                UPDATE approval_requests SET status = 'expired'
+                WHERE status = 'pending' AND expires_at <= ?
+                """,
+                (now,),
+            )
+            rows = db.execute(
+                """
+                SELECT request_id, mission_id, tool_name, details, payload_hash,
+                       created_at, expires_at
+                FROM approval_requests
+                WHERE status = 'pending' AND expires_at > ?
+                ORDER BY created_at LIMIT ?
+                """,
+                (now, limit),
+            ).fetchall()
+        return [
+            {
+                "request_id": row["request_id"],
+                "mission_id": row["mission_id"],
+                "tool_name": row["tool_name"],
+                "details": json.loads(row["details"]),
+                "payload_hash": row["payload_hash"],
+                "created_at": row["created_at"],
+                "expires_at": row["expires_at"],
+            }
+            for row in rows
+        ]
+
+    def decide_approval(
+        self, request_id: str, payload_hash: str, decision: str
+    ) -> bool:
+        if decision not in {"approved", "rejected"}:
+            return False
+        db = self._connect()
+        try:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute(
+                """
+                SELECT payload_hash, status, expires_at
+                FROM approval_requests WHERE request_id = ?
+                """,
+                (request_id,),
+            ).fetchone()
+            now = time.time()
+            if (
+                row is None
+                or row["payload_hash"] != payload_hash
+                or row["status"] != "pending"
+                or row["expires_at"] <= now
+            ):
+                if row is not None and row["status"] == "pending" and row["expires_at"] <= now:
+                    db.execute(
+                        "UPDATE approval_requests SET status = 'expired' WHERE request_id = ? AND status = 'pending'",
+                        (request_id,),
+                    )
+                db.commit()
+                return False
+            cursor = db.execute(
+                """
+                UPDATE approval_requests
+                SET status = ?, decided_at = ?
+                WHERE request_id = ? AND payload_hash = ? AND status = 'pending'
+                """,
+                (decision, now, request_id, payload_hash),
+            )
+            db.commit()
+            return cursor.rowcount == 1
+        except Exception:
+            db.rollback()
+            raise
+        finally:
+            db.close()
+
+    def get_approval_request(self, request_id: str):
+        with self._connect() as db:
+            row = db.execute(
+                """
+                SELECT request_id, mission_id, tool_name, details, payload_hash,
+                       status, created_at, expires_at, decided_at
+                FROM approval_requests WHERE request_id = ?
+                """,
+                (request_id,),
+            ).fetchone()
+            if row is None:
+                return None
+            status = row["status"]
+            if status == "pending" and row["expires_at"] <= time.time():
+                db.execute(
+                    "UPDATE approval_requests SET status = 'expired' WHERE request_id = ? AND status = 'pending'",
+                    (request_id,),
+                )
+                status = "expired"
+            return {
+                "request_id": row["request_id"],
+                "mission_id": row["mission_id"],
+                "tool_name": row["tool_name"],
+                "details": json.loads(row["details"]),
+                "payload_hash": row["payload_hash"],
+                "status": status,
+                "created_at": row["created_at"],
+                "expires_at": row["expires_at"],
+                "decided_at": row["decided_at"],
+            }
+
+    def expire_approval_request(self, request_id: str) -> bool:
+        with self._connect() as db:
+            cursor = db.execute(
+                """
+                UPDATE approval_requests SET status = 'expired'
+                WHERE request_id = ? AND status = 'pending'
+                """,
+                (request_id,),
+            )
+            return cursor.rowcount == 1
+
+    def pending_count(self) -> int:
+        with self._connect() as db:
+            row = db.execute("SELECT COUNT(*) AS total FROM events").fetchone()
+            return row["total"]

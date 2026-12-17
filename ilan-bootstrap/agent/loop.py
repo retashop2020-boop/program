@@ -2,6 +2,8 @@ import json
 import sys
 import uuid
 
+from core.mission_context import mission_context
+
 
 class AgentLoop:
     def __init__(
@@ -24,7 +26,8 @@ class AgentLoop:
         )
 
     def run(self, user_message):
-        request_id = uuid.uuid4().hex[:8]
+        mission_id = uuid.uuid4().hex
+        request_id = mission_id[:8]
         self._log(request_id, "request_started")
 
         messages = [
@@ -126,7 +129,8 @@ class AgentLoop:
                     self._log(request_id, f"tool_started name={name}")
 
                 try:
-                    result = self.tool_dispatcher.execute(name, parsed_arguments)
+                    with mission_context(mission_id):
+                        result = self.tool_dispatcher.execute(name, parsed_arguments)
                     tool_result = {
                         "success": True,
                         "result": result,

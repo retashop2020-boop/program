@@ -2,6 +2,7 @@ import pytest
 
 from agent.loop import AgentLoop
 from model.openrouter import OpenRouterError
+from core.mission_context import get_current_mission_id
 
 
 class FakeRegistry:
@@ -12,9 +13,11 @@ class FakeRegistry:
 class FakeDispatcher:
     def __init__(self):
         self.calls = []
+        self.mission_ids = []
 
     def execute(self, name, arguments):
         self.calls.append((name, arguments))
+        self.mission_ids.append(get_current_mission_id())
         return {"value": "tool_result"}
 
 
@@ -85,6 +88,7 @@ def test_tool_call_executes_without_second_model_call():
     assert len(model.calls) == 1
     assert len(dispatcher.calls) == 1
     assert dispatcher.calls[0][0] == "fake_tool"
+    assert len(dispatcher.mission_ids) == 1 and dispatcher.mission_ids[0]
     assert len(model.responses) == 1
 
 
