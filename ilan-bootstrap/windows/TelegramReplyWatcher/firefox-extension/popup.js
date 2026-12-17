@@ -4,7 +4,9 @@ const bridgePanel = document.getElementById("bridge-panel");
 const chatgptPanel = document.getElementById("chatgpt-panel");
 const bridgeState = document.getElementById("bridge-state");
 const native = document.getElementById("native");
-const queue = document.getElementById("queue");
+const queue = document.querySelector("#bridge-panel #queue");
+const approvalList = document.getElementById("approval-list");
+const approvalEmpty = document.getElementById("approval-empty");
 const bridgeToggle = document.getElementById("bridge-toggle");
 const watcherState = document.getElementById("watcher-state");
 const chat = document.getElementById("chat");
@@ -39,6 +41,7 @@ async function refresh() {
   watcherState.textContent = `Trigger delivery: ${status.enabled ? "enabled" : "disabled"}`;
   chat.textContent = `ChatGPT conversation: ${ready ? "active" : "not ready"}`;
   delivery.textContent = `Delivery: ${status.lastDelivery || "idle"}`;
+  renderApprovals(status.approvals || []);
   watcherToggle.textContent = status.enabled ? "Disable Trigger delivery" : "Enable Trigger delivery";
 }
 
@@ -74,3 +77,41 @@ refresh().catch(() => {
   bridgeState.textContent = "Bridge status unavailable";
   watcherState.textContent = "Trigger delivery status unavailable";
 });
+
+function renderApprovals(items) {
+  approvalList.replaceChildren();
+  approvalEmpty.hidden = items.length > 0;
+  for (const item of items) {
+    const card = document.createElement("article");
+    const heading = document.createElement("strong");
+    heading.textContent = `Tool: ${item.tool_name}`;
+    const operation = document.createElement("pre");
+    operation.textContent = item.operation;
+    const args = document.createElement("pre");
+    args.textContent = JSON.stringify(item.arguments, null, 2);
+    const digest = document.createElement("small");
+    digest.textContent = `Request: ${item.request_id}\nDigest: ${item.digest}`;
+    const actions = document.createElement("div");
+    for (const decision of ["approve", "reject"]) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = decision === "approve" ? "Approve" : "Reject";
+      button.addEventListener("click", async () => {
+        button.disabled = true;
+        try {
+          const result = await browser.runtime.sendMessage({
+            type: "decide-approval", request_id: item.request_id,
+            digest: item.digest, decision
+          });
+          if (!result || result.ok !== true) throw new Error("Decision was not accepted");
+          await refresh();
+        } catch (_) {
+          button.disabled = false;
+        }
+      });
+      actions.append(button);
+    }
+    card.append(heading, operation, args, digest, actions);
+    approvalList.append(card);
+  }
+}
