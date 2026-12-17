@@ -446,15 +446,15 @@ class EventQueue:
                 """
                 INSERT OR IGNORE INTO approval_decisions
                 (decision_key, request_id, payload_hash, decision, sender_id,
-                 chat_id, reply_to_message_id, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                 chat_id, reply_to_message_id, created_at, decision_source)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     f"{decision['chat_id']}:{decision['message_id']}",
                     str(decision["request_id"]), str(decision["payload_hash"]),
                     decision["decision"], str(decision["sender_id"]),
                     str(decision["chat_id"]), str(decision["reply_to_message_id"]),
-                    now,
+                    now, str(decision.get("decision_source", "chatgpt_via_igor_bot")),
                 ),
             )
             db.commit()
