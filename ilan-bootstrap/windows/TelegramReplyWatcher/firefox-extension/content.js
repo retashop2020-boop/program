@@ -1,6 +1,8 @@
 const COMPOSER = '[data-chatgpt-composer]';
 const EDITOR = '[contenteditable="true"]';
 const SEND_BUTTON = 'button[aria-label="Send"]';
+let awaitingApprovalDecision = false;
+let assistantMessageBaseline = 0;
 
 function getVisibleComposer() {
   for (const composer of document.querySelectorAll(COMPOSER)) {
@@ -27,7 +29,15 @@ function makeTrigger(payload) {
     `message_id=${payload.message_id}`,
     `original_message_id=${payload.original_message_id}`
   ];
-  if (payload.sender_id) fields.push(`sender_id=${payload.sender_id}`);
+  if (payload.sender_id) fields.push("sender_id=" + payload.sender_id);
+  fields.push(
+    "Review instruction: inspect this exact Telegram message using the connected Telegram reader.",
+    "If and only if it is an ILAN APPROVAL REQUEST, verify its request_id and payload SHA256, review the exact tool and arguments, and decide approved or rejected within the authorized tool policy.",
+    "If you cannot retrieve or verify the original message and digest, do not decide.",
+    "When you have made a decision, append exactly one final line in this format:",
+    "[ILAN_APPROVAL_DECISION v1] request_id=<32 lowercase hex> payload_hash=<64 lowercase hex> decision=approved|rejected",
+    "Do not output this marker for ordinary Telegram replies."
+  );
   return fields.join("\n");
 }
 
@@ -118,11 +128,38 @@ async function insertAndSend(text) {
   return { sent: false, reason: "send-control-timeout" };
 }
 
+function inspectApprovalDecision() {
+  if (!awaitingApprovalDecision) return;
+  const messages = [...document.querySelectorAll('[data-message-author-role="assistant"]')];
+  if (messages.length <= assistantMessageBaseline) return;
+  if (document.querySelector('button[aria-label="Stop generating"]')) return;
+  const last = messages[messages.length - 1];
+  const text = (last.innerText || last.textContent || "").trim();
+  const match = text.match(/^\[ILAN_APPROVAL_DECISION v1\] request_id=([0-9a-f]{32}) payload_hash=([0-9a-f]{64}) decision=(approved|rejected)$/m);
+  if (!match) return;
+  awaitingApprovalDecision = false;
+  browser.runtime.sendMessage({
+    type: "queue-chatgpt-approval-decision",
+    request_id: match[1],
+    payload_hash: match[2],
+    decision: match[3]
+  }).catch(() => {});
+}
+
+const approvalDecisionObserver = new MutationObserver(inspectApprovalDecision);
+approvalDecisionObserver.observe(document.documentElement, {
+  childList: true,
+  subtree: true,
+  characterData: true
+});
+
 browser.runtime.onMessage.addListener(async message => {
   if (!message || message.type !== "deliver-trigger") return undefined;
   const state = await browser.storage.local.get({ enabled: false });
   if (!state.enabled) return { sent: false, reason: "disabled" };
   if (!isConversationReady()) return { sent: false, reason: "conversation-or-composer-not-ready" };
 
+  assistantMessageBaseline = document.querySelectorAll('[data-message-author-role="assistant"]').length;
+  awaitingApprovalDecision = true;
   return insertAndSend(makeTrigger(message.payload));
 });
