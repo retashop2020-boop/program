@@ -1,6 +1,6 @@
 # نقشهٔ راه یکپارچهٔ پروژهٔ Igor–Ilan
 
-**نسخه:** 3.56  
+**نسخه:** 3.57  
 **تاریخ:** ۱۷ دسامبر ۲۰۲۶  
 **وضعیت:** مرجع یکپارچهٔ پروژه؛ ترکیب نقشهٔ اجرایی میزکار ایلان و یادداشت اکتشافی هسته و حافظهٔ Igor  
 **مالک پروژه و تصمیم‌گیر نهایی:** کاربر  
@@ -24,6 +24,21 @@
 تاریخچهٔ گفتگو، نام فایل یا وجود یک ماژول به‌تنهایی اثبات‌کنندهٔ اجرای موفق یا امنیت کامل آن نیست.
 
 ## وضعیت اجرایی جاری ــ مرجع شروع سریع گفتگوهای بعدی
+
+### آخرین وضعیت اجرایی ــ Telegram Reply Watcher و چرخهٔ تأیید Igor ــ ۱۷ دسامبر ۲۰۲۶
+
+- **PR شمارهٔ ۱۴ باز است و هنوز Merge نشده:** Restore Telegram Reply Watcher and add Igor approval round-trip در مخزن retashop2020-boop/program؛ شاخهٔ feature/telegram-reply-watcher-approval-integration بر پایهٔ main فعلی با Base برابر ce334048f6938778993a87783a6da41a15d268bf ساخته شد. Head مستندشده: 12914d5ffe2baafffeaf61639dbc93b2ceea9dfa.
+- **بازگردانی کنترل‌شدهٔ Watcher:** سورس Firefox Extension، Native Messaging Host، Poller، Event Queue، نصب Native Host و تست‌های آن به‌صورت انتخابی منتقل شدند؛ شاخهٔ قدیمی که ۸۰ Commit جلو و ۱۱۶ Commit عقب بود به‌صورت یک‌جا Merge نشد.
+- **رفع ناسازگاری Bridge:** run_bridge.ps1 اکنون پارامتر ProjectRoot را می‌پذیرد تا با فراخوانی Native Host و مسیر Package یکسان باشد. Installer هنگام ارتقای Native Host، Python ثبت‌شدهٔ قبلی را در صورت معتبر بودن حفظ می‌کند و فایل DPAPI Token و SQLite موجود را حذف یا بازسازی نمی‌کند.
+- **چرخهٔ تأیید Igor پیاده‌سازی شد:** درخواست تأیید با شناسهٔ یکتا، Mission ID، Tool Name و جزئیات دقیق در جدول جدید approval_requests از همان SQLite ذخیره می‌شود. Digest از Mission، Tool و Details ساخته می‌شود؛ Native Host فقط اولین تصمیم معتبر برای همان Request ID و Digest را می‌پذیرد. رد، انقضا، کانال ناموجود، Native Host قدیمی یا Digest نادرست به عدم اجرا منتهی می‌شود.
+- **رابط افزونه:** پنل مستقل Igor approvals و Badge برای درخواست‌های منتظر اضافه شد. Igor باید در خود افزونه صریحاً Approve یا Reject را کلیک کند؛ پاسخ آزاد متنی ChatGPT به‌عنوان مجوز تفسیر نمی‌شود. این مسیر مستقل از روشن/خاموش بودن Trigger Delivery است.
+- **اتصال WSL/Windows:** IlanOrchestrator.ps1 مسیر SQLite واقع در LOCALAPPDATA را با wslpath تبدیل و از طریق ILAN_APPROVAL_DB و WSLENV به Runtime می‌رساند. main.py فقط در مأموریت فعال، درخواست مجوز می‌سازد. apply_patch جزئیات Preview و تمام Tool Arguments را می‌فرستد؛ run_tests نیز Profile و فرمان دقیق Docker را در جزئیات تأیید قرار می‌دهد.
+- **CI روی Head بالا موفق است:** Run 49951418663 با نتیجهٔ success؛ Jobهای pytest و windows-powershell-syntax هر دو موفق شدند. CI اسکریپت‌های PowerShell، Manifest افزونه و Syntax فایل‌های JavaScript را نیز بررسی می‌کند.
+- **بازبینی:** Review توضیحی/غیرتأییدی با شناسهٔ 6383510853 ثبت شد؛ Reviewer مستقل retashop2030-hub درخواست شده اما هنوز Review رسمی APPROVED ثبت نکرده است.
+- **مرز اجرا:** PR #14 هنوز Open است؛ main محلی هنوز برای این PR همگام نشده؛ Native Host و Firefox روی دستگاه کاربر هنوز با نسخهٔ جدید به‌روزرسانی و End-to-End آزمایش نشده‌اند. Runtime Ilan روشن نشده و Production Activation انجام نشده است.
+- **گام بعدی:** دریافت Review مستقل و تصمیم Merge؛ پس از Merge، Fast-forward همگام‌سازی محلی و سپس آزمون کنترل‌شدهٔ ارتقای Native Host، Reload افزونه و چرخهٔ واقعی درخواست/تأیید/رد، پیش از روشن‌کردن Runtime.
+
+> این وضعیت جاری، PR #14 را در حالت Open ثبت می‌کند و بر هر یادداشت تاریخی قدیمی‌تر که سورس کامل Watcher یا مسیر تأیید Igor را در main حاضر معرفی کند مقدم است. وضعیت Review غیرتأییدی با APPROVED یکسان نیست.
 
 ### آخرین وضعیت اجرایی ــ کنترل قرارداد ابزارها و محدودیت مأموریت ــ ۱۷ دسامبر ۲۰۲۶
 
@@ -6334,3 +6349,32 @@ GitHub Actions با Python 3.10 روی Head فعلی PR شمارهٔ ۹ موفق
 - نتیجهٔ واقعی: **`340 passed in 2.02s`**؛ خطای تستی گزارش نشد.
 
 **مرز اعتبار:** این ثبت، صحت اجرای تست‌های مجموعهٔ محلی و وضعیت GitHub را مستند می‌کند. هنوز نباید آن را شاهد اجرای End-to-End مأموریت واقعی در Runtime یا اتصال عملیاتی Telegram Worker به چرخهٔ اصلی `main.py` تلقی کرد. هیچ Production activation، تغییر Runtime فعال یا دستکاری پوشه‌های Staging در این مرحله انجام نشد.
+
+
+### ۱۷.۸۳.۲۹. بازگردانی انتخابی Telegram Reply Watcher و پیاده‌سازی چرخهٔ تأیید Igor ــ ۱۷ دسامبر ۲۰۲۶
+
+PR شمارهٔ ۱۴ برای بازگردانی کنترل‌شدهٔ Firefox Watcher و اتصال مجوزهای Igor به افزونه ساخته شد.
+
+**تطبیق و انتقال کد:**
+- شاخهٔ قدیمی feature/telegram-reply-watcher با main مقایسه شد؛ به‌دلیل واگرایی شدید، Merge مستقیم آن رد شد.
+- فایل‌های Poller، صف SQLite، Native Host، Firefox Extension، Installer و تست‌ها به‌صورت انتخابی روی شاخهٔ جدید منتقل شدند.
+- قرارداد ProjectRoot بین Native Host و Bridge اصلاح شد و Installer مسیر Python قبلی را در ارتقای نصب حفظ می‌کند.
+- داده‌های موجود SQLite و DPAPI Token در فرآیند Upgrade دست‌نخورده باقی می‌مانند.
+
+**قرارداد تأیید:**
+- ApprovalBroker درخواست را با mission_id، tool_name و جزئیات دقیق ثبت می‌کند و منتظر تصمیم صریح می‌ماند.
+- جدول approval_requests در همان فایل SQLite مشترک Windows/WSL قرار دارد؛ Orchestrator مسیر WSL را از LOCALAPPDATA محاسبه و با WSLENV منتقل می‌کند.
+- Digest از Mission ID، نام ابزار و جزئیات کامل ساخته می‌شود. تصمیم تنها یک بار و برای همان شناسه و Digest قابل ثبت است؛ درخواست ردشده، منقضی یا بدون کانال مجوز اجرا نمی‌شود.
+- apply_patch تمام آرگومان‌های واقعی و Preview را به پنل افزونه می‌فرستد؛ run_tests نیز فرمان دقیق Profile را در جزئیات تأیید نشان می‌دهد.
+- پنل Igor approvals در Firefox دو عمل صریح Approve/Reject دارد و از Trigger Delivery مستقل است.
+
+**CI و Review:**
+- PR: https://github.com/retashop2020-boop/program/pull/14
+- Head در زمان ثبت این یادداشت: 12914d5ffe2baafffeaf61639dbc93b2ceea9dfa.
+- CI Run 49951418663 با Jobهای pytest و Windows PowerShell/JavaScript syntax موفق شد.
+- Review توضیحی 6383510853 ثبت شد؛ درخواست Review مستقل از retashop2030-hub در انتظار است.
+- PR هنوز Merge نشده و هیچ همگام‌سازی محلی برای آن انجام نشده است.
+
+**محدودیت اثبات:**
+- CI موفق، صحت تست‌های خودکار و Syntax را نشان می‌دهد؛ نصب نسخهٔ جدید Native Host، Reload افزونه و رفت‌وبرگشت زندهٔ Approval در Windows/WSL/Firefox هنوز اثبات نشده‌اند.
+- Runtime Ilan روشن نشده؛ Production Release، نصب یا Activation انجام نشده است.
