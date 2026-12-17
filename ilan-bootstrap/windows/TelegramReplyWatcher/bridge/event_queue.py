@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import sqlite3
 import time
@@ -46,6 +47,23 @@ class EventQueue:
                     key TEXT PRIMARY KEY,
                     value TEXT NOT NULL
                 )
+            """)
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS approval_requests (
+                    request_id TEXT PRIMARY KEY,
+                    mission_id TEXT NOT NULL,
+                    tool_name TEXT NOT NULL,
+                    details TEXT NOT NULL,
+                    payload_hash TEXT NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'pending',
+                    created_at REAL NOT NULL,
+                    expires_at REAL NOT NULL,
+                    decided_at REAL
+                )
+            """)
+            db.execute("""
+                CREATE INDEX IF NOT EXISTS idx_approval_requests_status
+                ON approval_requests(status, expires_at, created_at)
             """)
 
     def get_update_offset(self) -> int:
@@ -186,6 +204,155 @@ class EventQueue:
                 WHERE id = ? AND status = 'leased' AND lease_token = ?
                 """,
                 (event_id, lease_token),
+            )
+            return cursor.rowcount == 1
+
+    def create_approval_request(
+        self,
+        *,
+        request_id: str,
+        mission_id: str,
+        tool_name: str,
+        details: dict[str, Any],
+        timeout_seconds: int,
+    ) -> dict[str, str]:
+        encoded = json.dumps(
+            details, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+        )
+        payload_hash = hashlib.sha256(encoded.encode("utf-8")).hexdigest()
+        now = time.time()
+        with self._connect() as db:
+            db.execute(
+                """
+                INSERT INTO approval_requests
+                (request_id, mission_id, tool_name, details, payload_hash,
+                 status, created_at, expires_at)
+                VALUES (?, ?, ?, ?, ?, 'pending', ?, ?)
+                """,
+                (
+                    request_id, mission_id, tool_name, encoded, payload_hash,
+                    now, now + timeout_seconds,
+                ),
+            )
+        return {"request_id": request_id, "payload_hash": payload_hash}
+
+    def pending_approvals(self, limit: int = 10) -> list[dict[str, Any]]:
+        now = time.time()
+        with self._connect() as db:
+            db.execute(
+                """
+                UPDATE approval_requests SET status = 'expired'
+                WHERE status = 'pending' AND expires_at <= ?
+                """,
+                (now,),
+            )
+            rows = db.execute(
+                """
+                SELECT request_id, mission_id, tool_name, details, payload_hash,
+                       created_at, expires_at
+                FROM approval_requests
+                WHERE status = 'pending' AND expires_at > ?
+                ORDER BY created_at LIMIT ?
+                """,
+                (now, limit),
+            ).fetchall()
+        return [
+            {
+                "request_id": row["request_id"],
+                "mission_id": row["mission_id"],
+                "tool_name": row["tool_name"],
+                "details": json.loads(row["details"]),
+                "payload_hash": row["payload_hash"],
+                "created_at": row["created_at"],
+                "expires_at": row["expires_at"],
+            }
+            for row in rows
+        ]
+
+    def decide_approval(
+        self, request_id: str, payload_hash: str, decision: str
+    ) -> bool:
+        if decision not in {"approved", "rejected"}:
+            return False
+        db = self._connect()
+        try:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute(
+                """
+                SELECT payload_hash, status, expires_at
+                FROM approval_requests WHERE request_id = ?
+                """,
+                (request_id,),
+            ).fetchone()
+            now = time.time()
+            if (
+                row is None
+                or row["payload_hash"] != payload_hash
+                or row["status"] != "pending"
+                or row["expires_at"] <= now
+            ):
+                if row is not None and row["status"] == "pending" and row["expires_at"] <= now:
+                    db.execute(
+                        "UPDATE approval_requests SET status = 'expired' WHERE request_id = ? AND status = 'pending'",
+                        (request_id,),
+                    )
+                db.commit()
+                return False
+            cursor = db.execute(
+                """
+                UPDATE approval_requests
+                SET status = ?, decided_at = ?
+                WHERE request_id = ? AND payload_hash = ? AND status = 'pending'
+                """,
+                (decision, now, request_id, payload_hash),
+            )
+            db.commit()
+            return cursor.rowcount == 1
+        except Exception:
+            db.rollback()
+            raise
+        finally:
+            db.close()
+
+    def get_approval_request(self, request_id: str):
+        with self._connect() as db:
+            row = db.execute(
+                """
+                SELECT request_id, mission_id, tool_name, details, payload_hash,
+                       status, created_at, expires_at, decided_at
+                FROM approval_requests WHERE request_id = ?
+                """,
+                (request_id,),
+            ).fetchone()
+            if row is None:
+                return None
+            status = row["status"]
+            if status == "pending" and row["expires_at"] <= time.time():
+                db.execute(
+                    "UPDATE approval_requests SET status = 'expired' WHERE request_id = ? AND status = 'pending'",
+                    (request_id,),
+                )
+                status = "expired"
+            return {
+                "request_id": row["request_id"],
+                "mission_id": row["mission_id"],
+                "tool_name": row["tool_name"],
+                "details": json.loads(row["details"]),
+                "payload_hash": row["payload_hash"],
+                "status": status,
+                "created_at": row["created_at"],
+                "expires_at": row["expires_at"],
+                "decided_at": row["decided_at"],
+            }
+
+    def expire_approval_request(self, request_id: str) -> bool:
+        with self._connect() as db:
+            cursor = db.execute(
+                """
+                UPDATE approval_requests SET status = 'expired'
+                WHERE request_id = ? AND status = 'pending'
+                """,
+                (request_id,),
             )
             return cursor.rowcount == 1
 
