@@ -137,7 +137,10 @@ function inspectApprovalDecision() {
   const text = (last.innerText || last.textContent || "").trim();
   const markerLine = text.split(/\r?\n/).map(line => line.trim()).filter(Boolean).pop() || "";
   const match = markerLine.match(/^\[ILAN_APPROVAL_DECISION v1\] request_id=([0-9a-f]{32}) payload_hash=([0-9a-f]{64}) decision=(approved|rejected)$/);
-  if (!match) return;
+  if (!match) {
+    awaitingApprovalDecision = false;
+    return;
+  }
   awaitingApprovalDecision = false;
   browser.runtime.sendMessage({
     type: "queue-chatgpt-approval-decision",
