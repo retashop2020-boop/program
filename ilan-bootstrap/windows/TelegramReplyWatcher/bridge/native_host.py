@@ -150,6 +150,19 @@ class NativeHost:
             return {"ok": True, "host": HOST_NAME}
         if command == "queue_status":
             return {"ok": True, "queued": self.queue.pending_count()}
+        if command == "pending_approvals":
+            return {"ok": True, "approvals": self.queue.pending_approvals()}
+        if command == "decide_approval":
+            try:
+                request_id = str(request["request_id"])
+                payload_hash = str(request["payload_hash"])
+                decision = str(request["decision"])
+            except (KeyError, TypeError, ValueError):
+                return {"ok": False, "error": "invalid approval decision"}
+            accepted = self.queue.decide_approval(
+                request_id, payload_hash, decision
+            )
+            return {"ok": accepted, "accepted": accepted}
         if command == "bridge_status":
             return {"ok": True, **self.bridge.status()}
         if command == "bridge_start":
