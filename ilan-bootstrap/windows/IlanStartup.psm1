@@ -2,6 +2,8 @@
     PythonExe       = "$env:LOCALAPPDATA\Programs\Python\Python314\python.exe"
     OllamaExe       = "$env:LOCALAPPDATA\Programs\Ollama\ollama.exe"
     ProjectPath     = "\\wsl.localhost\Ubuntu\home\zardakh\ilan-lab\ilan-bootstrap"
+    WslBootstrapPath = "/home/zardakh/ilan-lab/ilan-bootstrap"
+    WslPythonExe     = "/home/zardakh/ilan-lab/ilan-bootstrap/.venv/bin/python"
     WorkspacePath   = "/home/zardakh/ilan-lab/ilan-workbench/workspace"
     SecretPath      = "$env:LOCALAPPDATA\Ilan\secrets\relay-token.dpapi"
     RelayAddress    = "172.24.32.1"
