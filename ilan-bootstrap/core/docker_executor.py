@@ -118,7 +118,8 @@ class DockerTestExecutor:
             self._authorization_manager.authorize(
                 f"Run test profile '{request.profile.profile_id}' "
                 f"in workspace '{workspace}' "
-                f"using Docker image '{self._image}'"
+                f"using Docker image '{self._image}' "
+                f"with command {list(request.profile.command)!r}"
             )
         except AuthorizationError as exc:
             raise TestExecutionError(
