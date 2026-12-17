@@ -443,6 +443,58 @@ class EventQueue:
         db = self._connect()
         try:
             db.execute("BEGIN IMMEDIATE")
+            now = time.time()
+            queued = db.execute(
+                """
+                SELECT id, payload_hash, decision, created_at
+                FROM approval_decisions
+                WHERE request_id = ? AND status = 'pending'
+                ORDER BY created_at, id LIMIT 1
+                """,
+                (request_id,),
+            ).fetchone()
+            if queued is not None:
+                pending_request = db.execute(
+                    """
+                    SELECT payload_hash, status, expires_at
+                    FROM approval_requests WHERE request_id = ?
+                    """,
+                    (request_id,),
+                ).fetchone()
+                if (
+                    pending_request is not None
+                    and pending_request["status"] == "pending"
+                    and pending_request["expires_at"] > now
+                    and pending_request["payload_hash"] == queued["payload_hash"]
+                ):
+                    db.execute(
+                        """
+                        UPDATE approval_requests SET status = ?, decided_at = ?
+                        WHERE request_id = ? AND status = 'pending'
+                          AND payload_hash = ? AND expires_at > ?
+                        """,
+                        (
+                            queued["decision"], queued["created_at"],
+                            request_id, queued["payload_hash"], now,
+                        ),
+                    )
+                    db.execute(
+                        """
+                        UPDATE approval_decisions SET status = 'accepted', processed_at = ?
+                        WHERE id = ? AND status = 'pending'
+                        """,
+                        (now, queued["id"]),
+                    )
+                    db.commit()
+                    return False
+                db.execute(
+                    """
+                    UPDATE approval_decisions SET status = 'ignored', processed_at = ?
+                    WHERE id = ? AND status = 'pending'
+                    """,
+                    (now, queued["id"]),
+                )
+
             row = db.execute(
                 """
                 SELECT payload_hash, status, expires_at
@@ -450,7 +502,6 @@ class EventQueue:
                 """,
                 (request_id,),
             ).fetchone()
-            now = time.time()
             if (
                 row is None
                 or row["payload_hash"] != payload_hash
