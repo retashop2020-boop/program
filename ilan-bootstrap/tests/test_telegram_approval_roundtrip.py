@@ -73,7 +73,7 @@ def test_telegram_notification_contains_bound_decision_commands():
         token="test-token",
         chat_id=CHAT_ID,
         ilan_bot_username="IlanForChatBot",
-        igor_bot_username="TowerForIgorBot",
+        igor_bot_username="IgorForChatBot",
         transport=transport,
     )
     notice = notifier({
@@ -86,6 +86,7 @@ def test_telegram_notification_contains_bound_decision_commands():
         "origin_message_id": "899",
     })
     assert notice == {"chat_id": CHAT_ID, "message_id": "902"}
+    assert captured["params"]["text"][0].startswith("@IgorForChatBot")
     message = captured["params"]["text"][0]
     assert f"/ilan_approve@IlanForChatBot {REQUEST_ID} {PAYLOAD_HASH}" in message
     assert f"/ilan_reject@IlanForChatBot {REQUEST_ID} {PAYLOAD_HASH}" in message
@@ -295,3 +296,12 @@ def test_poller_routes_igor_commands_to_shared_approval_inbox(tmp_path):
     host_result = NativeHost(approvals).handle({"command": "process_approval_decisions"})
     assert host_result["accepted"] == 1
     assert approvals.get_approval_request(REQUEST_ID)["status"] == "rejected"
+
+
+def test_telegram_notifier_defaults_to_the_configured_igor_bot_username():
+    notifier = TelegramApprovalNotifier(
+        token="test-token",
+        chat_id=CHAT_ID,
+        transport=lambda *_args: b'{"ok": true, "result": {"message_id": 1}}',
+    )
+    assert notifier.igor_bot_username == "IgorForChatBot"
