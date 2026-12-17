@@ -161,6 +161,32 @@ def test_telegram_decision_arriving_first_wins_even_before_extension_poll(tmp_pa
     assert queue.get_approval_request(REQUEST_ID)["status"] == "approved"
 
 
+def test_early_igor_reply_waits_until_notification_message_is_bound(tmp_path):
+    queue = EventQueue(tmp_path / "shared.sqlite3")
+    created = queue.create_approval_request(
+        request_id=REQUEST_ID,
+        mission_id="mission-early-reply",
+        tool_name="apply_patch",
+        details={"path": "sample.py"},
+        timeout_seconds=60,
+    )
+    command = {
+        "request_id": REQUEST_ID,
+        "payload_hash": created["payload_hash"],
+        "decision": "approved",
+        "sender_id": IGOR_ID,
+        "chat_id": CHAT_ID,
+        "reply_to_message_id": "920",
+        "message_id": "921",
+    }
+    assert queue.enqueue_approval_decision(command)
+    assert queue.process_pending_approval_decisions()["accepted"] == 0
+    assert queue.get_approval_request(REQUEST_ID)["status"] == "pending"
+    assert queue.record_approval_notification(REQUEST_ID, CHAT_ID, "920")
+    assert queue.process_pending_approval_decisions()["accepted"] == 1
+    assert queue.get_approval_request(REQUEST_ID)["status"] == "approved"
+
+
 def test_approval_broker_notifies_and_binds_the_exact_telegram_message(tmp_path):
     queue = EventQueue(tmp_path / "shared.sqlite3")
     notices = []
