@@ -76,11 +76,27 @@ class AgentLoop:
         if tool_calls:
             report.append("Tool execution results:")
 
-            for tool_call in tool_calls:
+            for index, tool_call in enumerate(tool_calls):
                 function = tool_call.get("function") or {}
                 name = function.get("name")
                 arguments = function.get("arguments", "{}")
                 call_id = tool_call.get("id")
+
+                if index > 0:
+                    tool_result = {
+                        "success": False,
+                        "error": "ToolCallLimitExceeded",
+                        "message": "Only one tool call is allowed per mission.",
+                    }
+                    report.append(
+                        f"- Tool: {name} | Call ID: {call_id}\n"
+                        f"{json.dumps(tool_result, ensure_ascii=False)}"
+                    )
+                    self._log(
+                        request_id,
+                        f"tool_rejected name={name} reason=single_call_limit",
+                    )
+                    continue
 
                 try:
                     parsed_arguments = (
@@ -88,18 +104,19 @@ class AgentLoop:
                         if isinstance(arguments, str)
                         else arguments
                     )
-                    if not isinstance(parsed_arguments, dict):
-                        parsed_arguments = {}
                 except (TypeError, ValueError):
-                    parsed_arguments = {}
+                    parsed_arguments = arguments
 
-                if name == "list_files":
+                if isinstance(parsed_arguments, dict) and name == "list_files":
                     parsed_arguments["path"] = parsed_arguments.get("path") or "."
-                    arguments = parsed_arguments
 
                 if name in {"list_files", "read_file"}:
-                    path = parsed_arguments.get(
-                        "path", "." if name == "list_files" else "<missing>"
+                    path = (
+                        parsed_arguments.get(
+                            "path", "." if name == "list_files" else "<missing>"
+                        )
+                        if isinstance(parsed_arguments, dict)
+                        else "<invalid>"
                     )
                     self._log(
                         request_id,
@@ -109,7 +126,7 @@ class AgentLoop:
                     self._log(request_id, f"tool_started name={name}")
 
                 try:
-                    result = self.tool_dispatcher.execute(name, arguments)
+                    result = self.tool_dispatcher.execute(name, parsed_arguments)
                     tool_result = {
                         "success": True,
                         "result": result,
@@ -138,7 +155,7 @@ class AgentLoop:
 
         self._log(
             request_id,
-            f"request_completed model_calls=1 tool_calls={len(tool_calls)}",
+            f"request_completed model_calls=1 tool_calls={min(len(tool_calls), 1)}",
         )
 
         return "\n\n".join(report)
