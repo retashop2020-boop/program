@@ -219,7 +219,11 @@ class EventQueue:
         encoded = json.dumps(
             details, ensure_ascii=False, sort_keys=True, separators=(",", ":")
         )
-        payload_hash = hashlib.sha256(encoded.encode("utf-8")).hexdigest()
+        bound_payload = json.dumps(
+            {"mission_id": mission_id, "tool_name": tool_name, "details": details},
+            ensure_ascii=False, sort_keys=True, separators=(",", ":"),
+        )
+        payload_hash = hashlib.sha256(bound_payload.encode("utf-8")).hexdigest()
         now = time.time()
         with self._connect() as db:
             db.execute(
