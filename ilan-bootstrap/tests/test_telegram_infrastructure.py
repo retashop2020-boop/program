@@ -4,6 +4,8 @@ from urllib.parse import parse_qs
 
 import pytest
 
+from core.mission_context import get_current_telegram_origin
+
 from telegram_infrastructure import (
     IlanMessageHandler,
     TelegramBotPoller,
@@ -308,3 +310,27 @@ def test_poller_rejects_invalid_result_shape(tmp_path):
     with pytest.raises(TelegramPollingError, match="must be a list"):
         poller.poll_once()
     assert queue.get_update_offset() == 0
+
+
+def test_telegram_origin_is_available_during_agent_tool_authorization(tmp_path):
+    queue = TelegramEventQueue(tmp_path / "queue.sqlite3")
+    event, payload = make_event(message_id="77", text="approve this tool")
+    queue.enqueue(payload)
+
+    class FakeAgent:
+        def __init__(self):
+            self.origin = None
+
+        def run(self, message):
+            self.origin = get_current_telegram_origin()
+            return "ok"
+
+    agent = FakeAgent()
+    result = TelegramEventWorker(queue, IlanMessageHandler(agent)).run_once()
+    assert result["status"] == "processed"
+    assert agent.origin == {
+        "chat_id": event.chat_id,
+        "message_id": event.message_id,
+        "sender_id": event.sender_id,
+    }
+    assert get_current_telegram_origin() is None
