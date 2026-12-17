@@ -370,18 +370,11 @@ class EventQueue:
                     and request["expires_at"] > now
                     and request["payload_hash"] == item["payload_hash"]
                 ):
-                    notification = db.execute(
-                        """
-                        SELECT notification_chat_id, notification_message_id
-                        FROM approval_requests WHERE request_id = ?
-                        """,
-                        (item["request_id"],),
-                    ).fetchone()
-                    if notification["notification_message_id"] is None:
+                    if request["notification_message_id"] is None:
                         continue
                     if (
-                        notification["notification_chat_id"] != item["chat_id"]
-                        or notification["notification_message_id"] != item["reply_to_message_id"]
+                        request["notification_chat_id"] != item["chat_id"]
+                        or request["notification_message_id"] != item["reply_to_message_id"]
                     ):
                         db.execute(
                             "UPDATE approval_decisions SET status = 'ignored', processed_at = ? WHERE id = ? AND status = 'pending'",
