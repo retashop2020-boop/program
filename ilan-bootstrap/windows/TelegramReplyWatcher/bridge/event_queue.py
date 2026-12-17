@@ -183,12 +183,16 @@ class EventQueue:
         with self._connect() as db:
             rows = db.execute(
                 """
-                SELECT id, outbox_key, chat_id, reply_to_message_id, text
-                FROM telegram_outbox
-                WHERE status = 'pending'
-                ORDER BY id LIMIT ?
+                SELECT o.id, o.outbox_key, o.chat_id, o.reply_to_message_id, o.text
+                FROM telegram_outbox AS o
+                JOIN approval_requests AS a
+                  ON o.outbox_key = 'chatgpt-approval:' || a.request_id || ':' || a.payload_hash
+                WHERE o.status = 'pending'
+                  AND a.status = 'pending'
+                  AND a.expires_at > ?
+                ORDER BY o.id LIMIT ?
                 """,
-                (limit,),
+                (time.time(), limit),
             ).fetchall()
         return [dict(row) for row in rows]
 
@@ -514,6 +518,14 @@ class EventQueue:
                         ),
                     )
                     applied = cursor.rowcount == 1
+                    if applied:
+                        db.execute(
+                            """
+                            UPDATE telegram_outbox SET status = 'cancelled'
+                            WHERE outbox_key LIKE ? AND status = 'pending'
+                            """,
+                            (f"chatgpt-approval:{item['request_id']}:%",),
+                        )
                 elif request is not None and request["status"] == "pending" and request["expires_at"] <= now:
                     db.execute(
                         "UPDATE approval_requests SET status = 'expired' WHERE request_id = ? AND status = 'pending'",
@@ -668,6 +680,13 @@ class EventQueue:
                 (decision, now, request_id, payload_hash),
             )
             if cursor.rowcount == 1:
+                db.execute(
+                    """
+                    UPDATE telegram_outbox SET status = 'cancelled'
+                    WHERE outbox_key LIKE ? AND status = 'pending'
+                    """,
+                    (f"chatgpt-approval:{request_id}:%",),
+                )
                 db.execute(
                     """
                     INSERT OR IGNORE INTO approval_decisions
