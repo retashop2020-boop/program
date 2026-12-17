@@ -14,7 +14,7 @@ This is the Windows/Firefox side channel for Tower reply events and explicit Igo
 
 1. A gated Ilan tool pauses before performing its operation.
 2. Ilan writes a pending request to the shared SQLite database with a unique request ID, mission ID, tool name, exact details, SHA-256 digest, and expiry.
-3. Ilan's Telegram bot posts the approval request as a Telegram Reply to the original Igor Bot tool-request message. All approval detail chunks and the final decision prompt remain threaded to that original message. The final prompt message ID is stored separately against the approval request for binding the eventual decision.
+3. Ilan's Telegram bot posts one approval header as a Telegram Reply to the original Igor Bot tool-request message. Detail chunks and the final decision prompt are threaded under the Ilan header/preceding detail message, so Tower intake creates only one ChatGPT trigger for this approval. The final prompt message ID is stored separately for binding the eventual decision.
 4. The Tower Reply Watcher captures the Ilan Bot reply to the original Igor Bot message and delivers a metadata-only trigger to ChatGPT. ChatGPT inspects that exact Telegram message through its authorized Telegram-reading integration. A decision relayed back through Igor Bot must reply to the exact final Ilan approval prompt with exactly one command:
    - `/ilan_approve@IlanForChatBot <request_id> <payload_sha256>`
    - `/ilan_reject@IlanForChatBot <request_id> <payload_sha256>`
