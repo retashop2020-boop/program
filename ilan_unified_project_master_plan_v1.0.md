@@ -1,6 +1,6 @@
 # نقشهٔ راه یکپارچهٔ پروژهٔ Igor–Ilan
 
-**نسخه:** 3.55  
+**نسخه:** 3.56  
 **تاریخ:** ۱۷ دسامبر ۲۰۲۶  
 **وضعیت:** مرجع یکپارچهٔ پروژه؛ ترکیب نقشهٔ اجرایی میزکار ایلان و یادداشت اکتشافی هسته و حافظهٔ Igor  
 **مالک پروژه و تصمیم‌گیر نهایی:** کاربر  
@@ -24,6 +24,22 @@
 تاریخچهٔ گفتگو، نام فایل یا وجود یک ماژول به‌تنهایی اثبات‌کنندهٔ اجرای موفق یا امنیت کامل آن نیست.
 
 ## وضعیت اجرایی جاری ــ مرجع شروع سریع گفتگوهای بعدی
+
+## وضعیت اجرایی جاری ــ مرجع شروع سریع گفتگوهای بعدی
+
+### آخرین وضعیت اجرایی ــ کنترل قرارداد ابزارها و محدودیت مأموریت ــ ۱۷ دسامبر ۲۰۲۶
+
+- **PR شمارهٔ ۱۱ ادغام شد:** `Enforce tool schemas and single-call missions`، در مخزن `retashop2020-boop/program`؛ وضعیت GitHub برابر `closed` و `merged=true` است.
+- **Head بازبینی‌شده:** `9f181215baf64d78a7de357173906fdf89bcdb3f`؛ Reviewer مستقل `retashop2030-hub`، Review رسمی `APPROVED` با شناسهٔ `6382854125` ثبت کرد.
+- **CI:** اجرای `pytest` روی Head نهایی PR با نتیجهٔ `success` تکمیل شد؛ Runهای `49938518624` و `49938540830` موفق بودند.
+- **Merge Commit:** `82658eae8d43a29d76da366f35ff5746eedb221e`.
+- **همگام‌سازی محلی:** شاخهٔ محلی `main` با `origin/main` به‌صورت Fast-forward تا Merge Commit بالا به‌روز شد؛ وضعیت نهایی Git فقط دو پوشهٔ Staging از قبل موجود را Untracked نشان داد و آن‌ها دست‌نخورده ماندند.
+- **آزمون کامل محلی:** مجموعهٔ تست `ilan-bootstrap/tests` با Python محیط canonical و `PYTHONPATH` صحیح اجرا شد: **`340 passed in 2.02s`**؛ هیچ تست ناموفقی گزارش نشد.
+- **قراردادهای تثبیت‌شده در کد:** `ToolDispatcher` پیش از اجرای ابزار، آرگومان‌ها را به‌عنوان JSON Object و مطابق JSON Schema ابزار اعتبارسنجی می‌کند؛ `AgentLoop` در هر مأموریت حداکثر یک Tool Call را اجرا می‌کند و فراخوانی‌های اضافه را با `ToolCallLimitExceeded` رد می‌کند.
+- **مرز ادعا:** این شواهد، Merge، Review، CI و اجرای موفق مجموعهٔ تست محلی را تأیید می‌کنند؛ به‌تنهایی اجرای یک مأموریت واقعی مدل در Runtime، فعال‌سازی Production یا اتصال عملیاتی Telegram Poller/Worker به `main.py` را اثبات نمی‌کنند.
+- **گام بعدی:** ادامهٔ آزمون کنترل‌شدهٔ Workspace و مسیر مأموریت واقعی، سپس طراحی مرحله‌ای اتصال Worker به Runtime؛ هر تغییر در مسیر اجرا همچنان نیازمند تصمیم و تأیید کاربر است.
+
+> این وضعیت جاری، اصلاحات PR #11 را ثبت می‌کند و بر هر یادداشت تاریخی قدیمی‌تر که اجرای چند Tool Call در یک مأموریت را رفتار فعلی معرفی می‌کند مقدم است.
 
 ### آخرین وضعیت اجرایی ــ Manifest v2 Release Builder ــ ۱۷ دسامبر ۲۰۲۶
 
@@ -6293,3 +6309,30 @@ GitHub Actions با Python 3.10 روی Head فعلی PR شمارهٔ ۹ موفق
 - هیچ نصب Production، Rollback یا فعال‌سازی Runtime در این مرحله انجام نشده است. کلید خصوصی و Trust Config محلی باقی مانده‌اند و وارد Git نشده‌اند.
 
 **گام اجرایی بعدی:** بررسی همگام‌سازی checkout محلی با `main`، سپس ادامهٔ مسیر MVP از اتصال Workspace مصوب و اثبات مأموریت خواندنی واقعی. پس از آن آزمون پذیرش Patch و طراحی/اتصال عملیاتی Telegram Worker به Runtime، با حفظ سه رویداد واقعی SQLite و بدون تغییر خودسرانهٔ `main.py`.
+
+
+### ۱۷.۸۳.۲۸. ثبت ادغام PR شمارهٔ ۱۱، قراردادهای Dispatch و آزمون کامل محلی ــ ۱۷ دسامبر ۲۰۲۶
+
+در ادامهٔ بررسی ابزارهای خواندنی Workspace، دو اصلاح مصوب برای محدودکردن اجرای ابزارها در کد Ilan Bootstrap در PR شمارهٔ ۱۱ ثبت و ادغام شدند.
+
+**تغییرات کد:**
+- `ilan-bootstrap/tools/dispatcher.py`: آرگومان‌های JSON به Object تبدیل/اعتبارسنجی می‌شوند؛ آرگومان غیر Object رد می‌شود و `jsonschema.validate` پیش از اجرای ابزار، ورودی را با Schema ثبت‌شده تطبیق می‌دهد.
+- `ilan-bootstrap/agent/loop.py`: در هر مأموریت فقط نخستین Tool Call اجرا می‌شود؛ فراخوانی‌های اضافی با خطای ساختاریافتهٔ `ToolCallLimitExceeded` گزارش می‌شوند و اجرا نمی‌شوند.
+- تست‌های جدید و اصلاح‌شده در `tests/test_dispatcher.py` و `tests/test_agent_loop.py` مسیرهای معتبر، ورودی‌های نامعتبر، Schema و محدودیت یک فراخوانی را پوشش می‌دهند.
+
+**بازبینی و ادغام GitHub:**
+- PR #11 با عنوان `Enforce tool schemas and single-call missions` در مخزن `retashop2020-boop/program` بسته و ادغام شد.
+- Head نهایی بازبینی‌شده: `9f181215baf64d78a7de357173906fdf89bcdb3f`.
+- Review رسمی `APPROVED` توسط `retashop2030-hub`، شناسهٔ `6382854125`.
+- CI روی Head نهایی موفق بود؛ Runهای `49938518624` و `49938540830` نتیجهٔ Success داشتند.
+- Merge Commit: `82658eae8d43a29d76da366f35ff5746eedb221e`.
+- PR: https://github.com/retashop2020-boop/program/pull/11
+- Review: https://github.com/retashop2020-boop/program/pull/11#pullrequestreview-6382854125
+
+**همگام‌سازی و آزمون محلی پس از Merge:**
+- `git fetch origin` شاخهٔ `origin/main` را تا Merge Commit به‌روز کرد و `git merge --ff-only origin/main` روی شاخهٔ محلی `main` با موفقیت Fast-forward شد.
+- وضعیت نهایی Git: شاخه `main`؛ فقط دو پوشهٔ موجود `release-staging/` و `release-staging-direct/` به‌صورت Untracked باقی ماندند و در این مرحله تغییر یا حذف نشدند.
+- فرمان کامل `pytest -q ilan-bootstrap/tests` با محیط canonical یعنی `ilan-bootstrap/.venv` و `PYTHONPATH=/home/zardakh/ilan-lab/ilan-bootstrap` اجرا شد.
+- نتیجهٔ واقعی: **`340 passed in 2.02s`**؛ خطای تستی گزارش نشد.
+
+**مرز اعتبار:** این ثبت، صحت اجرای تست‌های مجموعهٔ محلی و وضعیت GitHub را مستند می‌کند. هنوز نباید آن را شاهد اجرای End-to-End مأموریت واقعی در Runtime یا اتصال عملیاتی Telegram Worker به چرخهٔ اصلی `main.py` تلقی کرد. هیچ Production activation، تغییر Runtime فعال یا دستکاری پوشه‌های Staging در این مرحله انجام نشد.
