@@ -8,6 +8,7 @@ let bridgeRunning = false;
 let nativeCommandChain = Promise.resolve();
 let approvalTimer = null;
 const notifiedApprovals = new Set();
+let approvalChannelReady = false;
 
 async function getEnabled() {
   const state = await browser.storage.local.get({ enabled: false });
@@ -198,14 +199,17 @@ browser.runtime.onMessage.addListener(async message => {
       }
     }
     let approvals = [];
+    approvalChannelReady = false;
     if (nativePort) {
       try {
         const pending = await sendNative({ command: "approval_pending" });
-        if (pending.ok) approvals = pending.requests || [];
+        approvalChannelReady = pending.ok === true;
+        if (approvalChannelReady) approvals = pending.requests || [];
       } catch (_) {}
     }
     return {
       approvals,
+      approvalChannelReady,
       enabled: await getEnabled(),
       nativeConnected: !!nativePort,
       bridgeRunning,
@@ -274,7 +278,8 @@ async function pollApprovals() {
     if (!nativePort) connectNative();
     if (nativePort) {
       const result = await sendNative({ command: "approval_pending" });
-      const items = result.ok ? (result.requests || []) : [];
+      approvalChannelReady = result.ok === true;
+      const items = approvalChannelReady ? (result.requests || []) : [];
       for (const item of items) {
         if (notifiedApprovals.has(item.request_id)) continue;
         notifiedApprovals.add(item.request_id);
@@ -285,7 +290,11 @@ async function pollApprovals() {
         }).catch(() => {});
       }
       browser.action.setBadgeText({ text: items.length ? String(items.length) : "" });
+      publishStatus({ approvalChannelReady });
     }
-  } catch (_) {}
+  } catch (_) {
+    approvalChannelReady = false;
+    publishStatus({ approvalChannelReady });
+  }
   scheduleApprovalPoll(2000);
 }
