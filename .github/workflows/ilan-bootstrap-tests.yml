@@ -37,7 +37,8 @@ jobs:
             "ilan-bootstrap/windows/IlanOrchestrator.ps1",
             "ilan-bootstrap/windows/TelegramReplyWatcher/run_bridge.ps1",
             "ilan-bootstrap/windows/TelegramReplyWatcher/install_native_host.ps1",
-            "ilan-bootstrap/windows/TelegramReplyWatcher/set_bot_token.ps1"
+            "ilan-bootstrap/windows/TelegramReplyWatcher/set_bot_token.ps1",
+            "ilan-bootstrap/windows/run_telegram_approval_noop_test.ps1"
           )
           if (Select-String -Path "ilan-bootstrap/windows/IlanStartup.psm1" -Pattern "\bretun\b" -Quiet) {
             throw "Misspelled PowerShell return keyword found in IlanStartup.psm1"
