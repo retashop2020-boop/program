@@ -42,14 +42,14 @@ def request_authorization(operation, approval_broker):
     )
 
 
-def request_patch_approval(preview, approval_broker):
+def request_patch_approval(approval_request, approval_broker):
     mission_id = get_current_mission_id()
     if approval_broker is None or mission_id is None:
         raise RuntimeError("A mission-bound Igor approval channel is required; patch denied.")
     return approval_broker.request(
         mission_id=mission_id,
         tool_name="apply_patch",
-        details=preview,
+        details=approval_request,
     )
 
 
