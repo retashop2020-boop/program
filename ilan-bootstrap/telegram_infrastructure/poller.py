@@ -25,6 +25,8 @@ class TelegramBotPoller:
         poll_timeout: int = 25,
         request_timeout: int | None = None,
         transport: Callable[[str, bytes, int], bytes] | None = None,
+        approval_command_parser=None,
+        approval_queue=None,
     ) -> None:
         if not token:
             raise ValueError("Telegram bot token is required")
@@ -38,6 +40,8 @@ class TelegramBotPoller:
         if self.request_timeout <= poll_timeout:
             raise ValueError("request_timeout must exceed poll_timeout")
         self._transport = transport or self._http_transport
+        self.approval_command_parser = approval_command_parser
+        self.approval_queue = approval_queue
 
     @staticmethod
     def _http_transport(url: str, data: bytes, timeout: int) -> bytes:
@@ -79,15 +83,27 @@ class TelegramBotPoller:
             return {"received": 0, "accepted": 0, "rejected": 0, "next_offset": self.queue.get_update_offset()}
 
         events = []
+        approval_decisions = 0
         for update in updates:
             event = self.adapter.adapt(update)
-            if event is not None:
-                events.append(event.to_dict())
+            if event is None:
+                continue
+            command = (
+                self.approval_command_parser.parse(event)
+                if self.approval_command_parser is not None else None
+            )
+            if command is not None:
+                if command.get("valid") and self.approval_queue is not None:
+                    if self.approval_queue.enqueue_approval_decision(command):
+                        approval_decisions += 1
+                continue
+            events.append(event.to_dict())
 
         next_offset = self.queue.commit_poll_batch(updates, events)
         return {
             "received": len(updates),
             "accepted": len(events),
-            "rejected": len(updates) - len(events),
+            "rejected": len(updates) - len(events) - approval_decisions,
+            "approval_decisions": approval_decisions,
             "next_offset": next_offset,
         }
