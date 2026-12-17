@@ -641,6 +641,13 @@ class EventQueue:
                         """,
                         (now, queued["id"]),
                     )
+                    db.execute(
+                        """
+                        UPDATE telegram_outbox SET status = 'cancelled'
+                        WHERE outbox_key LIKE ? AND status = 'pending'
+                        """,
+                        (f"chatgpt-approval:{request_id}:%",),
+                    )
                     db.commit()
                     return False
                 db.execute(
