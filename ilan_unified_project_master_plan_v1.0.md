@@ -33,8 +33,8 @@
 - **مسیر تأیید Igor:** Relay دارای API احراز هویت‌شده برای ایجاد درخواست، نمایش درخواست‌های در انتظار، ثبت تصمیم و استعلام نتیجه است. Firefox Popup درخواست را همراه نام ابزار، شرح عملیات، آرگومان‌های دقیق و Digest نمایش می‌دهد؛ Igor باید صریحاً روی Approve یا Reject کلیک کند.
 - **اتصال به ابزارهای محافظت‌شده:** `apply_patch` و `run_tests` پیش از اجرای عملیات از Approval Client استفاده می‌کنند. نبود Relay، خطای ارتباط، رد، انقضا یا عدم تطابق Digest به رد اجرای ابزار منجر می‌شود؛ مسیر کنسول برای این تأییدها جایگزین نشده است.
 - **قرارداد جلوگیری از مجوز کهنه/تکراری:** هر درخواست شناسهٔ یکتا و SHA-256 روی ترکیب Tool Name، Operation و Arguments دارد؛ Relay تصمیم را فقط برای همان شناسه و Digest، فقط یک بار و تا پایان مهلت پنج‌دقیقه‌ای می‌پذیرد. حداکثر ۸ درخواست در انتظار نگه داشته می‌شود. با Restart شدن Relay، درخواست‌های معلق از بین می‌روند و Client fail-closed عمل می‌کند.
-- **CI روی Head فعلی PR #13:** Run `49948815218` با نتیجهٔ Success تکمیل شد؛ تست کامل Python برابر `387 passed in 2.41s` بود. بررسی JavaScript/Manifest و PowerShell نیز موفق شد.
-- **وضعیت Git:** PR #13 با عنوان `Integrate Telegram Reply Watcher and Igor approval flow` روی شاخهٔ `feature/telegram-reply-watcher-igor-approval`، بر پایهٔ `main` در Commit `ce334048f6938778993a87783a6da41a15d268bf`، باز است و هنوز Draft/Review‌نشده و Merge‌نشده محسوب می‌شود. Head کد آزموده‌شده: `083cc3fff0eaf1d8299f946ca501de982497733c`؛ مستندات این مرحله نیز در همین PR به‌روزرسانی شده‌اند.
+- **CI روی Head کد PR #13:** Run `49948815218` با نتیجهٔ Success تکمیل شد؛ تست کامل Python برابر `387 passed in 2.41s` بود. بررسی JavaScript/Manifest و PowerShell نیز موفق شد. پس از به‌روزرسانی وضعیت Review و مستندات، CI برای Head جدید نیز باید بررسی شود.
+- **وضعیت Git:** PR #13 با عنوان `Integrate Telegram Reply Watcher and Igor approval flow` روی شاخهٔ `feature/telegram-reply-watcher-igor-approval`، بر پایهٔ `main` در Commit `ce334048f6938778993a87783a6da41a15d268bf`، از Draft خارج شده و Ready for review است؛ درخواست Review رسمی از `retashop2030-hub` ثبت شده و منتظر نتیجه است؛ PR هنوز Merge نشده است. Head کد آزموده‌شده: `083cc3fff0eaf1d8299f946ca501de982497733c`؛ مستندات این مرحله نیز در همین PR به‌روزرسانی شده‌اند.
 - **مرز اعتبار:** CI، تست‌های واحد/HTTP و بررسی نحوی موفق‌اند؛ اما نصب Native Host روی Windows، بارگذاری نسخهٔ جدید افزونه در Firefox، دریافت واقعی Approval در Popup، کلیک واقعی Igor و بازگشت تصمیم به Ilan هنوز در محیط کاربر End-to-End آزمایش نشده‌اند. Runtime Ilan نیز در این مرحله روشن نشده است.
 - **گام بعدی:** Review رسمی مستقل PR #13؛ سپس تأیید صریح مالک پروژه برای Merge. پس از Merge، همگام‌سازی محلی و آزمون پذیرش دستی Firefox/Relay/Approval؛ فقط بعد از موفقیت آن، Runtime تلگرام به‌صورت کنترل‌شده راه‌اندازی شود.
 
@@ -6358,7 +6358,7 @@ GitHub Actions با Python 3.10 روی Head فعلی PR شمارهٔ ۹ موفق
 **مبنای Git و انتخاب مسیر انتقال:**
 - شاخهٔ قدیمی `feature/telegram-reply-watcher` در مقایسه با `main` دارای ۸۰ Commit جلو و ۱۱۶ Commit عقب بود؛ بنابراین به‌جای Merge کامل، فایل‌های لازم به‌صورت گزینشی روی شاخهٔ جدید مبتنی بر `main` منتقل شدند.
 - PR #13 در مخزن `retashop2020-boop/program` با عنوان `Integrate Telegram Reply Watcher and Igor approval flow` ساخته شد؛ Base برابر Commit `ce334048f6938778993a87783a6da41a15d268bf` و Head ثبت‌شده در این مرحله `083cc3fff0eaf1d8299f946ca501de982497733c` است.
-- PR #13 هنوز Draft و Merge‌نشده است؛ این ثبت به‌معنی Review رسمی یا مجوز Merge نیست.
+- PR #13 از Draft خارج شده و Ready for review است؛ درخواست Review رسمی از `retashop2030-hub` ثبت شده و منتظر نتیجه است. PR هنوز Review نهایی یا Merge نشده و این ثبت مجوز Merge نیست.
 
 **فایل‌ها و رفتارهای منتقل/اصلاح‌شده:**
 - Tower Reply Watcher: `event_queue.py`، `telegram_poller.py`، `native_host.py`، Firefox `background.js`، `content.js`، `manifest.json`، `popup.html`، `popup.js`، Installer و تست‌های Poller/Queue/Native Host منتقل شدند.
