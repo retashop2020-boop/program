@@ -100,10 +100,12 @@ class TelegramBotPoller:
             events.append(event.to_dict())
 
         next_offset = self.queue.commit_poll_batch(updates, events)
-        return {
+        result = {
             "received": len(updates),
             "accepted": len(events),
             "rejected": len(updates) - len(events) - approval_decisions,
-            "approval_decisions": approval_decisions,
             "next_offset": next_offset,
         }
+        if self.approval_command_parser is not None:
+            result["approval_decisions"] = approval_decisions
+        return result
