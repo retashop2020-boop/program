@@ -1,6 +1,3 @@
-import json
-
-from core.approval_broker import ApprovalBroker
 from telegram_infrastructure.events import TelegramEvent
 from tools.telegram_approval_noop_test import (
     TEST_DETAILS,
@@ -30,10 +27,8 @@ class FakePoller:
     def __init__(self, **kwargs):
         self.parser = kwargs["approval_command_parser"]
         self.queue = kwargs["approval_queue"]
-        self.calls = 0
 
     def poll_once(self):
-        self.calls += 1
         request = self.queue.pending_approvals()[0]
         command_text = (
             f"/ilan_reject@IlanForChatBot {request['request_id']} "
