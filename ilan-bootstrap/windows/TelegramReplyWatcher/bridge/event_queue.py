@@ -58,8 +58,34 @@ class EventQueue:
                     status TEXT NOT NULL DEFAULT 'pending',
                     created_at REAL NOT NULL,
                     expires_at REAL NOT NULL,
-                    decided_at REAL
+                    decided_at REAL,
+                    notification_chat_id TEXT,
+                    notification_message_id TEXT
                 )
+            """)
+            columns = {row["name"] for row in db.execute("PRAGMA table_info(approval_requests)")}
+            if "notification_chat_id" not in columns:
+                db.execute("ALTER TABLE approval_requests ADD COLUMN notification_chat_id TEXT")
+            if "notification_message_id" not in columns:
+                db.execute("ALTER TABLE approval_requests ADD COLUMN notification_message_id TEXT")
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS approval_decisions (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    decision_key TEXT NOT NULL UNIQUE,
+                    request_id TEXT NOT NULL,
+                    payload_hash TEXT NOT NULL,
+                    decision TEXT NOT NULL CHECK(decision IN ('approved', 'rejected')),
+                    sender_id TEXT NOT NULL,
+                    chat_id TEXT NOT NULL,
+                    reply_to_message_id TEXT NOT NULL,
+                    created_at REAL NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'pending',
+                    processed_at REAL
+                )
+            """)
+            db.execute("""
+                CREATE INDEX IF NOT EXISTS idx_approval_decisions_status
+                ON approval_decisions(status, id)
             """)
             db.execute("""
                 CREATE INDEX IF NOT EXISTS idx_approval_requests_status
@@ -239,6 +265,142 @@ class EventQueue:
                 ),
             )
         return {"request_id": request_id, "payload_hash": payload_hash}
+
+    def record_approval_notification(
+        self, request_id: str, chat_id: str, message_id: str
+    ) -> bool:
+        with self._connect() as db:
+            cursor = db.execute(
+                """
+                UPDATE approval_requests
+                SET notification_chat_id = ?, notification_message_id = ?
+                WHERE request_id = ? AND status = 'pending'
+                  AND notification_message_id IS NULL
+                """,
+                (str(chat_id), str(message_id), request_id),
+            )
+            return cursor.rowcount == 1
+
+    def enqueue_approval_decision(self, decision: dict[str, Any]) -> bool:
+        required = (
+            "request_id", "payload_hash", "decision", "sender_id",
+            "chat_id", "reply_to_message_id", "message_id",
+        )
+        if any(not decision.get(key) for key in required):
+            return False
+        if decision["decision"] not in {"approved", "rejected"}:
+            return False
+        db = self._connect()
+        try:
+            db.execute("BEGIN IMMEDIATE")
+            request = db.execute(
+                """
+                SELECT payload_hash, status, expires_at,
+                       notification_chat_id, notification_message_id
+                FROM approval_requests WHERE request_id = ?
+                """,
+                (str(decision["request_id"]),),
+            ).fetchone()
+            now = time.time()
+            if (
+                request is None
+                or request["status"] != "pending"
+                or request["expires_at"] <= now
+                or request["payload_hash"] != str(decision["payload_hash"])
+                or request["notification_chat_id"] != str(decision["chat_id"])
+                or request["notification_message_id"] != str(decision["reply_to_message_id"])
+            ):
+                if request is not None and request["status"] == "pending" and request["expires_at"] <= now:
+                    db.execute(
+                        "UPDATE approval_requests SET status = 'expired' WHERE request_id = ? AND status = 'pending'",
+                        (str(decision["request_id"]),),
+                    )
+                db.commit()
+                return False
+            cursor = db.execute(
+                """
+                INSERT OR IGNORE INTO approval_decisions
+                (decision_key, request_id, payload_hash, decision, sender_id,
+                 chat_id, reply_to_message_id, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    f"{decision['chat_id']}:{decision['message_id']}",
+                    str(decision["request_id"]), str(decision["payload_hash"]),
+                    decision["decision"], str(decision["sender_id"]),
+                    str(decision["chat_id"]), str(decision["reply_to_message_id"]),
+                    now,
+                ),
+            )
+            db.commit()
+            return cursor.rowcount == 1
+        except Exception:
+            db.rollback()
+            raise
+        finally:
+            db.close()
+
+    def process_pending_approval_decisions(self) -> dict[str, int]:
+        db = self._connect()
+        accepted = rejected = ignored = 0
+        try:
+            db.execute("BEGIN IMMEDIATE")
+            now = time.time()
+            rows = db.execute(
+                "SELECT * FROM approval_decisions WHERE status = 'pending' ORDER BY id"
+            ).fetchall()
+            for item in rows:
+                request = db.execute(
+                    """
+                    SELECT payload_hash, status, expires_at
+                    FROM approval_requests WHERE request_id = ?
+                    """,
+                    (item["request_id"],),
+                ).fetchone()
+                applied = False
+                if (
+                    request is not None
+                    and request["status"] == "pending"
+                    and request["expires_at"] > now
+                    and request["payload_hash"] == item["payload_hash"]
+                ):
+                    cursor = db.execute(
+                        """
+                        UPDATE approval_requests SET status = ?, decided_at = ?
+                        WHERE request_id = ? AND payload_hash = ?
+                          AND status = 'pending' AND expires_at > ?
+                        """,
+                        (
+                            item["decision"], now, item["request_id"],
+                            item["payload_hash"], now,
+                        ),
+                    )
+                    applied = cursor.rowcount == 1
+                elif request is not None and request["status"] == "pending" and request["expires_at"] <= now:
+                    db.execute(
+                        "UPDATE approval_requests SET status = 'expired' WHERE request_id = ? AND status = 'pending'",
+                        (item["request_id"],),
+                    )
+                db.execute(
+                    """
+                    UPDATE approval_decisions SET status = ?, processed_at = ?
+                    WHERE id = ? AND status = 'pending'
+                    """,
+                    ("accepted" if applied else "ignored", now, item["id"]),
+                )
+                if applied:
+                    accepted += 1
+                elif request is not None and request["status"] == "pending":
+                    rejected += 1
+                else:
+                    ignored += 1
+            db.commit()
+            return {"accepted": accepted, "rejected": rejected, "ignored": ignored}
+        except Exception:
+            db.rollback()
+            raise
+        finally:
+            db.close()
 
     def pending_approvals(self, limit: int = 10) -> list[dict[str, Any]]:
         now = time.time()
