@@ -36,8 +36,8 @@ class TelegramRuntime:
             raise ValueError("Telegram bot token is required")
         if not relay_url:
             raise ValueError("Relay URL is required")
-        if not relay_token:
-            raise ValueError("Relay token is required")
+        if not relay_token and relay_ready is None:
+            raise ValueError("Relay token is required when no readiness callback is provided")
 
         self.queue = TelegramEventQueue(database)
         adapter = TelegramUpdateAdapter(
