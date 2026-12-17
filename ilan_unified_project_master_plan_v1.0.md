@@ -39,8 +39,8 @@
 
 ### ترتیب اصلاحات لازم
 
-1. **انجام شد בקוד:** شناسهٔ پیام اصلی Igor Bot از TelegramEvent به mission context و سپس ApprovalBroker منتقل می‌شود.
-2. **انجام شد בקود:** notifier همهٔ پیام‌های Approval را به پیام اصلی Reply می‌کند و شناسهٔ prompt نهایی را جداگانه برای اعتبارسنجی تصمیم نگه می‌دارد.
+1. **انجام‌شده در کد:** شناسهٔ پیام اصلی Igor Bot از TelegramEvent به mission context و سپس ApprovalBroker منتقل می‌شود.
+2. **انجام‌شده در کد:** notifier همهٔ پیام‌های Approval را به پیام اصلی Reply می‌کند و شناسهٔ prompt نهایی را جداگانه برای اعتبارسنجی تصمیم نگه می‌دارد.
 3. مسیر موجود Tower Reply Watcher و Firefox Trigger، پیام Ilan Bot را پس از threaded شدن کشف و marker آن را به ChatGPT می‌رساند؛ نیازمند تست زندهٔ کنترل‌شده است و به فعال بودن Tower intake و Trigger delivery وابسته است.
 4. **باقی‌مانده:** پاسخ ChatGPT باید به‌صورت امن از پاسخ مدل توسط افزونه تشخیص داده شود، با request_id/hash به Native Host برسد و به‌صورت Telegram Reply به همان prompt نهایی Ilan Bot در گروه ارسال شود.
 5. تصمیم کاربر از افزونه باید مستقل و همیشگی بماند. SQLite باید منبع/هویت ChatGPT و user و تاریخچهٔ تصمیم‌های بعدی/متعارض را ثبت کند؛ اولین تصمیم معتبر باید اتمیک تعیین‌کننده باشد.
