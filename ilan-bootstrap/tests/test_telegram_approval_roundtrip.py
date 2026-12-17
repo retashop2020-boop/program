@@ -67,7 +67,7 @@ def test_telegram_notification_contains_bound_decision_commands():
     def transport(url, data, timeout):
         captured.update(url=url, params=parse_qs(data.decode()), timeout=timeout)
         captured.setdefault("messages", []).append(parse_qs(data.decode()))
-        return json.dumps({"ok": True, "result": {"message_id": 900}}).encode()
+        return json.dumps({"ok": True, "result": {"message_id": 899 + len(captured["messages"])}}).encode()
 
     notifier = TelegramApprovalNotifier(
         token="test-token",
@@ -85,12 +85,12 @@ def test_telegram_notification_contains_bound_decision_commands():
         "origin_chat_id": CHAT_ID,
         "origin_message_id": "899",
     })
-    assert notice == {"chat_id": CHAT_ID, "message_id": "900"}
+    assert notice == {"chat_id": CHAT_ID, "message_id": "902"}
     message = captured["params"]["text"][0]
     assert f"/ilan_approve@IlanForChatBot {REQUEST_ID} {PAYLOAD_HASH}" in message
     assert f"/ilan_reject@IlanForChatBot {REQUEST_ID} {PAYLOAD_HASH}" in message
     assert captured["timeout"] == 10
-    assert all(item["reply_to_message_id"] == ["899"] for item in captured["messages"])
+    assert [item["reply_to_message_id"] for item in captured["messages"]] == [["899"], ["900"], ["901"]]
     assert len(captured["messages"]) == 3
     assert captured["url"].endswith("/sendMessage")
 
