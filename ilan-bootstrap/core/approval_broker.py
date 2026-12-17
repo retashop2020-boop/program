@@ -5,7 +5,7 @@ import uuid
 
 
 class ApprovalBroker:
-    """Wait for an explicit, request-bound decision from the Firefox extension."""
+    """Wait for an explicit, request-bound Igor or user decision."""
 
     def __init__(self, queue, timeout_seconds: int = 300, poll_interval: float = 0.25):
         if not isinstance(timeout_seconds, int) or isinstance(timeout_seconds, bool) or timeout_seconds <= 0:
