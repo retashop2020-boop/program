@@ -6,7 +6,7 @@ import os
 import time
 from pathlib import Path
 from urllib.parse import urlencode
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
 
 from .event_queue import EventQueue
 
@@ -67,6 +67,41 @@ class TelegramReplyPoller:
             raise RuntimeError(payload.get("description", "Telegram API error"))
         return payload.get("result", [])
 
+    def _send_message(self, chat_id: str, reply_to_message_id: str, text: str) -> str:
+        data = urlencode({
+            "chat_id": chat_id,
+            "reply_to_message_id": reply_to_message_id,
+            "text": text,
+            "disable_web_page_preview": "true",
+        }).encode("utf-8")
+        request = Request(
+            f"{API_ROOT}/bot{self.token}/sendMessage",
+            data=data,
+            headers={"Content-Type": "application/x-www-form-urlencoded"},
+            method="POST",
+        )
+        with urlopen(request, timeout=10) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+        if not isinstance(payload, dict) or payload.get("ok") is not True:
+            raise RuntimeError("Telegram approval reply could not be sent")
+        message = payload.get("result")
+        if not isinstance(message, dict) or message.get("message_id") is None:
+            raise RuntimeError("Telegram approval reply returned no message ID")
+        return str(message["message_id"])
+
+    def flush_outbox(self) -> int:
+        sent = 0
+        for item in self.queue.pending_telegram_outbox():
+            try:
+                message_id = self._send_message(
+                    item["chat_id"], item["reply_to_message_id"], item["text"]
+                )
+                if self.queue.mark_telegram_outbox_sent(item["outbox_key"], message_id):
+                    sent += 1
+            except Exception as exc:
+                LOG.error("Telegram approval reply delivery failed (%s)", type(exc).__name__)
+        return sent
+
     def process_updates(self, updates: list[dict]) -> int:
         events = []
         for update in updates:
@@ -100,6 +135,7 @@ class TelegramReplyPoller:
         while True:
             try:
                 self.poll_once()
+                self.flush_outbox()
             except Exception as exc:
                 LOG.error("Telegram polling failed (%s); retrying", type(exc).__name__)
                 time.sleep(retry_delay)
