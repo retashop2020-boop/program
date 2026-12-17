@@ -25,26 +25,29 @@ from tools.apply_patch import register_apply_patch
 from telegram_infrastructure import TelegramRuntime
 
 
-
+_CONSOLE_LOCK = threading.RLock()
 
 
 def request_authorization(operation):
-    print("\nدرخواست مجوز مدیریتی برای:")
-    print(operation)
-    answer = input("اجازه می‌دهید؟ [y/N]: ").strip().lower()
+    with _CONSOLE_LOCK:
+        print("\nدرخواست مجوز مدیریتی برای:")
+        print(operation)
+        answer = input("اجازه می‌دهید؟ [y/N]: ").strip().lower()
     return answer in {"y", "yes"}
 
 def request_patch_approval(preview):
-    print("\nپیش‌نمایش تغییرات:")
-    print(f"File: {preview['path']}")
-    print(preview["diff"])
+    with _CONSOLE_LOCK:
+        print("\nپیش‌نمایش تغییرات:")
+        print(f"File: {preview['path']}")
+        print(preview["diff"])
 
-    answer = input("Apply this patch? [y/N]: ").strip().lower()
+        answer = input("Apply this patch? [y/N]: ").strip().lower()
     return answer in {"y", "yes"}
 
 
 def read_user_message(input_adapter, message_processor):
-    raw_message = input_adapter.read_message()
+    with _CONSOLE_LOCK:
+        raw_message = input_adapter.read_message()
 
     if raw_message is None:
         return None
