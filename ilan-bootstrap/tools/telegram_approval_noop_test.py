@@ -19,10 +19,11 @@ TEST_TOOL_NAME = "approval_transport_test"
 TEST_MISSION_PREFIX = "telegram-noop-transport-"
 TEST_DETAILS = {
     "operation": "NO-OP approval transport verification",
-    "effects": "none",
-    "files_changed": False,
-    "commands_executed": False,
+    "scope": "transport only; no project files or operational commands",
+    "project_files_changed": False,
+    "operational_commands_executed": False,
     "runtime_started": False,
+    "persistent_effects": "approval and inbound-event records in SQLite queues only",
 }
 
 
