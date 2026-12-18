@@ -6614,7 +6614,7 @@ PR شمارهٔ ۱۵ پس از پیاده‌سازی، تست خودکار، Rev
 
 **وضعیت انتشار و مرز اجرا:**
 - اصلاحات روی شاخهٔ PR #18 ثبت شده‌اند؛ PR باز و Draft باقی می‌ماند و Merge انجام نشده است.
-- CI پس از آخرین Commit در حال اجراست؛ تا ثبت نتیجهٔ نهایی Success، این اصلاحات تأییدشده تلقی نمی‌شوند.
+- CI Run `50267295575` روی Head نهایی `33579ffe3ee4306a226d75ab4aacc1d0976e51fd` با وضعیت Success تکمیل شد؛ هر دو Job مربوط به `pytest` و `windows-powershell-syntax` موفق شدند.
 - checkout محلی هنوز روی main قبلی است و Sync انجام نشده؛ دو پوشهٔ untracked به نام‌های release-staging/ و release-staging-direct/ باید حفظ شوند.
 - هیچ Runtime، Worker یا ابزار عملیاتی فعال نشده است. Tower intake و Trigger delivery فقط در محدودهٔ آزمون NO-OP که کاربر پیش‌تر مجاز کرده بود روشن شده‌اند؛ هیچ آزمون زندهٔ جدیدی در این اصلاحات اجرا نشده است.
 - پس از CI موفق، گام بعدی Sync کنترل‌شدهٔ شاخهٔ PR به checkout محلی با حفظ stagingها، Refresh Native Host و Reload افزونهٔ موجود است؛ سپس فقط آزمون NO-OP کنترل‌شده انجام می‌شود. Merge یا فعال‌سازی Runtime/Worker نیازمند تأیید مستقل است.
