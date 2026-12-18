@@ -5,7 +5,7 @@ This is the Windows/Firefox side channel for Tower reply events and explicit Igo
 ## Existing reply-trigger path
 
 - The Windows bridge polls the configured Tower group and stores only matching reply-event metadata; message text is not copied into the trigger queue.
-- SQLite commits matching events and Telegram's next update offset atomically, deduplicates by chat/message ID, and leases events until the extension confirms delivery.
+- SQLite commits matching events and Telegram's next update offset atomically, deduplicates by chat/message ID, and leases events until ChatGPT has completed an assistant response to the exact trigger.
 - The Native Messaging Host exposes the durable queue to the Firefox extension.
 - The extension sends the compact `[ILAN_TELEGRAM_REPLY_EVENT v1]` marker to the active ChatGPT conversation. It does not send Telegram messages on Ilan's behalf.
 - The watcher captures replies to the configured Igor bot and stores only matching reply metadata; approval-header echoes are filtered so they cannot create a duplicate trigger.
