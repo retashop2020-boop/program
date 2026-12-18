@@ -429,6 +429,19 @@ class EventQueue:
             )
             return cursor.rowcount == 1
 
+    def clear_approval_header(self, request_id: str) -> bool:
+        with self._connect() as db:
+            cursor = db.execute(
+                """
+                UPDATE approval_requests
+                SET notification_header_message_id = NULL
+                WHERE request_id = ? AND status = 'pending'
+                  AND notification_message_id IS NULL
+                """,
+                (request_id,),
+            )
+            return cursor.rowcount == 1
+
     def get_approval_packet_for_event(
         self, chat_id: str, origin_message_id: str, header_message_id: str
     ) -> dict[str, Any] | None:
