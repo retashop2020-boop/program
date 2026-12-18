@@ -35,9 +35,23 @@ function makeTrigger(payload) {
   if (payload.sender_id) fields.push("sender_id=" + payload.sender_id);
   if (payload.approval_packet) {
     if (transportOnly) {
+      const transportPacket = {
+        schema_version: payload.approval_packet.schema_version,
+        transport_only: true,
+        request_status: payload.approval_packet.request_status,
+        request_id: payload.approval_packet.request_id,
+        payload_hash: payload.approval_packet.payload_hash,
+        expires_at: payload.approval_packet.expires_at,
+        origin: payload.approval_packet.origin,
+        telegram: payload.approval_packet.telegram
+      };
       fields.push(
-        "This is a transport-only NO-OP verification packet.",
-        "Verify the request_id, payload_hash, and origin. If Telegram bindings are still pending, report that state instead of treating it as a malformed packet.",
+        "[ILAN_TRANSPORT_PACKET v1]",
+        JSON.stringify(transportPacket, null, 2),
+        "This is a transport-only NO-OP verification packet, not an authorization.",
+        "Verify that request_id and payload_hash are present and well-formed, and that origin matches the Telegram event metadata.",
+        "Report the exact request_id, payload_hash, origin, request_status, and Telegram binding state.",
+        "If Telegram bindings are pending, report that state instead of treating it as malformed.",
         "Report receipt and structural validation only. Do not approve or reject the request.",
         "Do not emit an ILAN_APPROVAL_DECISION marker or any Telegram approval command."
       );
