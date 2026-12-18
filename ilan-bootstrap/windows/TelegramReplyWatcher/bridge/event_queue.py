@@ -51,6 +51,16 @@ class EventQueue:
                 )
             """)
             db.execute("""
+                CREATE TABLE IF NOT EXISTS approval_delivery_receipts (
+                    request_id TEXT NOT NULL,
+                    destination TEXT NOT NULL,
+                    outcome TEXT NOT NULL,
+                    detail TEXT,
+                    created_at REAL NOT NULL,
+                    PRIMARY KEY(request_id, destination)
+                )
+            """)
+            db.execute("""
                 CREATE TABLE IF NOT EXISTS watcher_state (
                     key TEXT PRIMARY KEY,
                     value TEXT NOT NULL
@@ -129,6 +139,16 @@ class EventQueue:
                 ON telegram_outbox(status, id)
             """)
             db.execute("""
+                CREATE TABLE IF NOT EXISTS chatgpt_approval_decisions (
+                    request_id TEXT PRIMARY KEY,
+                    payload_hash TEXT NOT NULL,
+                    decision TEXT NOT NULL CHECK(decision IN ('approved', 'rejected')),
+                    status TEXT NOT NULL DEFAULT 'pending',
+                    created_at REAL NOT NULL,
+                    processed_at REAL
+                )
+            """)
+            db.execute("""
                 CREATE INDEX IF NOT EXISTS idx_approval_requests_status
                 ON approval_requests(status, expires_at, created_at)
             """)
@@ -158,11 +178,20 @@ class EventQueue:
                 or request["status"] != "pending"
                 or request["expires_at"] <= now
                 or request["payload_hash"] != payload_hash
-                or not request["notification_chat_id"]
-                or not request["notification_message_id"]
             ):
                 db.commit()
                 return False
+            if not request["notification_chat_id"] or not request["notification_message_id"]:
+                cursor = db.execute(
+                    """
+                    INSERT OR IGNORE INTO chatgpt_approval_decisions
+                    (request_id, payload_hash, decision, status, created_at)
+                    VALUES (?, ?, ?, 'pending', ?)
+                    """,
+                    (request_id, payload_hash, decision, now),
+                )
+                db.commit()
+                return cursor.rowcount == 1
             command = (
                 f"/ilan_approve@{ilan_bot_username} {request_id} {payload_hash}"
                 if decision == "approved"
@@ -341,14 +370,14 @@ class EventQueue:
         self, event_id: int, lease_token: str,
         outcome: str | None = None, detail: str | None = None,
     ) -> bool:
-        if outcome != "chat_message_observed":
+        if outcome != "assistant_response_observed":
             return False
         db = self._connect()
         try:
             db.execute("BEGIN IMMEDIATE")
             row = db.execute(
                 """
-                SELECT event_key FROM events
+                SELECT event_key, payload FROM events
                 WHERE id = ? AND status = 'leased' AND lease_token = ?
                 """,
                 (event_id, lease_token),
@@ -356,13 +385,25 @@ class EventQueue:
             if row is None:
                 db.commit()
                 return False
+            now = time.time()
             db.execute(
                 """
                 INSERT INTO delivery_receipts(event_key, outcome, detail, created_at)
                 VALUES (?, ?, ?, ?)
                 """,
-                (row["event_key"], outcome, str(detail or "")[:500], time.time()),
+                (row["event_key"], outcome, str(detail or "")[:500], now),
             )
+            payload = json.loads(row["payload"])
+            packet = payload.get("approval_packet")
+            if isinstance(packet, dict) and packet.get("request_id"):
+                db.execute(
+                    """
+                    INSERT OR IGNORE INTO approval_delivery_receipts
+                    (request_id, destination, outcome, detail, created_at)
+                    VALUES (?, 'chatgpt', ?, ?, ?)
+                    """,
+                    (packet["request_id"], outcome, str(detail or "")[:500], now),
+                )
             db.execute(
                 "DELETE FROM events WHERE id = ? AND status = 'leased' AND lease_token = ?",
                 (event_id, lease_token),
@@ -447,7 +488,10 @@ class EventQueue:
         self, request_id: str, chat_id: str, message_id: str,
         header_message_id: str | None = None,
     ) -> bool:
-        with self._connect() as db:
+        db = self._connect()
+        try:
+            db.execute("BEGIN IMMEDIATE")
+            now = time.time()
             cursor = db.execute(
                 """
                 UPDATE approval_requests
@@ -462,7 +506,67 @@ class EventQueue:
                     request_id,
                 ),
             )
+            if cursor.rowcount == 1:
+                pending = db.execute(
+                    """
+                    SELECT payload_hash, decision FROM chatgpt_approval_decisions
+                    WHERE request_id = ? AND status = 'pending'
+                    """,
+                    (request_id,),
+                ).fetchone()
+                request = db.execute(
+                    """
+                    SELECT status, expires_at, payload_hash
+                    FROM approval_requests WHERE request_id = ?
+                    """,
+                    (request_id,),
+                ).fetchone()
+                if pending is not None and request is not None:
+                    if (
+                        request["status"] == "pending"
+                        and request["expires_at"] > now
+                        and request["payload_hash"] == pending["payload_hash"]
+                    ):
+                        command = (
+                            f"/ilan_approve@IlanForChatBot {request_id} {pending['payload_hash']}"
+                            if pending["decision"] == "approved"
+                            else f"/ilan_reject@IlanForChatBot {request_id} {pending['payload_hash']}"
+                        )
+                        db.execute(
+                            """
+                            INSERT OR IGNORE INTO telegram_outbox
+                            (outbox_key, chat_id, reply_to_message_id, text, created_at)
+                            VALUES (?, ?, ?, ?, ?)
+                            """,
+                            (
+                                f"chatgpt-approval:{request_id}:{pending['payload_hash']}",
+                                str(chat_id), str(message_id), command, now,
+                            ),
+                        )
+                        db.execute(
+                            """
+                            UPDATE chatgpt_approval_decisions
+                            SET status = 'queued', processed_at = ?
+                            WHERE request_id = ? AND status = 'pending'
+                            """,
+                            (now, request_id),
+                        )
+                    else:
+                        db.execute(
+                            """
+                            UPDATE chatgpt_approval_decisions
+                            SET status = 'ignored', processed_at = ?
+                            WHERE request_id = ? AND status = 'pending'
+                            """,
+                            (now, request_id),
+                        )
+            db.commit()
             return cursor.rowcount == 1
+        except Exception:
+            db.rollback()
+            raise
+        finally:
+            db.close()
 
     def clear_approval_header(self, request_id: str) -> bool:
         with self._connect() as db:
@@ -480,7 +584,6 @@ class EventQueue:
     def get_approval_packet_for_event(
         self, chat_id: str, origin_message_id: str, header_message_id: str
     ) -> dict[str, Any] | None:
-        now = time.time()
         with self._connect() as db:
             rows = db.execute(
                 """
@@ -490,7 +593,7 @@ class EventQueue:
                        status
                 FROM approval_requests
                 WHERE (
-                    (status = 'pending' AND expires_at > ?)
+                    status IN ('pending', 'expired', 'approved', 'rejected')
                     OR tool_name = 'approval_transport_test'
                 )
                   AND notification_chat_id = ? AND origin_chat_id = ?
@@ -499,7 +602,7 @@ class EventQueue:
                 LIMIT 2
                 """,
                 (
-                    now, str(chat_id), str(chat_id), str(origin_message_id),
+                    str(chat_id), str(chat_id), str(origin_message_id),
                     str(header_message_id),
                 ),
             ).fetchall()
@@ -547,10 +650,91 @@ class EventQueue:
             },
         }
 
+    def enqueue_approval_request_event(self, request_id: str) -> bool:
+        """Queue the complete approval packet for ChatGPT as soon as the request exists."""
+        with self._connect() as db:
+            row = db.execute(
+                """
+                SELECT request_id, mission_id, tool_name, details, payload_hash,
+                       status, expires_at, origin_chat_id, origin_message_id,
+                       notification_chat_id, notification_header_message_id,
+                       notification_message_id
+                FROM approval_requests WHERE request_id = ?
+                """,
+                (request_id,),
+            ).fetchone()
+            if row is None or not row["origin_chat_id"] or not row["origin_message_id"]:
+                return False
+            details = json.loads(row["details"])
+            packet = {
+                "schema_version": 1,
+                "transport_only": row["tool_name"] == "approval_transport_test",
+                "request_status": row["status"],
+                "request_id": row["request_id"],
+                "mission_id": row["mission_id"],
+                "tool_name": row["tool_name"],
+                "details": details,
+                "payload_hash": row["payload_hash"],
+                "expires_at": row["expires_at"],
+                "origin": {
+                    "chat_id": str(row["origin_chat_id"]),
+                    "message_id": str(row["origin_message_id"]),
+                },
+                "telegram": {
+                    "chat_id": row["notification_chat_id"],
+                    "header_message_id": row["notification_header_message_id"],
+                    "final_prompt_message_id": row["notification_message_id"],
+                    "bindings_pending": not bool(row["notification_message_id"]),
+                },
+            }
+            payload = {
+                "schema_version": 1,
+                "event": "telegram_reply",
+                "chat_id": str(row["origin_chat_id"]),
+                "message_id": str(request_id),
+                "original_message_id": str(row["origin_message_id"]),
+                "approval_candidate": True,
+                "approval_packet": packet,
+            }
+            key = f"approval:{request_id}"
+            cursor = db.execute(
+                """
+                INSERT OR IGNORE INTO events
+                (event_key, chat_id, message_id, payload, created_at)
+                VALUES (?, ?, ?, ?, ?)
+                """,
+                (
+                    key, str(row["origin_chat_id"]), str(request_id),
+                    json.dumps(payload, ensure_ascii=False), time.time(),
+                ),
+            )
+            exists = db.execute(
+                "SELECT 1 FROM events WHERE event_key = ?", (key,)
+            ).fetchone()
+            return cursor.rowcount == 1 or exists is not None
+
+    def record_approval_delivery_receipt(
+        self, request_id: str, destination: str, outcome: str, detail: str = ""
+    ) -> bool:
+        if destination not in {"chatgpt", "extension"}:
+            return False
+        if outcome not in {"assistant_response_observed", "extension_displayed"}:
+            return False
+        with self._connect() as db:
+            cursor = db.execute(
+                """
+                INSERT OR IGNORE INTO approval_delivery_receipts
+                (request_id, destination, outcome, detail, created_at)
+                VALUES (?, ?, ?, ?, ?)
+                """,
+                (request_id, destination, outcome, str(detail)[:500], time.time()),
+            )
+            return cursor.rowcount == 1
+
     def enqueue_approval_packet_event(
         self, chat_id: str, origin_message_id: str, header_message_id: str
     ) -> bool:
-        """Queue a packet trigger directly after its Telegram bindings are complete."""
+        """Legacy lookup for approval headers created before immediate packet delivery."""
         packet = self.get_approval_packet_for_event(
             chat_id, origin_message_id, header_message_id
         )
@@ -566,6 +750,7 @@ class EventQueue:
                 "message_id": str(header_message_id),
                 "original_message_id": str(origin_message_id),
                 "approval_candidate": True,
+                "approval_packet": packet,
             },
         )
 
@@ -729,12 +914,13 @@ class EventQueue:
             rows = db.execute(
                 """
                 SELECT request_id, mission_id, tool_name, details, payload_hash,
-                       created_at, expires_at, origin_chat_id, origin_message_id
+                       status, created_at, expires_at, origin_chat_id, origin_message_id
                 FROM approval_requests
-                WHERE status = 'pending' AND expires_at > ?
-                ORDER BY created_at LIMIT ?
+                WHERE status IN ('pending', 'expired')
+                ORDER BY CASE status WHEN 'pending' THEN 0 ELSE 1 END, created_at DESC
+                LIMIT ?
                 """,
-                (now, limit),
+                (limit,),
             ).fetchall()
         return [
             {
@@ -743,6 +929,7 @@ class EventQueue:
                 "tool_name": row["tool_name"],
                 "details": json.loads(row["details"]),
                 "payload_hash": row["payload_hash"],
+                "status": row["status"],
                 "created_at": row["created_at"],
                 "expires_at": row["expires_at"],
                 "origin_chat_id": row["origin_chat_id"],
