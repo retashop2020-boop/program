@@ -49,6 +49,7 @@ function makeTrigger(payload) {
       "It contains the mission, exact tool arguments, payload digest, Igor origin, expiry, and current Telegram binding state.",
       "Verify that request_id and payload_hash are well-formed and that the exact tool and arguments are within the authorized tool policy.",
       "If Telegram bindings are pending, you may still inspect and decide the request; any decision is durably held until the final Telegram prompt is bound.",
+      "If request_status is not pending, report its current status and do not issue another approval decision.",
       "Use the connected Telegram reader to cross-check header and final prompt IDs when available; never infer approval from message wording.",
       "If the packet is missing, inconsistent, expired, or outside the allowed scope, do not approve.",
       "When you have made an allowed decision, append exactly one final line in this format:",
