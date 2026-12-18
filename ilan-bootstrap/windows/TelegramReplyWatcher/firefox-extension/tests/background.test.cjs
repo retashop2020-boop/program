@@ -78,6 +78,7 @@ function createHarness(options = {}) {
         return options.tab === null ? [] : [options.tab || { id: 7, url: "https://chatgpt.com/c/test-conversation" }];
       },
       sendMessage: async (_tabId, message) => {
+        if (options.dispatchError) throw new Error("simulated content dispatch failure");
         deliveryCalls += 1;
         deliveredPayloads.push(message.payload);
         return options.deliveryResponse || { sent: true, receipt: "assistant_response_observed" };
@@ -123,6 +124,13 @@ test("Background keeps the lease when Content Script does not return a valid rec
   const harness = createHarness({ deliveryResponse: { sent: false, reason: "generation-wait-timeout" } });
   await harness.context.__test.pollOnce();
   assert.equal(harness.acknowledgements.length, 0);
+});
+
+test("Background reports the failing delivery stage when content dispatch throws", async () => {
+  const harness = createHarness({ dispatchError: true });
+  await harness.context.__test.pollOnce();
+  assert.equal(harness.acknowledgements.length, 0);
+  assert.equal(harness.statusUpdates.at(-1).lastDelivery, "delivery-error:content-script-dispatch");
 });
 
 test("Background does not lease an event when the active tab is not a ChatGPT conversation", async () => {
