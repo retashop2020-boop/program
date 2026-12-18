@@ -45,7 +45,8 @@ function makeTrigger(payload) {
   } else {
     fields.push(
       "This is a generic Telegram reply, not a bound Ilan approval packet.",
-      "You may inspect and discuss the message, but do not emit an ILAN_APPROVAL_DECISION marker."
+      "Inspect this exact Telegram message using the connected Telegram reader when needed and respond appropriately.",
+      "This generic trigger cannot authorize an operation; do not emit an ILAN_APPROVAL_DECISION marker."
     );
   }
   return fields.join("\n");
