@@ -57,6 +57,11 @@ class ApprovalBroker:
                     notice.get("header_message_id"),
                 ):
                     raise RuntimeError("Approval notification could not be bound to the pending request")
+                if created.get("origin_chat_id") and not self.queue.enqueue_approval_packet_event(
+                    notice["chat_id"], created["origin_message_id"],
+                    notice["header_message_id"],
+                ):
+                    raise RuntimeError("Bound approval packet could not be queued for ChatGPT delivery")
             except Exception as exc:
                 self.queue.clear_approval_header(request_id)
                 print(f"Telegram approval notification unavailable: {type(exc).__name__}. Firefox approval remains available.")
