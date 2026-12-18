@@ -156,13 +156,13 @@ test("transport-only triggers include request identity, digest, origin, and bind
   });
   assert.equal(first.sent, true);
   const firstText = firstHarness.userMessages[0].innerText;
-  assert.match(firstText, /\\[ILAN_TRANSPORT_PACKET v1\\]/);
+  assert.equal(firstText.includes("[ILAN_TRANSPORT_PACKET v1]"), true);
   assert.match(firstText, new RegExp(firstPacket.request_id));
   assert.match(firstText, new RegExp(firstPacket.payload_hash));
   assert.match(firstText, /"message_id": "284"/);
   assert.match(firstText, /"final_prompt_message_id": "287"/);
   assert.match(firstText, /Do not emit an ILAN_APPROVAL_DECISION marker/);
-  assert.doesNotMatch(firstText, /\\[ILAN_APPROVAL_PACKET v1\\]/);
+  assert.equal(firstText.includes("[ILAN_APPROVAL_PACKET v1]"), false);
 
   const secondHarness = loadContentScript({ composerIdle: true });
   const secondPacket = { ...firstPacket, request_id: "c".repeat(32), payload_hash: "d".repeat(64) };
