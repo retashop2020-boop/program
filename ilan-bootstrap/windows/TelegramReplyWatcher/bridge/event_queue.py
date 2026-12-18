@@ -506,6 +506,28 @@ class EventQueue:
             },
         }
 
+    def enqueue_approval_packet_event(
+        self, chat_id: str, origin_message_id: str, header_message_id: str
+    ) -> bool:
+        """Queue a packet trigger directly after its Telegram bindings are complete."""
+        packet = self.get_approval_packet_for_event(
+            chat_id, origin_message_id, header_message_id
+        )
+        if not packet or packet.get("status") == "pending":
+            return False
+        return self.enqueue(
+            chat_id,
+            header_message_id,
+            {
+                "schema_version": 1,
+                "event": "telegram_reply",
+                "chat_id": str(chat_id),
+                "message_id": str(header_message_id),
+                "original_message_id": str(origin_message_id),
+                "approval_candidate": True,
+            },
+        )
+
     def enqueue_approval_decision(self, decision: dict[str, Any]) -> bool:
         required = (
             "request_id", "payload_hash", "decision", "sender_id",
