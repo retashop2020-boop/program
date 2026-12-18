@@ -206,14 +206,20 @@ async function pollOnce() {
     });
     if (response && response.sent === true
       && response.receipt === "assistant_response_observed") {
-      await sendNative({
+      const ackResult = await sendNative({
         command: "ack",
         id: result.event.id,
         lease_token: result.event.lease_token,
         outcome: "assistant_response_observed",
         detail: "Assistant response observed after the exact Trigger in the active conversation"
       });
-      lastDelivery = "delivered-confirmed";
+      if (ackResult && ackResult.ok === true) {
+        lastDelivery = "delivered-confirmed";
+      } else {
+        // The assistant response is visible, but the durable queue ACK was rejected.
+        // Keep the event leased; never report delivery as confirmed without queue deletion.
+        lastDelivery = "ack-rejected";
+      }
     } else {
       // Keep the event leased after a failed UI dispatch. Immediate NACK
       // caused the same trigger to be inserted again on every poll cycle.
@@ -230,7 +236,8 @@ async function pollOnce() {
       lastDelivery === "delivery-error" ? 3000
         : lastDelivery === "approval-packet-waiting" ? 1500
           : lastDelivery === "approval-packet-unavailable"
-          || lastDelivery === "assistant-response-pending" ? 61000 : 800
+          || lastDelivery === "assistant-response-pending"
+          || lastDelivery === "ack-rejected" ? 61000 : 800
     );
   }
 }

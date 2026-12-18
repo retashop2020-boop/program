@@ -9,6 +9,7 @@ function createHarness(options = {}) {
   const nativeRequests = [];
   const acknowledgements = [];
   const deliveredPayloads = [];
+  const statusUpdates = [];
   const portListeners = new Set();
   let enabled = options.enabled !== false;
   let tabQueryCount = 0;
@@ -28,6 +29,7 @@ function createHarness(options = {}) {
       nativeRequests.push(message);
       let response = { ok: true };
       if (message.command === "pending_approvals") response = { ok: true, approvals: [] };
+      if (message.command === "ack" && options.ackResponse) response = options.ackResponse;
       if (message.command === "lease_next") {
         response = { ok: true, event };
         if (options.afterLease) options.afterLease({ setEnabled: value => { enabled = value; } });
@@ -51,7 +53,7 @@ function createHarness(options = {}) {
     },
     runtime: {
       connectNative: () => port,
-      sendMessage: async () => {},
+      sendMessage: async message => { if (message.type === "watcher-status") statusUpdates.push(message); },
       onMessage: { addListener: fn => { runtimeListener = fn; } },
       onStartup: { addListener() {} },
       onInstalled: { addListener() {} }
@@ -83,7 +85,7 @@ function createHarness(options = {}) {
     context
   );
   return {
-    context, nativeRequests, acknowledgements, deliveredPayloads,
+    context, nativeRequests, acknowledgements, deliveredPayloads, statusUpdates,
     get deliveryCalls() { return deliveryCalls; },
     getRuntimeListener: () => runtimeListener
   };
@@ -96,6 +98,15 @@ test("Background ACKs a leased event only after an assistant response receipt", 
   assert.equal(harness.acknowledgements[0].command, "ack");
   assert.equal(harness.acknowledgements[0].outcome, "assistant_response_observed");
   assert.equal(harness.acknowledgements[0].lease_token, "lease-41");
+});
+
+
+test("Background does not report delivery confirmed when Native Host rejects the ACK", async () => {
+  const harness = createHarness({ ackResponse: { ok: false } });
+  await harness.context.__test.pollOnce();
+  assert.equal(harness.acknowledgements.length, 1);
+  assert.equal(harness.acknowledgements[0].command, "ack");
+  assert.equal(harness.statusUpdates.at(-1).lastDelivery, "ack-rejected");
 });
 
 test("Background keeps the lease when Content Script does not return a valid receipt", async () => {
