@@ -432,3 +432,51 @@ def test_expired_noop_packet_remains_transport_inspectable_but_real_packet_fails
         "message_id": "901",
     })
     assert real == {"ok": False, "pending": False, "packet": None}
+
+
+def test_event_ack_requires_explicit_outcome_and_persists_delivery_receipt(tmp_path):
+    queue = EventQueue(tmp_path / "delivery.sqlite3")
+    assert queue.enqueue(CHAT_ID, "950", {
+        "chat_id": CHAT_ID, "message_id": "950", "event": "telegram_reply"
+    })
+    leased = queue.lease_next()
+    assert leased is not None
+    host = NativeHost(queue)
+
+    rejected = host.handle({
+        "command": "ack", "id": leased["id"],
+        "lease_token": leased["lease_token"],
+    })
+    assert rejected == {"ok": False}
+    assert queue.pending_count() == 1
+
+    confirmed = host.handle({
+        "command": "ack", "id": leased["id"],
+        "lease_token": leased["lease_token"],
+        "outcome": "chat_message_observed",
+        "detail": "test receipt",
+    })
+    assert confirmed == {"ok": True}
+    assert queue.pending_count() == 0
+    with queue._connect() as db:
+        receipt = db.execute(
+            "SELECT event_key, outcome, detail FROM delivery_receipts"
+        ).fetchone()
+    assert tuple(receipt) == (
+        f"{CHAT_ID}:950", "chat_message_observed", "test receipt"
+    )
+
+
+def test_packet_unavailable_ack_is_audited(tmp_path):
+    queue = EventQueue(tmp_path / "delivery.sqlite3")
+    queue.enqueue(CHAT_ID, "951", {"event": "telegram_reply"})
+    leased = queue.lease_next()
+    assert queue.ack(
+        leased["id"], leased["lease_token"],
+        outcome="packet_unavailable", detail="packet lookup failed",
+    )
+    with queue._connect() as db:
+        receipt = db.execute(
+            "SELECT outcome, detail FROM delivery_receipts"
+        ).fetchone()
+    assert tuple(receipt) == ("packet_unavailable", "packet lookup failed")
