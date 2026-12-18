@@ -1,6 +1,6 @@
 # نقشهٔ راه یکپارچهٔ پروژهٔ Igor–Ilan
 
-**نسخه:** 3.66  
+**نسخه:** 3.67  
 **تاریخ:** ۱۸ دسامبر ۲۰۲۶  
 **وضعیت:** مرجع یکپارچهٔ پروژه؛ ترکیب نقشهٔ اجرایی میزکار ایلان و یادداشت اکتشافی هسته و حافظهٔ Igor  
 **مالک پروژه و تصمیم‌گیر نهایی:** کاربر  
@@ -6843,3 +6843,27 @@ PR شمارهٔ ۱۵ پس از پیاده‌سازی، تست خودکار، Rev
 - PR #18 همچنان باز و Draft است؛ هیچ Merge یا تغییری در `main` انجام نشده است. پوشه‌های untracked `release-staging/` و `release-staging-direct/` در WSL حفظ می‌شوند.
 
 **گام بعدی پیشنهادی:** گسترش harness Background برای پوشش raceهای مهم پیش از dispatch، به‌ویژه غیرفعال‌شدن Trigger delivery یا تغییر tab فعال پس از lease و پیش از ارسال؛ تغییر کد فقط در صورت مشاهدهٔ نقص و با تأیید کاربر انجام شود.
+
+
+### ۱۷.۸۳.۴۸. تأیید محلی و CI تست‌های race در Firefox Background ــ ۱۸ دسامبر ۲۰۲۶
+
+دو سناریوی race در harness مستقل Background اضافه شد تا محافظ‌های موجود در کد، در فاصلهٔ Lease تا dispatch آزمایش شوند؛ کد production در این مرحله تغییر نکرد.
+
+**سناریوها و نتیجهٔ محلی:**
+- پس از Lease شدن رویداد، Trigger delivery غیرفعال می‌شود؛ Background باید با همان event id و lease token فرمان `nack` صادر کند و هیچ dispatch به Content Script انجام ندهد.
+- پس از Lease شدن رویداد، tab فعال ChatGPT عوض می‌شود؛ Background باید رویداد را `nack` کند و از ارسال به tab قبلی خودداری کند.
+- فرمان اجرا: `node --test windows/TelegramReplyWatcher/firefox-extension/tests/background.test.cjs` با Node.js `v22.24.0` در WSL.
+- نتیجه: **۵ passed، ۰ failed، ۰ cancelled، ۰ skipped**؛ زمان کل حدود `60.64 ms`.
+- هر سه سناریوی قبلی Background نیز در همین اجرا حفظ و سبز ماندند.
+
+**CI و Git:**
+- Commit کد تست‌ها: `a0413148f344466bd7f4d6c540dca099291ed3cf`.
+- GitHub Actions، Workflow Run #728، شناسهٔ `50342513507`: وضعیت `completed` و نتیجهٔ `success`.
+- Sync محلی WSL با Fast-forward از `8b2e3bc` تا `a041314` انجام شد؛ دو پوشهٔ untracked `release-staging/` و `release-staging-direct/` در این فرایند دست‌نخورده حفظ شدند.
+
+**مرز پذیرش:**
+- این تست‌ها raceهای کنترل enabled و active tab را در VM با mockها اثبات می‌کنند؛ رفتار Firefox واقعی یا raceهای سطح مرورگر/سیستم‌عامل را به‌تنهایی اثبات نمی‌کنند.
+- کد production تغییر نکرده است؛ هیچ Firefox واقعی، Telegram، Runtime، Worker یا Tower intake فعال نشده و هیچ پیام بیرونی ارسال نشده است.
+- PR #18 همچنان باز و Draft است؛ Merge و تغییر `main` انجام نشده است.
+
+**گام بعدی پیشنهادی:** اجرای مشترک هر پنج تست Background با دو تست Content Script و سپس بررسی وضعیت CI همان commit؛ پس از آن می‌توان دربارهٔ سناریوهای بعدی تصمیم گرفت.
