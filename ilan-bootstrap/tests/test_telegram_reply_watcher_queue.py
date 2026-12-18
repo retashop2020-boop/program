@@ -51,3 +51,24 @@ def test_expired_lease_can_be_reclaimed(tmp_path):
     assert second is not None
     assert second["id"] == first["id"]
     assert second["lease_token"] != first["lease_token"]
+
+
+
+def test_ack_rejects_packet_unavailable_and_preserves_the_leased_event(tmp_path):
+    queue = EventQueue(tmp_path / "events.db")
+    queue.enqueue("-100123", "102", {"message_id": 102})
+    event = queue.lease_next()
+
+    assert not queue.ack(
+        event["id"], event["lease_token"],
+        outcome="packet_unavailable", detail="approval packet mismatch",
+    )
+    assert queue.pending_count() == 1
+    with queue._connect() as db:
+        row = db.execute(
+            "SELECT status, lease_token FROM events WHERE id = ?", (event["id"],)
+        ).fetchone()
+    assert row["status"] == "leased"
+    assert row["lease_token"] == event["lease_token"]
+    with queue._connect() as db:
+        assert db.execute("SELECT COUNT(*) FROM delivery_receipts").fetchone()[0] == 0
