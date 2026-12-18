@@ -1,6 +1,6 @@
 # نقشهٔ راه یکپارچهٔ پروژهٔ Igor–Ilan
 
-**نسخه:** 3.65  
+**نسخه:** 3.66  
 **تاریخ:** ۱۸ دسامبر ۲۰۲۶  
 **وضعیت:** مرجع یکپارچهٔ پروژه؛ ترکیب نقشهٔ اجرایی میزکار ایلان و یادداشت اکتشافی هسته و حافظهٔ Igor  
 **مالک پروژه و تصمیم‌گیر نهایی:** کاربر  
@@ -6824,3 +6824,22 @@ PR شمارهٔ ۱۵ پس از پیاده‌سازی، تست خودکار، Rev
 - بررسی GitHub Actions برای Commit مستندکنندهٔ قبلی `4f75745` در زمان ثبت این یادداشت هنوز Workflow Runای نشان نداد؛ CI را موفق فرض نمی‌کنیم و باید دوباره بررسی شود.
 
 **مرز پذیرش:** این یک اجرای محلی Node.js با VM و mockهای هر harness است، نه آزمون Firefox واقعی یا اتصال زنده به Telegram/Native Host/Runtime/Worker. PR #18 همچنان Draft و unmerged است؛ main دست‌نخورده باقی مانده است.
+
+
+### ۱۷.۸۳.۴۷. ثبت اجرای ترکیبی و تأیید CI تست‌های Firefox Extension ــ ۱۸ دسامبر ۲۰۲۶
+
+پس از اجرای موفق جداگانهٔ Background، هر دو harness مربوط به Content Script و Background در یک اجرای محلی مشترک اجرا شدند و CI آخرین commit harness نیز بررسی شد.
+
+**شواهد اعتبارسنجی:**
+- فرمان محلی: `node --test windows/TelegramReplyWatcher/firefox-extension/tests/content.test.cjs windows/TelegramReplyWatcher/firefox-extension/tests/background.test.cjs`.
+- محیط محلی: Node.js نسخهٔ `v22.24.0` در WSL.
+- نتیجهٔ ترکیبی: **۵ passed، ۰ failed، ۰ cancelled، ۰ skipped**؛ زمان کل حدود `19.43 s`.
+- سه تست Background و دو تست Content Script در یک اجرا موفق شدند؛ هم timeout محدود، هم مسیر موفق درج/ارسال/مشاهدهٔ دقیق Trigger و هم شرط ACK مبتنی بر receipt معتبر پوشش داده شدند.
+- GitHub Actions برای Commit `8b2e3bcb605ac1eadc6f0b985a1c56e4e8c5d3b3`: Workflow Run #723، شناسهٔ `50340819697`، وضعیت `completed` و نتیجهٔ `success`.
+
+**مرز پذیرش:**
+- این شواهد، تست‌های ایزولهٔ JavaScript در Node.js/VM و اجرای CI را تأیید می‌کنند؛ عملکرد Firefox واقعی، Native Host نصب‌شده، Telegram زنده، یا تحویل واقعی به Assistant را اثبات نمی‌کنند.
+- Runtime، Worker و Tower intake فعال نشده‌اند و هیچ پیام واقعی Telegram ارسال نشده است.
+- PR #18 همچنان باز و Draft است؛ هیچ Merge یا تغییری در `main` انجام نشده است. پوشه‌های untracked `release-staging/` و `release-staging-direct/` در WSL حفظ می‌شوند.
+
+**گام بعدی پیشنهادی:** گسترش harness Background برای پوشش raceهای مهم پیش از dispatch، به‌ویژه غیرفعال‌شدن Trigger delivery یا تغییر tab فعال پس از lease و پیش از ارسال؛ تغییر کد فقط در صورت مشاهدهٔ نقص و با تأیید کاربر انجام شود.
