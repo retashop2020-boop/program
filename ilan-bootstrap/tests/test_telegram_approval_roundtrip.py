@@ -424,6 +424,23 @@ def test_native_host_returns_complete_approval_packet_only_for_exact_header(tmp_
     })
     assert mismatch == {"ok": False, "pending": False, "packet": None}
 
+    wrong_origin = host.handle({
+        "command": "approval_packet_for_event",
+        "chat_id": CHAT_ID,
+        "original_message_id": "898",
+        "message_id": "900",
+    })
+    assert wrong_origin == {"ok": False, "pending": False, "packet": None}
+
+    wrong_chat = host.handle({
+        "command": "approval_packet_for_event",
+        "chat_id": "-1009999999999",
+        "original_message_id": "899",
+        "message_id": "900",
+    })
+    assert wrong_chat == {"ok": False, "pending": False, "packet": None}
+    assert packet["telegram"]["final_prompt_message_id"] == "902"
+
 def test_expired_noop_packet_remains_transport_inspectable_but_real_packet_fails_closed(tmp_path):
     queue = EventQueue(tmp_path / "shared.sqlite3")
     transport_id = "d" * 32
@@ -509,16 +526,14 @@ def test_event_ack_requires_explicit_outcome_and_persists_delivery_receipt(tmp_p
     )
 
 
-def test_packet_unavailable_ack_is_audited(tmp_path):
+def test_packet_unavailable_cannot_ack_or_delete_a_queued_event(tmp_path):
     queue = EventQueue(tmp_path / "delivery.sqlite3")
     queue.enqueue(CHAT_ID, "951", {"event": "telegram_reply"})
     leased = queue.lease_next()
-    assert queue.ack(
+    assert not queue.ack(
         leased["id"], leased["lease_token"],
         outcome="packet_unavailable", detail="packet lookup failed",
     )
+    assert queue.pending_count() == 1
     with queue._connect() as db:
-        receipt = db.execute(
-            "SELECT outcome, detail FROM delivery_receipts"
-        ).fetchone()
-    assert tuple(receipt) == ("packet_unavailable", "packet lookup failed")
+        assert db.execute("SELECT COUNT(*) FROM delivery_receipts").fetchone()[0] == 0
