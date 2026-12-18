@@ -145,7 +145,7 @@ def test_native_host_rejects_ack_without_allowed_outcome_or_valid_lease(tmp_path
         "lease_token": leased["lease_token"],
     }
     assert host.handle({**base, "outcome": ""}) == {"ok": False}
-    assert host.handle({**base, "outcome": "assistant_processed"}) == {"ok": False}
+    assert host.handle({**base, "outcome": "chat_message_observed"}) == {"ok": False}
     assert host.handle({
         **base,
         "lease_token": "not-the-current-lease",
@@ -182,3 +182,30 @@ def test_native_host_serve_processes_framed_request_and_stops_at_eof(tmp_path):
     target.seek(0)
     response = read_message(target)
     assert response == {"ok": True, "host": "com.ilan.telegram_reply_watcher"}
+
+
+
+def test_native_host_records_extension_display_receipt(tmp_path):
+    queue = EventQueue(tmp_path / "events.db")
+    queue.create_approval_request(
+        request_id="f" * 32,
+        mission_id="mission-extension-receipt",
+        tool_name="apply_patch",
+        details={"path": "sample.py"},
+        timeout_seconds=60,
+    )
+    host = NativeHost(queue)
+    result = host.handle({
+        "command": "record_approval_delivery_receipt",
+        "request_id": "f" * 32,
+        "destination": "extension",
+        "outcome": "extension_displayed",
+        "detail": "popup rendered the request",
+    })
+    assert result == {"ok": True, "recorded": True}
+    with queue._connect() as db:
+        receipt = db.execute(
+            "SELECT destination, outcome FROM approval_delivery_receipts WHERE request_id = ?",
+            ("f" * 32,),
+        ).fetchone()
+    assert tuple(receipt) == ("extension", "extension_displayed")
