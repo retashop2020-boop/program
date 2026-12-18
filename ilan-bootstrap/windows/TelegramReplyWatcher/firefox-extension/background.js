@@ -146,6 +146,27 @@ async function pollOnce() {
       return;
     }
 
+    let deliveryPayload = result.event.payload;
+    if (deliveryPayload.approval_candidate === true) {
+      const packetResult = await sendNative({
+        command: "approval_packet_for_event",
+        chat_id: deliveryPayload.chat_id,
+        original_message_id: deliveryPayload.original_message_id,
+        message_id: deliveryPayload.message_id
+      });
+      if (!packetResult.ok || !packetResult.packet) {
+        await sendNative({
+          command: "nack",
+          id: result.event.id,
+          lease_token: result.event.lease_token
+        });
+        lastDelivery = "approval-packet-waiting";
+        publishStatus();
+        return;
+      }
+      deliveryPayload = { ...deliveryPayload, approval_packet: packetResult.packet };
+    }
+
     // Re-check the toggle and active tab immediately before dispatch.
     if (!(await getEnabled())) {
       await sendNative({
@@ -173,7 +194,7 @@ async function pollOnce() {
 
     const response = await browser.tabs.sendMessage(tab.id, {
       type: "deliver-trigger",
-      payload: result.event.payload
+      payload: deliveryPayload
     });
     if (response && response.sent === true) {
       await sendNative({
@@ -194,7 +215,10 @@ async function pollOnce() {
     publishStatus();
   } finally {
     busy = false;
-    schedulePoll(lastDelivery === "delivery-error" ? 3000 : 800);
+    schedulePoll(
+      lastDelivery === "delivery-error" ? 3000
+        : lastDelivery === "approval-packet-waiting" ? 1500 : 800
+    );
   }
 }
 
