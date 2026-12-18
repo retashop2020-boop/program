@@ -227,7 +227,10 @@ def test_approval_broker_notifies_and_binds_the_exact_telegram_message(tmp_path)
 
     def notifier(approval):
         notices.append(approval)
-        return {"chat_id": CHAT_ID, "message_id": "910"}
+        assert approval["on_header_sent"](CHAT_ID, "909")
+        return {
+            "chat_id": CHAT_ID, "message_id": "910", "header_message_id": "909"
+        }
 
     broker = ApprovalBroker(
         queue, timeout_seconds=3, poll_interval=0.01, notifier=notifier
@@ -238,6 +241,7 @@ def test_approval_broker_notifies_and_binds_the_exact_telegram_message(tmp_path)
         mission_id="mission-notified",
         tool_name="run_tests",
         details={"profile": "unit"},
+        origin={"chat_id": CHAT_ID, "message_id": "899", "sender_id": IGOR_ID},
     )))
     worker.start()
     import time
