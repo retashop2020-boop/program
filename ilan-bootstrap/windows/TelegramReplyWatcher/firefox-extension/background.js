@@ -179,10 +179,14 @@ async function pollOnce() {
     // Refresh their status from the Native Host before exposing them to ChatGPT.
     if (deliveryPayload.approval_candidate === true) {
       const packet = deliveryPayload.approval_packet;
-      const statusResult = await sendNative({ command: "pending_approvals" });
+      const statusResult = packet?.request_id
+        ? await sendNative({
+          command: "approval_request_status",
+          request_id: packet.request_id
+        })
+        : null;
       const currentRequest = statusResult && statusResult.ok === true
-        && Array.isArray(statusResult.approvals)
-        ? statusResult.approvals.find(item => item.request_id === packet?.request_id)
+        ? statusResult
         : null;
       if (!currentRequest || currentRequest.payload_hash !== packet?.payload_hash) {
         // Missing or mismatched live state is not authorization. Keep the event leased.
