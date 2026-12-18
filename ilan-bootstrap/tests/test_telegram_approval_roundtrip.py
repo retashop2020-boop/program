@@ -1,8 +1,13 @@
 import json
+
+import pytest
 from urllib.parse import parse_qs
 
 from core.approval_broker import ApprovalBroker
-from core.telegram_approval_notifier import TelegramApprovalNotifier
+from core.telegram_approval_notifier import (
+    TelegramApprovalNotifier,
+    TelegramSendOutcomeUnknown,
+)
 from windows.TelegramReplyWatcher.bridge.event_queue import EventQueue
 from windows.TelegramReplyWatcher.bridge.native_host import NativeHost
 from telegram_infrastructure import TelegramBotPoller, TelegramEvent, TelegramEventQueue, TelegramUpdateAdapter
@@ -95,11 +100,42 @@ def test_telegram_notification_contains_bound_decision_commands():
     prompt = captured["messages"][-1]["text"][0]
     assert f"/ilan_approve@IlanForChatBot {REQUEST_ID} {PAYLOAD_HASH}" in prompt
     assert f"/ilan_reject@IlanForChatBot {REQUEST_ID} {PAYLOAD_HASH}" in prompt
-    assert captured["timeout"] == 10
+    assert captured["timeout"] == 30
     assert [item["reply_to_message_id"] for item in captured["messages"]] == [["899"], ["900"], ["901"]]
     assert len(captured["messages"]) == 3
     assert captured["url"].endswith("/sendMessage")
 
+
+
+def test_telegram_send_timeout_is_reported_as_unknown_without_retry():
+    calls = []
+
+    def timeout_transport(url, data, timeout):
+        calls.append((url, timeout))
+        raise TimeoutError("socket timed out")
+
+    notifier = TelegramApprovalNotifier(
+        token="test-token", chat_id=CHAT_ID, transport=timeout_transport
+    )
+
+    with pytest.raises(TelegramSendOutcomeUnknown, match="outcome is unknown"):
+        notifier._send("test notification")
+
+    assert len(calls) == 1
+    assert calls[0][1] == 30
+
+
+def test_telegram_send_timeout_can_be_configured():
+    captured = []
+    notifier = TelegramApprovalNotifier(
+        token="test-token",
+        chat_id=CHAT_ID,
+        request_timeout_seconds=45,
+        transport=lambda _url, _data, timeout: captured.append(timeout) or b'{"ok": true, "result": {"message_id": 1}}',
+    )
+
+    assert notifier._send("test notification") == "1"
+    assert captured == [45]
 
 def test_igor_decision_flows_through_native_host_to_approval_broker(tmp_path):
     queue = EventQueue(tmp_path / "shared.sqlite3")
