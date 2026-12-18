@@ -203,3 +203,28 @@ test("retry observes a late approval marker without inserting another trigger", 
     message.type === "queue-chatgpt-approval-decision"
   ).length, 1);
 });
+
+
+test("expired approval packets cannot produce a ChatGPT approval decision", async () => {
+  const harness = loadContentScript({ composerIdle: true, assistantResponse: false });
+  const message = {
+    ...triggerMessage(),
+    payload: {
+      ...triggerMessage().payload,
+      approval_packet: {
+        transport_only: false,
+        request_status: "expired",
+        request_id: "a".repeat(32),
+        payload_hash: "b".repeat(64)
+      }
+    }
+  };
+  const first = await harness.deliver(message);
+  assert.equal(first.sent, false);
+  harness.addAssistantResponse(
+    "[ILAN_APPROVAL_DECISION v1] request_id=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa payload_hash=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb decision=approved"
+  );
+  assert.equal(harness.runtimeMessages.filter(item =>
+    item.type === "queue-chatgpt-approval-decision"
+  ).length, 0);
+});
