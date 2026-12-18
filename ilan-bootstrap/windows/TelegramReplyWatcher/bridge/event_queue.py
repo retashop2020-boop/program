@@ -451,9 +451,13 @@ class EventQueue:
                 """
                 SELECT request_id, mission_id, tool_name, details, payload_hash,
                        expires_at, notification_chat_id, notification_message_id,
-                       notification_header_message_id, origin_chat_id, origin_message_id
+                       notification_header_message_id, origin_chat_id, origin_message_id,
+                       status
                 FROM approval_requests
-                WHERE status = 'pending' AND expires_at > ?
+                WHERE (
+                    (status = 'pending' AND expires_at > ?)
+                    OR tool_name = 'approval_transport_test'
+                )
                   AND notification_chat_id = ? AND origin_chat_id = ?
                   AND origin_message_id = ?
                   AND notification_header_message_id = ?
@@ -485,6 +489,7 @@ class EventQueue:
         return {
             "schema_version": 1,
             "transport_only": row["tool_name"] == "approval_transport_test",
+            "request_status": row["status"],
             "request_id": request_id,
             "mission_id": row["mission_id"],
             "tool_name": row["tool_name"],
