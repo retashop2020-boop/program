@@ -165,13 +165,9 @@ async function pollOnce() {
         return;
       }
       if (!packetResult.ok || !packetResult.packet) {
-        await sendNative({
-          command: "ack",
-          id: result.event.id,
-          lease_token: result.event.lease_token,
-          outcome: "packet_unavailable",
-          detail: "Bound approval packet missing or invalid"
-        });
+        // A missing or mismatched approval packet is not a delivery receipt.
+        // Keep the event leased; lease_next can reclaim it after its 60s lease.
+        // Never ACK or discard an event whose approval binding failed.
         lastDelivery = "approval-packet-unavailable";
         publishStatus();
         return;
@@ -232,7 +228,8 @@ async function pollOnce() {
     busy = false;
     schedulePoll(
       lastDelivery === "delivery-error" ? 3000
-        : lastDelivery === "approval-packet-waiting" ? 1500 : 800
+        : lastDelivery === "approval-packet-waiting" ? 1500
+          : lastDelivery === "approval-packet-unavailable" ? 61000 : 800
     );
   }
 }
