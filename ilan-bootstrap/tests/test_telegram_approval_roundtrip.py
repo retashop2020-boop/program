@@ -263,7 +263,13 @@ def test_approval_broker_notifies_and_binds_the_exact_telegram_message(tmp_path)
         time.sleep(0.01)
     assert packet is not None
     assert packet["telegram"]["final_prompt_message_id"] == "910"
-    queued = queue.lease_next()
+    queued = None
+    while time.monotonic() < deadline:
+        if queue.pending_count():
+            queued = queue.lease_next()
+            if queued is not None:
+                break
+        time.sleep(0.01)
     assert queued is not None
     assert queued["payload"]["approval_candidate"] is True
     assert queued["payload"]["original_message_id"] == "899"
