@@ -118,6 +118,44 @@ def test_noop_transport_test_sends_fixed_request_and_waits_for_explicit_igor_rep
     ) is None
 
 
+def test_noop_transport_test_ignores_expired_approval_history(tmp_path):
+    approval_db = tmp_path / "approval.sqlite3"
+    telegram_db = tmp_path / "telegram.sqlite3"
+    queue = EventQueue(approval_db)
+    queue.create_approval_request(
+        request_id="b" * 32,
+        mission_id="expired-history",
+        tool_name="approval_transport_test",
+        details={"operation": "old NO-OP"},
+        timeout_seconds=60,
+    )
+    with queue._connect() as db:
+        db.execute(
+            "UPDATE approval_requests SET status = 'expired' WHERE request_id = ?",
+            ("b" * 32,),
+        )
+
+    env = {
+        "ILAN_TELEGRAM_BOT_TOKEN": TOKEN,
+        "ILAN_APPROVAL_DB": str(approval_db),
+        "ILAN_TELEGRAM_QUEUE_DB": str(telegram_db),
+        "ILAN_TELEGRAM_ALLOWED_CHAT_ID": CHAT_ID,
+        "ILAN_TELEGRAM_ALLOWED_SENDER_ID": SENDER_ID,
+        "ILAN_TELEGRAM_NOOP_TIMEOUT_SECONDS": "30",
+        "ILAN_TELEGRAM_ORIGIN_MESSAGE_ID": "699",
+    }
+    result = run_noop_approval_transport_test(
+        environ=env,
+        notifier_factory=FakeNotifier,
+        poller_factory=FakePoller,
+        emit=lambda _message: None,
+    )
+
+    assert result["status"] == "rejected"
+    history = EventQueue(approval_db).pending_approvals()
+    assert any(item["request_id"] == "b" * 32 and item["status"] == "expired" for item in history)
+
+
 def test_noop_transport_test_refuses_to_mix_with_an_existing_pending_approval(tmp_path):
     approval_db = tmp_path / "approval.sqlite3"
     queue = EventQueue(approval_db)
