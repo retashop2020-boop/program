@@ -76,6 +76,11 @@ class TelegramApprovalNotifier:
         header_message_id = self._send(
             header, reply_to_message_id=origin_message_id
         )
+        on_header_sent = approval.get("on_header_sent")
+        if callable(on_header_sent) and not on_header_sent(
+            self.chat_id, header_message_id
+        ):
+            raise RuntimeError("Telegram approval header could not be bound to its request")
         thread_message_id = header_message_id
         for offset in range(0, len(details), 3000):
             part = details[offset:offset + 3000]
