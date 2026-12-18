@@ -1,6 +1,6 @@
 # نقشهٔ راه یکپارچهٔ پروژهٔ Igor–Ilan
 
-**نسخه:** 3.69  
+**نسخه:** 3.70  
 **تاریخ:** ۱۸ دسامبر ۲۰۲۶  
 **وضعیت:** مرجع یکپارچهٔ پروژه؛ ترکیب نقشهٔ اجرایی میزکار ایلان و یادداشت اکتشافی هسته و حافظهٔ Igor  
 **مالک پروژه و تصمیم‌گیر نهایی:** کاربر  
@@ -32,8 +32,8 @@
 - `core/telegram_approval_notifier.py` اکنون فقط header را با Telegram Reply به پیام اصلی Igor Bot می‌فرستد تا Tower watcher دقیقاً یک trigger بسازد؛ جزئیات و prompt نهایی به‌صورت replyهای تو‌در‌تو زیر header/جزئیات قبلی ارسال می‌شوند. chat_id و message_id مبدأ در SQLite ذخیره می‌شوند و message_id prompt نهایی جداگانه برای اعتبارسنجی Reply تصمیم نگهداری می‌شود. ارسال threaded فقط وقتی انجام می‌شود که هر دو شناسهٔ مبدأ موجود و chat_id با گروه مجاز یکسان باشد.
 - `main.py` مبدأ تلگرامی را از context می‌خواند و برای هر دو ابزار gated به ApprovalBroker می‌دهد؛ system prompt نیز Igor Bot را به‌عنوان پل انتقال تصمیم ChatGPT توصیف می‌کند، نه تصمیم‌گیرندهٔ مستقل.
 - `TelegramApprovalCommandParser` فرمان‌های برگشتی از Igor Bot را با فرستنده، گروه، Request ID، Digest و Reply به پیام prompt نهایی بررسی می‌کند. پاسخ خودکار ChatGPT اکنون از marker محدود در پاسخ assistant به content script، Native Host و outbox محلی می‌رسد؛ Tower poller آن را با Igor Bot به‌صورت Reply به prompt نهایی می‌فرستد تا همان parser آن را دریافت کند.
-- `EventQueue` شناسه‌های مبدأ را روی approval_requests نگه می‌دارد و outbox تصمیم ChatGPT را با درخواست pending، هش درست و پیام prompt نهایی bind می‌کند. با ثبت هر تصمیم نهایی (کاربر یا تصمیم صف‌شدهٔ تلگرام)، فرمان خروجیِ ارسال‌نشده لغو می‌شود؛ فهرست outbox نیز فقط درخواست‌های هنوز pending و منقضی‌نشده را برمی‌گرداند. این اصلاح مانع ارسال فرمان قدیمی در حالت تصمیم‌گیری کاربر پیش از flush صف می‌شود؛ رقابت هم‌زمان با ارسال واقعی Telegram همچنان باید در تست زنده پایش شود. ستون `decision_source` تصمیم‌های ChatGPT از مسیر Igor Bot را با مقدار `chatgpt_via_igor_bot` و تصمیم مستقیم افزونه را با مقدار `user` مشخص می‌کند؛ تصمیم مستقیم کاربر نیز در approval_decisions ثبت می‌شود. ثبت همهٔ تلاش‌های دیرهنگام/متعارض برای audit کامل هنوز نیازمند تکمیل است.
-- `windows/TelegramReplyWatcher/bridge/telegram_poller.py` هر پیام گروهی را که Reply به پیام هدف Igor Bot باشد، مستقل از فرستندهٔ آن، به صف رویداد می‌فرستد؛ بنابراین Approvalِ Ilan Bot پس از threaded شدن به پیام Igor، از همان مسیر موجود قابل کشف است. افزونه marker کم‌حجم شامل chat_id/message_id/original_message_id/sender_id را به ChatGPT فعال می‌رساند؛ ChatGPT باید متن و جزئیات واقعی پیام را از طریق اتصال مجاز Telegram بخواند. این مسیر دریافت درخواست تا ChatGPT با فعال بودن Tower intake و Trigger delivery کار می‌کند.
+- `EventQueue` رکورد approval و رویداد packet مقصد ChatGPT را در یک تراکنش می‌سازد؛ packet قبل از پایان ارسال notifier در صف پایدار است. رسیدهای `approval_delivery_receipts` برای نمایش Firefox و پاسخ ChatGPT مستقل‌اند. تصمیم زودرس ChatGPT تا ثبت final-prompt ID در جدول `chatgpt_approval_decisions` نگهداری و سپس به outbox منتقل می‌شود؛ تصمیم صریح زودترِ کاربر/Telegram آن را لغو می‌کند. outbox فقط برای درخواست pending و منقضی‌نشده قابل ارسال است. پاسخ کامل Assistant شرط ACK رویداد ChatGPT است؛ مشاهدهٔ پیام user به‌تنهایی کافی نیست.
+- `windows/TelegramReplyWatcher/bridge/telegram_poller.py` پاسخ‌های عادی به Igor Bot را به‌صورت metadata-only ثبت می‌کند؛ Approval Header echo عمداً فیلتر می‌شود تا Trigger تکراری نسازد. بستهٔ کامل Approval از مسیر EventQueue و Native Host مستقیماً به ChatGPT فعال می‌رسد و شامل جزئیات دقیق درخواست و وضعیت Telegram binding است؛ ChatGPT می‌تواند شناسه‌های Header و final prompt را پس از آماده‌شدن cross-check کند.
 - آزمون زندهٔ NO-OP پس از اصلاح WSLENV اجرا شد، اما نتیجهٔ ثبت‌شده expired بود؛ بنابراین رفت‌وبرگشت زندهٔ تلگرام تأیید نشده است. این نتیجه نباید به‌عنوان تست موفق گزارش شود.
 - این بررسی سورس مخزن retashop2020-boop/program روی شاخهٔ PR را پوشش می‌دهد. Tower Reply Watcher و poller آن داخل همین مخزن هستند؛ پیکربندی حساب/توکن Igor Bot و رفتار واقعی Bot-to-Bot در گروه فقط با تست زنده قابل تأیید است.
 
@@ -41,12 +41,12 @@
 
 1. **انجام‌شده در کد:** شناسهٔ پیام اصلی Igor Bot از TelegramEvent به mission context و سپس ApprovalBroker منتقل می‌شود.
 2. **انجام‌شده در کد:** notifier فقط header را به پیام اصلی Reply می‌کند، بقیهٔ پیام‌های Approval را در thread داخلی Ilan نگه می‌دارد تا trigger تکراری ساخته نشود، و شناسهٔ prompt نهایی را جداگانه نگه می‌دارد.
-3. مسیر موجود Tower Reply Watcher و Firefox Trigger، پیام Ilan Bot را پس از threaded شدن کشف و marker آن را به ChatGPT می‌رساند؛ نیازمند تست زندهٔ کنترل‌شده است و به فعال بودن Tower intake و Trigger delivery وابسته است.
-4. **پیاده‌سازی شده، CI آخرین commit موفق:** content script فقط marker نهاییِ یک پاسخ assistant جدید را می‌پذیرد؛ background فقط پیام رسیده از دامنهٔ ChatGPT را می‌پذیرد؛ Native Host درخواست/هش/وضعیت و پیام prompt را اعتبارسنجی می‌کند؛ outbox از طریق Tower Bot به prompt نهایی Reply می‌زند.
-5. تصمیم کاربر از افزونه مستقل و همیشه باز می‌ماند. source تصمیم‌های پذیرفته‌شده در SQLite ثبت می‌شود؛ ثبت تمام تلاش‌های دیرهنگام/متعارض برای audit کامل هنوز باقی است. تصمیم اول معتبر باید اتمیک تعیین‌کننده باشد.
-6. تست‌های واحد، CI جاری و NO-OP زنده باید Reply به پیام اصلی، تحویل درخواست به ChatGPT و برگشت تصمیم ChatGPT را جداگانه اثبات کنند. تا آن زمان Runtime، Worker، Tower intake و اجرای ابزار عملیاتی خاموش می‌مانند.
+3. **انجام‌شده در کد:** رویداد packet کامل ChatGPT به‌صورت اتمیک با approval ساخته می‌شود؛ Poller از ساخت Trigger تکراری برای echo هدر جلوگیری می‌کند. تحویل واقعی در Firefox همچنان نیازمند آزمون پذیرش محلی است.
+4. **پیاده‌سازی شده، CI موفق:** Content Script فقط پس از پاسخ کامل Assistant رویداد را قابل ACK می‌کند؛ در نبود پاسخ، رویداد retry می‌شود و Trigger تکراری درج نمی‌شود. marker تصمیم دیررس نیز پس از retry قابل بازیابی است؛ Native Host تصمیم را با request ID/hash اعتبارسنجی می‌کند و outbox فقط پس از ثبت final prompt ارسال می‌شود.
+5. تصمیم کاربر از افزونه مستقل و به‌عنوان fallback باقی می‌ماند؛ کارت‌های expired در Firefox به‌صورت read-only نمایش داده می‌شوند. رسیدهای extension و ChatGPT جدا ثبت می‌شوند. تصمیم اول معتبر همچنان اتمیک و تعیین‌کننده است.
+6. **CI آخرین commit کد موفق است:** ۴۲۲ تست Python، ۱۴ تست Firefox و بررسی PowerShell syntax موفق شدند. Fast-forward شاخهٔ محلی WSL و اجرای تست‌های هدفمند هنوز باقی است؛ سپس پذیرش زندهٔ جداگانه با مجوز صریح لازم است. تا آن زمان Runtime، Worker عملیاتی و Tower intake راه‌اندازی نمی‌شوند.
 
-**وضعیت این چرخه:** تصمیم معماری تثبیت شده؛ پیاده‌سازی انتها‌به‌انتها هنوز انجام‌شده محسوب نمی‌شود. این بخش، مرجع بالادستی برای اصلاح کد و جایگزینی عبارت‌های قدیمی‌تر دربارهٔ «تأیید مستقل Igor» است.
+**وضعیت این چرخه:** تصمیم معماری تثبیت شده و پیاده‌سازی کد در PR #18 با CI موفق ثبت شده است؛ اما همگام‌سازی و تست محلی WSL و پذیرش زندهٔ انتها‌به‌انتها هنوز انجام نشده‌اند. این بخش مرجع بالادستی برای اصلاح کد و جایگزینی عبارت‌های قدیمی‌تر دربارهٔ «تأیید مستقل Igor» است.
 
 ---
 ## ۰. راهنمای وضعیت و اعتبار اطلاعات
