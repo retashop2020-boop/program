@@ -810,6 +810,12 @@ class EventQueue:
         if outcome not in {"assistant_response_observed", "extension_displayed"}:
             return False
         with self._connect() as db:
+            exists = db.execute(
+                "SELECT 1 FROM approval_requests WHERE request_id = ?",
+                (request_id,),
+            ).fetchone()
+            if exists is None:
+                return False
             cursor = db.execute(
                 """
                 INSERT OR IGNORE INTO approval_delivery_receipts
@@ -818,7 +824,14 @@ class EventQueue:
                 """,
                 (request_id, destination, outcome, str(detail)[:500], time.time()),
             )
-            return cursor.rowcount == 1
+            receipt = db.execute(
+                """
+                SELECT 1 FROM approval_delivery_receipts
+                WHERE request_id = ? AND destination = ?
+                """,
+                (request_id, destination),
+            ).fetchone()
+            return cursor.rowcount == 1 or receipt is not None
 
     def enqueue_approval_packet_event(
         self, chat_id: str, origin_message_id: str, header_message_id: str
