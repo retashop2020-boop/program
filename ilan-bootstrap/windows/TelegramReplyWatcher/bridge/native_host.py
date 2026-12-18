@@ -152,6 +152,18 @@ class NativeHost:
             return {"ok": True, "queued": self.queue.pending_count()}
         if command == "pending_approvals":
             return {"ok": True, "approvals": self.queue.pending_approvals()}
+        if command == "record_approval_delivery_receipt":
+            try:
+                request_id = str(request["request_id"])
+                destination = str(request["destination"])
+                outcome = str(request["outcome"])
+                detail = str(request.get("detail", ""))
+            except (KeyError, TypeError, ValueError):
+                return {"ok": False, "recorded": False, "error": "invalid delivery receipt"}
+            recorded = self.queue.record_approval_delivery_receipt(
+                request_id, destination, outcome, detail
+            )
+            return {"ok": recorded, "recorded": recorded}
         if command == "approval_packet_for_event":
             try:
                 chat_id = str(request["chat_id"])
