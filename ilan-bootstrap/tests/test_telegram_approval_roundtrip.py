@@ -368,4 +368,4 @@ def test_native_host_returns_complete_approval_packet_only_for_exact_header(tmp_
         "original_message_id": "899",
         "message_id": "901",
     })
-    assert mismatch == {"ok": False, "packet": None}
+    assert mismatch == {"ok": False, "pending": False, "packet": None}
