@@ -2,6 +2,7 @@ const COMPOSER = '[data-chatgpt-composer]';
 const EDITOR = '[contenteditable="true"]';
 const SEND_BUTTON = 'button[aria-label="Send"]';
 const GENERATION_WAIT_TIMEOUT_MS = 20000;
+const ASSISTANT_RESPONSE_WAIT_TIMEOUT_MS = 120000;
 let awaitingApprovalDecision = false;
 let assistantMessageBaseline = 0;
 
@@ -95,11 +96,38 @@ async function waitForUserMessage(text, timeoutMs = 15000) {
   return hasObservedUserMessage(text);
 }
 
+function hasAssistantResponseAfterUserMessage(text) {
+  const messages = [...document.querySelectorAll("[data-message-author-role]")];
+  const userIndex = messages.findIndex(message =>
+    message.getAttribute("data-message-author-role") === "user"
+    && (message.innerText || message.textContent || "").trim() === text
+  );
+  return userIndex >= 0 && messages.slice(userIndex + 1).some(message =>
+    message.getAttribute("data-message-author-role") === "assistant"
+  );
+}
+
+async function waitForAssistantResponse(text, timeoutMs = ASSISTANT_RESPONSE_WAIT_TIMEOUT_MS) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (hasAssistantResponseAfterUserMessage(text)
+      && !document.querySelector('button[aria-label="Stop generating"]')) {
+      return true;
+    }
+    await new Promise(resolve => setTimeout(resolve, 500));
+  }
+  return hasAssistantResponseAfterUserMessage(text)
+    && !document.querySelector('button[aria-label="Stop generating"]');
+}
+
 async function insertAndSend(text, trackApprovalDecision = true) {
   // Do not place the next trigger in the composer while ChatGPT is generating
   // the previous response. Wait for Stop to disappear and Send to return.
   if (hasObservedUserMessage(text)) {
-    return { sent: true, receipt: "chat_message_observed", duplicatePrevented: true };
+    const answered = await waitForAssistantResponse(text);
+    return answered
+      ? { sent: true, receipt: "assistant_response_observed", duplicatePrevented: true }
+      : { sent: false, reason: "assistant-response-pending", duplicatePrevented: true };
   }
   const target = await waitForGenerationComplete();
   if (!target) return { sent: false, reason: "generation-wait-timeout" };
@@ -165,9 +193,11 @@ async function insertAndSend(text, trackApprovalDecision = true) {
     if (sendButton) {
       sendButton.click();
       const observed = await waitForUserMessage(text);
-      return observed
-        ? { sent: true, receipt: "chat_message_observed" }
-        : { sent: false, reason: "chat-message-receipt-timeout" };
+      if (!observed) return { sent: false, reason: "chat-message-receipt-timeout" };
+      const answered = await waitForAssistantResponse(text);
+      return answered
+        ? { sent: true, receipt: "assistant_response_observed" }
+        : { sent: false, reason: "assistant-response-pending" };
     }
     await new Promise(resolve => setTimeout(resolve, 250));
   }
