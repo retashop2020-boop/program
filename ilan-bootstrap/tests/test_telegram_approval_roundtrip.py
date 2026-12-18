@@ -360,6 +360,7 @@ def test_native_host_returns_complete_approval_packet_only_for_exact_header(tmp_
 
     assert result["ok"] is True
     packet = result["packet"]
+    assert packet["transport_only"] is False
     assert packet["request_id"] == REQUEST_ID
     assert packet["mission_id"] == "mission-complete-packet"
     assert packet["tool_name"] == "apply_patch"
