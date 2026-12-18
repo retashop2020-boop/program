@@ -152,6 +152,21 @@ class NativeHost:
             return {"ok": True, "queued": self.queue.pending_count()}
         if command == "pending_approvals":
             return {"ok": True, "approvals": self.queue.pending_approvals()}
+        if command == "approval_request_status":
+            try:
+                request_id = str(request["request_id"])
+            except (KeyError, TypeError, ValueError):
+                return {"ok": False, "error": "invalid approval request id"}
+            approval = self.queue.get_approval_request(request_id)
+            if approval is None:
+                return {"ok": False, "error": "approval request not found"}
+            return {
+                "ok": True,
+                "request_id": approval["request_id"],
+                "payload_hash": approval["payload_hash"],
+                "status": approval["status"],
+                "expires_at": approval["expires_at"],
+            }
         if command == "record_approval_delivery_receipt":
             try:
                 request_id = str(request["request_id"])
