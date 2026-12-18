@@ -491,7 +491,11 @@ class EventQueue:
         )
         payload_hash = hashlib.sha256(bound_payload.encode("utf-8")).hexdigest()
         now = time.time()
+        expires_at = now + timeout_seconds
+        origin_chat_id = str(origin.get("chat_id")) if origin and origin.get("chat_id") else None
+        origin_message_id = str(origin.get("message_id")) if origin and origin.get("message_id") else None
         with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
             db.execute(
                 """
                 INSERT INTO approval_requests
@@ -501,16 +505,57 @@ class EventQueue:
                 """,
                 (
                     request_id, mission_id, tool_name, encoded, payload_hash,
-                    now, now + timeout_seconds,
-                    str(origin.get('chat_id')) if origin and origin.get('chat_id') else None,
-                    str(origin.get('message_id')) if origin and origin.get('message_id') else None,
+                    now, expires_at, origin_chat_id, origin_message_id,
                 ),
             )
+            if origin_chat_id and origin_message_id:
+                packet = {
+                    "schema_version": 1,
+                    "transport_only": tool_name == "approval_transport_test",
+                    "request_status": "pending",
+                    "request_id": request_id,
+                    "mission_id": mission_id,
+                    "tool_name": tool_name,
+                    "details": details,
+                    "payload_hash": payload_hash,
+                    "expires_at": expires_at,
+                    "origin": {
+                        "chat_id": origin_chat_id,
+                        "message_id": origin_message_id,
+                    },
+                    "telegram": {
+                        "chat_id": None,
+                        "header_message_id": None,
+                        "final_prompt_message_id": None,
+                        "bindings_pending": True,
+                    },
+                }
+                event_payload = {
+                    "schema_version": 1,
+                    "event": "telegram_reply",
+                    "chat_id": origin_chat_id,
+                    "message_id": request_id,
+                    "original_message_id": origin_message_id,
+                    "approval_candidate": True,
+                    "approval_packet": packet,
+                }
+                db.execute(
+                    """
+                    INSERT OR IGNORE INTO events
+                    (event_key, chat_id, message_id, payload, created_at)
+                    VALUES (?, ?, ?, ?, ?)
+                    """,
+                    (
+                        f"approval:{request_id}", origin_chat_id, request_id,
+                        json.dumps(event_payload, ensure_ascii=False), now,
+                    ),
+                )
+            db.commit()
         return {
             "request_id": request_id,
             "payload_hash": payload_hash,
-            "origin_chat_id": str(origin.get("chat_id")) if origin and origin.get("chat_id") else None,
-            "origin_message_id": str(origin.get("message_id")) if origin and origin.get("message_id") else None,
+            "origin_chat_id": origin_chat_id,
+            "origin_message_id": origin_message_id,
         }
 
     def record_approval_header(
