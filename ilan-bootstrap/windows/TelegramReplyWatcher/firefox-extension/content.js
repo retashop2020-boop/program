@@ -249,8 +249,10 @@ browser.runtime.onMessage.addListener(async message => {
   if (!state.enabled) return { sent: false, reason: "disabled" };
   if (!isConversationReady()) return { sent: false, reason: "conversation-or-composer-not-ready" };
 
-  const transportOnly = message.payload?.approval_packet?.transport_only === true;
-  const result = await insertAndSend(makeTrigger(message.payload), !transportOnly);
+  const packet = message.payload?.approval_packet;
+  const transportOnly = packet?.transport_only === true;
+  const trackApprovalDecision = !transportOnly && packet?.request_status === "pending";
+  const result = await insertAndSend(makeTrigger(message.payload), trackApprovalDecision);
   if (!result.sent) awaitingApprovalDecision = false;
   return result;
 });
