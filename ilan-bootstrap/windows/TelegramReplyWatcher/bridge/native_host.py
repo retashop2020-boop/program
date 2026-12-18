@@ -207,8 +207,13 @@ class NativeHost:
                 lease_token = str(request["lease_token"])
             except (KeyError, TypeError, ValueError):
                 return {"ok": False, "error": "invalid lease acknowledgement"}
-            method = self.queue.ack if command == "ack" else self.queue.nack
-            return {"ok": method(event_id, lease_token)}
+            if command == "ack":
+                outcome = str(request.get("outcome", ""))
+                detail = str(request.get("detail", ""))[:500]
+                return {"ok": self.queue.ack(
+                    event_id, lease_token, outcome=outcome, detail=detail
+                )}
+            return {"ok": self.queue.nack(event_id, lease_token)}
         return {"ok": False, "error": "unknown command"}
 
 
