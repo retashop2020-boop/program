@@ -147,7 +147,7 @@ async function pollOnce() {
     }
 
     let deliveryPayload = result.event.payload;
-    if (deliveryPayload.approval_candidate === true) {
+    if (deliveryPayload.approval_candidate === true && !deliveryPayload.approval_packet) {
       const packetResult = await sendNative({
         command: "approval_packet_for_event",
         chat_id: deliveryPayload.chat_id,
