@@ -132,7 +132,7 @@ def test_user_decision_cancels_unsent_chatgpt_reply_before_poller_flush(tmp_path
     assert queue.get_approval_request(request_id)["decision_source"] == "user"
 
 
-def test_poller_marks_approval_header_without_storing_message_text(tmp_path):
+def test_poller_does_not_duplicate_immediate_approval_packet_events(tmp_path):
     queue = EventQueue(tmp_path / "events.db")
     poller = TelegramReplyPoller("unused", queue, "-100123", 9001)
     update = {
@@ -145,15 +145,13 @@ def test_poller_marks_approval_header_without_storing_message_text(tmp_path):
                 "message_id": 500,
                 "from": {"id": 9001},
             },
-            "text": "ILAN APPROVAL REQUEST\nRequest ID: secret-request-data",
+            "text": "ILAN APPROVAL REQUEST\\nRequest ID: secret-request-data",
         },
     }
 
     assert poller.process_updates([update]) == 51
-    event = queue.lease_next()["payload"]
-    assert event["approval_candidate"] is True
-    assert "text" not in event
-    assert "secret-request-data" not in str(event)
+    assert queue.lease_next() is None
+    assert queue.get_update_offset() == 51
 
 
 def test_poll_error_logging_exposes_status_and_redacts_bot_token(caplog):
