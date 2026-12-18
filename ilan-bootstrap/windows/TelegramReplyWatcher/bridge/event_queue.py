@@ -341,7 +341,7 @@ class EventQueue:
         self, event_id: int, lease_token: str,
         outcome: str | None = None, detail: str | None = None,
     ) -> bool:
-        if outcome not in {"chat_message_observed", "packet_unavailable"}:
+        if outcome != "chat_message_observed":
             return False
         db = self._connect()
         try:
