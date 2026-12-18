@@ -5,6 +5,11 @@ from typing import Any
 
 from .events import TelegramEvent
 from .queue import TelegramEventQueue
+from core.mission_context import (
+    approval_wait_context,
+    approval_wait_expired,
+    telegram_origin_context,
+)
 
 
 class IlanMessageHandler:
@@ -14,7 +19,18 @@ class IlanMessageHandler:
         self.agent = agent
 
     def __call__(self, event: TelegramEvent) -> str:
-        return self.agent.run(event.text)
+        origin = {
+            "chat_id": event.chat_id,
+            "message_id": event.message_id,
+            "sender_id": event.sender_id,
+        }
+        with telegram_origin_context(origin), approval_wait_context():
+            result = self.agent.run(event.text)
+            if approval_wait_expired():
+                raise RuntimeError(
+                    "Telegram event retained for review because its approval request expired without a decision"
+                )
+            return result
 
 
 class TelegramEventWorker:

@@ -10,7 +10,7 @@ from core.docker_executor import DockerTestExecutor
 from core.authorization import AuthorizationManager
 from core.approval_broker import ApprovalBroker
 from core.telegram_approval_notifier import TelegramApprovalNotifier
-from core.mission_context import get_current_mission_id
+from core.mission_context import get_current_mission_id, get_current_telegram_origin
 from core.file_tools import FileTools
 from core.test_execution import TestExecutionService
 from core.test_executor import ExecutionLimits
@@ -40,6 +40,7 @@ def request_authorization(operation, approval_broker):
         mission_id=mission_id,
         tool_name="run_tests",
         details={"operation": operation},
+        origin=get_current_telegram_origin(),
     )
 
 
@@ -51,6 +52,7 @@ def request_patch_approval(approval_request, approval_broker):
         mission_id=mission_id,
         tool_name="apply_patch",
         details=approval_request,
+        origin=get_current_telegram_origin(),
     )
 
 
@@ -177,7 +179,7 @@ def main():
                 "Do not ask the user to choose the type of improvement "
                 "unless an important ambiguity genuinely prevents a sound decision. "
                 "If the user asks only for a suggestion, do not modify the file. "
-                "Every run_tests execution and proposed patch requires an explicit request-bound approval from Igor via Telegram or the user via the Firefox extension. "
+                "Every run_tests execution and proposed patch requires an explicit request-bound decision. ChatGPT is the primary reviewer and decision route; the Firefox extension is an independent user fallback. "
                 "Never infer approval from free-form chat text. "
                 "You cannot execute arbitrary shell commands. "
                 "Never claim a tool action succeeded unless its result confirms it. "
@@ -208,7 +210,7 @@ def main():
             for item in tool_registry.definitions()
         ]
         print(f"Available tools: {', '.join(available_tools)}")
-        print(f"Igor approvals: {'shared queue configured; Firefox decision required' if approval_broker else 'unavailable (gated tools fail closed)'}")
+        print(f"Igor approvals: {'shared queue configured; ChatGPT primary, Firefox fallback' if approval_broker else 'unavailable (gated tools fail closed)'}")
 
         print("Type 'exit' to stop.\n")
 

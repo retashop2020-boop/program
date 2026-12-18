@@ -57,24 +57,28 @@ async function decideApproval(request, decision, buttons) {
 
 function renderApprovals(items, nativeConnected, approvalAvailable) {
   approvalList.replaceChildren();
-  approvalsTab.textContent = items.length ? `Igor approvals (${items.length})` : "Igor approvals";
+  approvalsTab.textContent = items.length ? `Approvals (${items.length})` : "Approvals";
   if (!nativeConnected || !approvalAvailable) {
     approvalState.textContent = !nativeConnected
       ? "Native Host disconnected; approval queue is unavailable."
       : "Approval queue unavailable; update the Native Host installation.";
     return;
   }
+  const pendingCount = items.filter(request => request.status === "pending").length;
   if (!items.length) {
     approvalState.textContent = lastDecisionMessage || "No pending Igor approvals.";
     return;
   }
   lastDecisionMessage = "";
-  approvalState.textContent = `${items.length} operation(s) waiting for Igor.`;
+  approvalState.textContent = pendingCount
+    ? `${pendingCount} operation(s) waiting for Igor.`
+    : "No pending approvals. Expired requests are retained for review.";
   for (const request of items) {
     const card = document.createElement("article");
     card.className = "approval";
     const heading = document.createElement("strong");
-    heading.textContent = `${request.tool_name} — mission ${request.mission_id}`;
+    const expired = request.status === "expired";
+    heading.textContent = `${request.tool_name} — mission ${request.mission_id}${expired ? " (EXPIRED)" : ""}`;
     const requestId = document.createElement("small");
     requestId.textContent = `Request ID: ${request.request_id}`;
     const details = document.createElement("pre");
@@ -89,10 +93,18 @@ function renderApprovals(items, nativeConnected, approvalAvailable) {
     reject.type = "button";
     reject.textContent = "Reject";
     const buttons = [approve, reject];
-    approve.addEventListener("click", () => decideApproval(request, "approved", buttons));
-    reject.addEventListener("click", () => decideApproval(request, "rejected", buttons));
-    actions.append(...buttons);
-    card.append(heading, requestId, details, actions);
+    approve.disabled = expired;
+    reject.disabled = expired;
+    if (expired) {
+      const status = document.createElement("small");
+      status.textContent = "Expired — retained for review; a new request is required.";
+      card.append(heading, requestId, status, details);
+    } else {
+      approve.addEventListener("click", () => decideApproval(request, "approved", buttons));
+      reject.addEventListener("click", () => decideApproval(request, "rejected", buttons));
+      actions.append(...buttons);
+      card.append(heading, requestId, details, actions);
+    }
     approvalList.append(card);
   }
 }
@@ -116,6 +128,13 @@ async function refresh() {
   delivery.textContent = `Delivery: ${status.lastDelivery || "idle"}`;
   watcherToggle.textContent = status.enabled ? "Disable Trigger delivery" : "Enable Trigger delivery";
   renderApprovals(status.approvals || [], status.nativeConnected === true, status.approvalAvailable === true);
+  const displayedIds = (status.approvals || []).map(request => request.request_id);
+  if (displayedIds.length) {
+    browser.runtime.sendMessage({
+      type: "record-extension-display",
+      request_ids: displayedIds
+    }).catch(() => {});
+  }
 }
 
 bridgeToggle.addEventListener("click", async () => {

@@ -48,13 +48,16 @@ def run_noop_approval_transport_test(
     chat_id = env.get("ILAN_TELEGRAM_ALLOWED_CHAT_ID", "-1004416890064")
     sender_id = env.get("ILAN_TELEGRAM_ALLOWED_SENDER_ID", "9226165876")
     bot_username = env.get("ILAN_TELEGRAM_BOT_USERNAME", "IlanForChatBot")
-    igor_username = env.get("ILAN_TELEGRAM_IGOR_BOT_USERNAME", "TowerForIgorBot")
+    igor_username = env.get("ILAN_TELEGRAM_IGOR_BOT_USERNAME", "IgorForChatBot")
+    origin_message_id = str(env.get("ILAN_TELEGRAM_ORIGIN_MESSAGE_ID", "")).strip()
+    if not origin_message_id.isdigit():
+        raise RuntimeError("A numeric Igor Bot origin message ID is required")
     timeout_seconds = int(env.get("ILAN_TELEGRAM_NOOP_TIMEOUT_SECONDS", "180"))
     if not 15 <= timeout_seconds <= 300:
         raise ValueError("NO-OP test timeout must be between 15 and 300 seconds")
 
     approval_queue = approval_queue_factory(approval_database)
-    if approval_queue.pending_approvals():
+    if approval_queue.has_pending_approvals():
         raise RuntimeError("An approval is already pending; refusing to mix requests")
 
     telegram_database = env.get(
@@ -100,24 +103,36 @@ def run_noop_approval_transport_test(
         tool_name=TEST_TOOL_NAME,
         details=TEST_DETAILS,
         timeout_seconds=timeout_seconds,
+        origin={"chat_id": chat_id, "message_id": origin_message_id, "sender_id": sender_id},
     )
     try:
+        def bind_header(notification_chat_id, header_message_id):
+            return approval_queue.record_approval_header(
+                request_id, notification_chat_id, header_message_id
+            )
+
         notice = notifier({
             "request_id": request_id,
             "mission_id": mission_id,
             "tool_name": TEST_TOOL_NAME,
             "details": TEST_DETAILS,
             "payload_hash": created["payload_hash"],
+            "origin_chat_id": chat_id,
+            "origin_message_id": origin_message_id,
+            "on_header_sent": bind_header,
         })
         if not approval_queue.record_approval_notification(
-            request_id, notice["chat_id"], notice["message_id"]
+            request_id, notice["chat_id"], notice["message_id"],
+            notice.get("header_message_id"),
         ):
             raise RuntimeError("Could not bind the Telegram prompt to the NO-OP request")
+        # The approval request and ChatGPT packet event were committed atomically
+        # by create_approval_request before the Telegram notifier was called.
     except Exception:
         approval_queue.expire_approval_request(request_id)
         raise
 
-    emit("NO-OP approval request sent; no operational tool or Worker is available.")
+    emit(f"NO-OP approval request sent as a reply to Igor Bot message {origin_message_id}; no operational tool or Worker is available.")
     deadline = clock() + timeout_seconds
     last_poll_error = None
     try:

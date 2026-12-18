@@ -4,7 +4,7 @@ import re
 
 
 class TelegramApprovalCommandParser:
-    """Accept only exact Igor bot commands replying to a specific approval notice."""
+    """Accept only exact ChatGPT decisions relayed by Igor Bot, replying to a specific Ilan approval prompt."""
 
     def __init__(
         self,
@@ -44,6 +44,7 @@ class TelegramApprovalCommandParser:
             "request_id": match.group(2).lower(),
             "payload_hash": match.group(3).lower(),
             "sender_id": str(event.sender_id),
+            "decision_source": "chatgpt_via_igor_bot",
             "chat_id": str(event.chat_id),
             "reply_to_message_id": str(event.reply_to_message_id),
             "message_id": str(event.message_id),

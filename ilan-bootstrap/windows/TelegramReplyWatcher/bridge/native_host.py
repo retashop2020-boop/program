@@ -152,6 +152,46 @@ class NativeHost:
             return {"ok": True, "queued": self.queue.pending_count()}
         if command == "pending_approvals":
             return {"ok": True, "approvals": self.queue.pending_approvals()}
+        if command == "approval_request_status":
+            try:
+                request_id = str(request["request_id"])
+            except (KeyError, TypeError, ValueError):
+                return {"ok": False, "error": "invalid approval request id"}
+            approval = self.queue.get_approval_request(request_id)
+            if approval is None:
+                return {"ok": False, "error": "approval request not found"}
+            return {
+                "ok": True,
+                "request_id": approval["request_id"],
+                "payload_hash": approval["payload_hash"],
+                "status": approval["status"],
+                "expires_at": approval["expires_at"],
+            }
+        if command == "record_approval_delivery_receipt":
+            try:
+                request_id = str(request["request_id"])
+                destination = str(request["destination"])
+                outcome = str(request["outcome"])
+                detail = str(request.get("detail", ""))
+            except (KeyError, TypeError, ValueError):
+                return {"ok": False, "recorded": False, "error": "invalid delivery receipt"}
+            recorded = self.queue.record_approval_delivery_receipt(
+                request_id, destination, outcome, detail
+            )
+            return {"ok": recorded, "recorded": recorded}
+        if command == "approval_packet_for_event":
+            try:
+                chat_id = str(request["chat_id"])
+                origin_message_id = str(request["original_message_id"])
+                header_message_id = str(request["message_id"])
+            except (KeyError, TypeError, ValueError):
+                return {"ok": False, "packet": None, "error": "invalid approval event binding"}
+            packet = self.queue.get_approval_packet_for_event(
+                chat_id, origin_message_id, header_message_id
+            )
+            if packet and packet.get("status") == "pending":
+                return {"ok": False, "pending": True, "packet": None}
+            return {"ok": packet is not None, "pending": False, "packet": packet}
         if command == "process_approval_decisions":
             return {
                 "ok": True,
@@ -168,6 +208,17 @@ class NativeHost:
                 request_id, payload_hash, decision
             )
             return {"ok": accepted, "accepted": accepted}
+        if command == "queue_chatgpt_approval_decision":
+            try:
+                request_id = str(request["request_id"])
+                payload_hash = str(request["payload_hash"])
+                decision = str(request["decision"])
+            except (KeyError, TypeError, ValueError):
+                return {"ok": False, "queued": False, "error": "invalid approval decision"}
+            queued = self.queue.queue_chatgpt_approval_reply(
+                request_id, payload_hash, decision
+            )
+            return {"ok": queued, "queued": queued}
         if command == "bridge_status":
             return {"ok": True, **self.bridge.status()}
         if command == "bridge_start":
@@ -183,8 +234,13 @@ class NativeHost:
                 lease_token = str(request["lease_token"])
             except (KeyError, TypeError, ValueError):
                 return {"ok": False, "error": "invalid lease acknowledgement"}
-            method = self.queue.ack if command == "ack" else self.queue.nack
-            return {"ok": method(event_id, lease_token)}
+            if command == "ack":
+                outcome = str(request.get("outcome", ""))
+                detail = str(request.get("detail", ""))[:500]
+                return {"ok": self.queue.ack(
+                    event_id, lease_token, outcome=outcome, detail=detail
+                )}
+            return {"ok": self.queue.nack(event_id, lease_token)}
         return {"ok": False, "error": "unknown command"}
 
 

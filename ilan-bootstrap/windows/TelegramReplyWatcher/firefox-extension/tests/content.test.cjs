@@ -1,0 +1,271 @@
+const { readFileSync } = require("node:fs");
+const { join } = require("node:path");
+const { runInNewContext } = require("node:vm");
+const test = require("node:test");
+const assert = require("node:assert/strict");
+
+function loadContentScript({ composerIdle = false, assistantResponse = true } = {}) {
+  let listener;
+  let mutationCallback;
+  let now = 0;
+  const runtimeMessages = [];
+  const userMessages = [];
+  const assistantMessages = [];
+  const inputListeners = new Set();
+  const editor = {
+    isConnected: true,
+    innerText: "",
+    textContent: "",
+    getBoundingClientRect: () => ({ width: 400, height: 40 }),
+    getClientRects: () => [{}],
+    focus() {
+      document.activeElement = editor;
+    },
+    addEventListener(type, callback) {
+      if (type === "input") inputListeners.add(callback);
+    },
+    removeEventListener(type, callback) {
+      if (type === "input") inputListeners.delete(callback);
+    }
+  };
+  const voiceButton = {
+    disabled: !composerIdle,
+    getAttribute: name => name === "aria-label" ? "Start Voice" : null
+  };
+  const sendButton = {
+    disabled: true,
+    getAttribute: name => name === "aria-label" ? "Send" : null,
+    click() {
+      userMessages.push({
+        innerText: editor.innerText,
+        textContent: editor.textContent,
+        getAttribute: name => name === "data-message-author-role" ? "user" : null
+      });
+      if (assistantResponse) {
+        assistantMessages.push({
+          innerText: "Response received",
+          textContent: "Response received",
+          getAttribute: name => name === "data-message-author-role" ? "assistant" : null
+        });
+      }
+      editor.innerText = "";
+      editor.textContent = "";
+      sendButton.disabled = true;
+    }
+  };
+  const composer = {
+    querySelectorAll(selector) {
+      if (selector === '[contenteditable="true"]') return [editor];
+      if (selector === "button") return [voiceButton, sendButton];
+      return [];
+    },
+    querySelector(selector) {
+      return selector === 'button[aria-label="Send"]' ? sendButton : null;
+    }
+  };
+  const document = {
+    activeElement: null,
+    documentElement: {},
+    querySelectorAll(selector) {
+      if (selector === "[data-chatgpt-composer]") return [composer];
+      if (selector === '[data-message-author-role="user"]') return userMessages;
+      if (selector === '[data-message-author-role="assistant"]') return assistantMessages;
+      if (selector === "[data-message-author-role]") return [...userMessages, ...assistantMessages];
+      return [];
+    },
+    querySelector(selector) {
+      return selector === 'button[aria-label="Stop generating"]' ? null : null;
+    },
+    execCommand(command, _showUI, text) {
+      if (command !== "insertText") return false;
+      editor.innerText = text;
+      editor.textContent = text;
+      for (const callback of inputListeners) callback();
+      sendButton.disabled = false;
+      return true;
+    }
+  };
+  class FastDate extends Date {
+    static now() {
+      now += 1000;
+      return now;
+    }
+  }
+  class MutationObserver {
+    constructor(callback) {
+      mutationCallback = callback;
+    }
+    observe() {}
+  }
+  const browser = {
+    storage: { local: { get: async () => ({ enabled: true }) } },
+    runtime: {
+      onMessage: { addListener: fn => { listener = fn; } },
+      sendMessage: async message => { runtimeMessages.push(message); }
+    }
+  };
+  runInNewContext(
+    readFileSync(join(__dirname, "..", "content.js"), "utf8"),
+    {
+      browser, document, location: { pathname: "/c/test-conversation" },
+      MutationObserver, Date: FastDate, setTimeout: (callback) => setTimeout(callback, 0), console
+    }
+  );
+  return {
+    deliver: message => listener(message),
+    userMessages,
+    runtimeMessages,
+    addAssistantResponse(text) {
+      assistantMessages.push({
+        innerText: text,
+        textContent: text,
+        getAttribute: name => name === "data-message-author-role" ? "assistant" : null
+      });
+      if (mutationCallback) mutationCallback();
+    }
+  };
+}
+
+function triggerMessage() {
+  return {
+    type: "deliver-trigger",
+    payload: {
+      chat_id: "-1004416890064",
+      message_id: "test-message",
+      original_message_id: "test-origin",
+      sender_id: "test-sender"
+    }
+  };
+}
+
+test("transport-only triggers include request identity, digest, origin, and binding state", async () => {
+  const firstHarness = loadContentScript({ composerIdle: true });
+  const firstPacket = {
+    schema_version: 1,
+    transport_only: true,
+    request_status: "expired",
+    request_id: "a".repeat(32),
+    payload_hash: "b".repeat(64),
+    expires_at: 12345,
+    origin: { chat_id: "-1004416890064", message_id: "284" },
+    telegram: { chat_id: "-1004416890064", header_message_id: "285", final_prompt_message_id: "287", bindings_pending: false }
+  };
+  const first = await firstHarness.deliver({
+    ...triggerMessage(),
+    payload: { ...triggerMessage().payload, approval_packet: firstPacket }
+  });
+  assert.equal(first.sent, true);
+  const firstText = firstHarness.userMessages[0].innerText;
+  assert.equal(firstText.includes("[ILAN_TRANSPORT_PACKET v1]"), true);
+  assert.match(firstText, new RegExp(firstPacket.request_id));
+  assert.match(firstText, new RegExp(firstPacket.payload_hash));
+  assert.match(firstText, /"message_id": "284"/);
+  assert.match(firstText, /"final_prompt_message_id": "287"/);
+  assert.match(firstText, /Do not emit an ILAN_APPROVAL_DECISION marker/);
+  assert.equal(firstText.includes("[ILAN_APPROVAL_PACKET v1]"), false);
+
+  const secondHarness = loadContentScript({ composerIdle: true });
+  const secondPacket = { ...firstPacket, request_id: "c".repeat(32), payload_hash: "d".repeat(64) };
+  await secondHarness.deliver({
+    ...triggerMessage(),
+    payload: { ...triggerMessage().payload, approval_packet: secondPacket }
+  });
+  const secondText = secondHarness.userMessages[0].innerText;
+  assert.notEqual(firstText, secondText);
+  assert.match(secondText, new RegExp(secondPacket.request_id));
+  assert.match(secondText, new RegExp(secondPacket.payload_hash));
+  assert.equal(firstHarness.runtimeMessages.some(message =>
+    message.type === "queue-chatgpt-approval-decision"
+  ), false);
+});
+
+test("delivery returns a bounded error if the ChatGPT composer never becomes idle", async () => {
+  const harness = loadContentScript();
+  const result = await harness.deliver(triggerMessage());
+  assert.deepEqual(
+    { sent: result.sent, reason: result.reason },
+    { sent: false, reason: "generation-wait-timeout" }
+  );
+});
+
+test("delivery inserts, sends, and observes the exact trigger in the conversation", async () => {
+  const harness = loadContentScript({ composerIdle: true });
+  const result = await harness.deliver(triggerMessage());
+  assert.deepEqual(
+    { sent: result.sent, receipt: result.receipt },
+    { sent: true, receipt: "assistant_response_observed" }
+  );
+});
+
+
+test("delivery keeps the event unacknowledged when ChatGPT has not answered", async () => {
+  const harness = loadContentScript({ composerIdle: true, assistantResponse: false });
+  const result = await harness.deliver(triggerMessage());
+  assert.equal(result.sent, false);
+  assert.equal(result.reason, "assistant-response-pending");
+  assert.equal(harness.userMessages.length, 1);
+});
+
+test("retry waits for the response without inserting a duplicate trigger", async () => {
+  const harness = loadContentScript({ composerIdle: true, assistantResponse: false });
+  const first = await harness.deliver(triggerMessage());
+  const second = await harness.deliver(triggerMessage());
+  assert.equal(first.sent, false);
+  assert.equal(second.sent, false);
+  assert.equal(harness.userMessages.length, 1);
+});
+
+
+
+test("retry observes a late approval marker without inserting another trigger", async () => {
+  const harness = loadContentScript({ composerIdle: true, assistantResponse: false });
+  const first = await harness.deliver({
+    ...triggerMessage(),
+    payload: {
+      ...triggerMessage().payload,
+      approval_packet: { transport_only: false, request_status: "pending" }
+    }
+  });
+  assert.equal(first.sent, false);
+  harness.addAssistantResponse(
+    "[ILAN_APPROVAL_DECISION v1] request_id=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa payload_hash=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb decision=approved"
+  );
+  const retry = await harness.deliver({
+    ...triggerMessage(),
+    payload: {
+      ...triggerMessage().payload,
+      approval_packet: { transport_only: false, request_status: "pending" }
+    }
+  });
+  assert.equal(retry.sent, true);
+  assert.equal(retry.receipt, "assistant_response_observed");
+  assert.equal(harness.userMessages.length, 1);
+  assert.equal(harness.runtimeMessages.filter(message =>
+    message.type === "queue-chatgpt-approval-decision"
+  ).length, 1);
+});
+
+
+test("expired approval packets cannot produce a ChatGPT approval decision", async () => {
+  const harness = loadContentScript({ composerIdle: true, assistantResponse: false });
+  const message = {
+    ...triggerMessage(),
+    payload: {
+      ...triggerMessage().payload,
+      approval_packet: {
+        transport_only: false,
+        request_status: "expired",
+        request_id: "a".repeat(32),
+        payload_hash: "b".repeat(64)
+      }
+    }
+  };
+  const first = await harness.deliver(message);
+  assert.equal(first.sent, false);
+  harness.addAssistantResponse(
+    "[ILAN_APPROVAL_DECISION v1] request_id=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa payload_hash=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb decision=approved"
+  );
+  assert.equal(harness.runtimeMessages.filter(item =>
+    item.type === "queue-chatgpt-approval-decision"
+  ).length, 0);
+});

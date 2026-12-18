@@ -1,7 +1,7 @@
 # نقشهٔ راه یکپارچهٔ پروژهٔ Igor–Ilan
 
-**نسخه:** 3.61  
-**تاریخ:** ۱۷ دسامبر ۲۰۲۶  
+**نسخه:** 3.70  
+**تاریخ:** ۱۸ دسامبر ۲۰۲۶  
 **وضعیت:** مرجع یکپارچهٔ پروژه؛ ترکیب نقشهٔ اجرایی میزکار ایلان و یادداشت اکتشافی هسته و حافظهٔ Igor  
 **مالک پروژه و تصمیم‌گیر نهایی:** کاربر  
 **مسئول طراحی و نظارت فنی:** ایگور (ChatGPT)  
@@ -11,6 +11,44 @@
 
 ---
 
+## چرخهٔ مرجع درخواست ابزار و تأیید ــ تصمیم تثبیت‌شدهٔ کاربر، ۱۸ دسامبر ۲۰۲۶
+
+این چرخه مرجع طراحی و پیاده‌سازی است و جایگزین برداشت‌های قبلیِ «تأیید مستقل Igor» می‌شود:
+
+1. **ChatGPT درخواست ابزار را آغاز می‌کند** و آن را از طریق **Igor Bot** به گروه تلگرام می‌فرستد.
+2. **Ilan Bot** درخواست را از گروه دریافت و به مدل محلی منتقل می‌کند. مدل محلی مأموریت را پردازش می‌کند، ابزار و آرگومان‌های آن را آماده می‌سازد و درخواست تأییدِ دقیق و متصل به همان عملیات را تولید می‌کند؛ هنوز ابزار اجرا نمی‌شود.
+3. **Ilan Bot درخواست تأیید را در همان گروه و با Reply به پیام اصلی درخواست ابزارِ Igor Bot** منتشر می‌کند. ارتباط باید با شناسهٔ پیام واقعی Telegram نگهداری شود، نه صرفاً با ذکر نام بات یا یک پیام جداگانه.
+4. همان درخواست تأیید، با **request_id و payload_hash یکسان**، به‌صورت خودکار و هم‌زمان به دو مسیر می‌رسد:
+   - **Firefox Extension:** نمایش درخواست به کاربر و حفظ امکان تصمیم مستقل Approve/Reject.
+   - **Igor Bot → ChatGPT:** انتقال جزئیات و شناسه‌های همان درخواست به ChatGPT برای بررسی.
+5. **ChatGPT ناظر و تصمیم‌گیرندهٔ مسیر خودکار است.** من ابزار، آرگومان‌ها، محدوده، اثر و ریسک عملیات را بررسی می‌کنم و تصمیم صریح approved یا rejected می‌گیرم. Igor Bot فقط پل ارتباطی من با گروه است؛ Igor Bot یا یک مدل محلی، مرجع تصمیم‌گیری مستقل دیگری محسوب نمی‌شود.
+6. تصمیم ChatGPT از مسیر افزونه به گروه تلگرام فرستاده می‌شود و باید با Reply به **همان پیام درخواست تأیید Ilan Bot** و با همان request_id و payload_hash ثبت شود.
+7. **Ilan فقط پس از اعتبارسنجی تصمیم معتبر و مجاز، ابزار را اجرا می‌کند.** تصمیم Reject، انقضا، هش نامنطبق، شناسهٔ درخواست نامنطبق، Reply اشتباه یا نبود تصمیم معتبر به معنی عدم اجراست.
+8. تصمیم کاربر از افزونه مستقل و همیشه در دسترس می‌ماند. هر تصمیم باید با هویت واقعی تصمیم‌گیرنده و زمان/منبع آن ثبت شود؛ سیاست تعارض و ترتیب اعمال تصمیم‌ها باید صریح، اتمیک و قابل حسابرسی باشد. هیچ‌یک از بات‌ها یا Ilan مجاز نیستند هویت ChatGPT یا کاربر را جعل کنند.
+
+### شواهد کد فعلی و شکاف‌های تأییدشده در بررسی GitHub ــ ۱۸ دسامبر ۲۰۲۶
+
+- `core/approval_broker.py` اکنون مبدأ تلگرامی مأموریت را از context می‌گیرد و همراه درخواست Approval نگه می‌دارد. این metadata شامل chat_id و message_id پیام اصلی Igor Bot است و در payload_hash عملیات وارد نمی‌شود؛ هش همچنان دقیقاً به mission/tool/details متصل است.
+- `core/telegram_approval_notifier.py` اکنون فقط header را با Telegram Reply به پیام اصلی Igor Bot می‌فرستد تا Tower watcher دقیقاً یک trigger بسازد؛ جزئیات و prompt نهایی به‌صورت replyهای تو‌در‌تو زیر header/جزئیات قبلی ارسال می‌شوند. chat_id و message_id مبدأ در SQLite ذخیره می‌شوند و message_id prompt نهایی جداگانه برای اعتبارسنجی Reply تصمیم نگهداری می‌شود. ارسال threaded فقط وقتی انجام می‌شود که هر دو شناسهٔ مبدأ موجود و chat_id با گروه مجاز یکسان باشد.
+- `main.py` مبدأ تلگرامی را از context می‌خواند و برای هر دو ابزار gated به ApprovalBroker می‌دهد؛ system prompt نیز Igor Bot را به‌عنوان پل انتقال تصمیم ChatGPT توصیف می‌کند، نه تصمیم‌گیرندهٔ مستقل.
+- `TelegramApprovalCommandParser` فرمان‌های برگشتی از Igor Bot را با فرستنده، گروه، Request ID، Digest و Reply به پیام prompt نهایی بررسی می‌کند. پاسخ خودکار ChatGPT اکنون از marker محدود در پاسخ assistant به content script، Native Host و outbox محلی می‌رسد؛ Tower poller آن را با Igor Bot به‌صورت Reply به prompt نهایی می‌فرستد تا همان parser آن را دریافت کند.
+- `EventQueue` رکورد approval و رویداد packet مقصد ChatGPT را در یک تراکنش می‌سازد؛ packet قبل از پایان ارسال notifier در صف پایدار است. رسیدهای `approval_delivery_receipts` برای نمایش Firefox و پاسخ ChatGPT مستقل‌اند. تصمیم زودرس ChatGPT تا ثبت final-prompt ID در جدول `chatgpt_approval_decisions` نگهداری و سپس به outbox منتقل می‌شود؛ تصمیم صریح زودترِ کاربر/Telegram آن را لغو می‌کند. outbox فقط برای درخواست pending و منقضی‌نشده قابل ارسال است. پاسخ کامل Assistant شرط ACK رویداد ChatGPT است؛ مشاهدهٔ پیام user به‌تنهایی کافی نیست.
+- `windows/TelegramReplyWatcher/bridge/telegram_poller.py` پاسخ‌های عادی به Igor Bot را به‌صورت metadata-only ثبت می‌کند؛ Approval Header echo عمداً فیلتر می‌شود تا Trigger تکراری نسازد. بستهٔ کامل Approval از مسیر EventQueue و Native Host مستقیماً به ChatGPT فعال می‌رسد و شامل جزئیات دقیق درخواست و وضعیت Telegram binding است؛ ChatGPT می‌تواند شناسه‌های Header و final prompt را پس از آماده‌شدن cross-check کند.
+- آزمون زندهٔ NO-OP پس از اصلاح WSLENV اجرا شد، اما نتیجهٔ ثبت‌شده expired بود؛ بنابراین رفت‌وبرگشت زندهٔ تلگرام تأیید نشده است. این نتیجه نباید به‌عنوان تست موفق گزارش شود.
+- این بررسی سورس مخزن retashop2020-boop/program روی شاخهٔ PR را پوشش می‌دهد. Tower Reply Watcher و poller آن داخل همین مخزن هستند؛ پیکربندی حساب/توکن Igor Bot و رفتار واقعی Bot-to-Bot در گروه فقط با تست زنده قابل تأیید است.
+
+### ترتیب اصلاحات لازم
+
+1. **انجام‌شده در کد:** شناسهٔ پیام اصلی Igor Bot از TelegramEvent به mission context و سپس ApprovalBroker منتقل می‌شود.
+2. **انجام‌شده در کد:** notifier فقط header را به پیام اصلی Reply می‌کند، بقیهٔ پیام‌های Approval را در thread داخلی Ilan نگه می‌دارد تا trigger تکراری ساخته نشود، و شناسهٔ prompt نهایی را جداگانه نگه می‌دارد.
+3. **انجام‌شده در کد:** رویداد packet کامل ChatGPT به‌صورت اتمیک با approval ساخته می‌شود؛ Poller از ساخت Trigger تکراری برای echo هدر جلوگیری می‌کند. تحویل واقعی در Firefox همچنان نیازمند آزمون پذیرش محلی است.
+4. **پیاده‌سازی شده، CI موفق:** Content Script فقط پس از پاسخ کامل Assistant رویداد را قابل ACK می‌کند؛ در نبود پاسخ، رویداد retry می‌شود و Trigger تکراری درج نمی‌شود. marker تصمیم دیررس نیز پس از retry قابل بازیابی است؛ Native Host تصمیم را با request ID/hash اعتبارسنجی می‌کند و outbox فقط پس از ثبت final prompt ارسال می‌شود.
+5. تصمیم کاربر از افزونه مستقل و به‌عنوان fallback باقی می‌ماند؛ کارت‌های expired در Firefox به‌صورت read-only نمایش داده می‌شوند. رسیدهای extension و ChatGPT جدا ثبت می‌شوند. تصمیم اول معتبر همچنان اتمیک و تعیین‌کننده است.
+6. **CI آخرین commit کد موفق است:** ۴۲۲ تست Python، ۱۴ تست Firefox و بررسی PowerShell syntax موفق شدند. Fast-forward شاخهٔ محلی WSL و اجرای تست‌های هدفمند هنوز باقی است؛ سپس پذیرش زندهٔ جداگانه با مجوز صریح لازم است. تا آن زمان Runtime، Worker عملیاتی و Tower intake راه‌اندازی نمی‌شوند.
+
+**وضعیت این چرخه:** تصمیم معماری تثبیت شده و پیاده‌سازی کد در PR #18 با CI موفق ثبت شده است؛ اما همگام‌سازی و تست محلی WSL و پذیرش زندهٔ انتها‌به‌انتها هنوز انجام نشده‌اند. این بخش مرجع بالادستی برای اصلاح کد و جایگزینی عبارت‌های قدیمی‌تر دربارهٔ «تأیید مستقل Igor» است.
+
+---
 ## ۰. راهنمای وضعیت و اعتبار اطلاعات
 
 برای جلوگیری از تبدیل فرضیه به واقعیت، وضعیت گزاره‌ها در این سند چنین تفسیر می‌شود:
@@ -6538,3 +6576,389 @@ PR شمارهٔ ۱۵ پس از پیاده‌سازی، تست خودکار، Rev
 - هیچ پیام Telegram در اجرای ناموفق قبلی یا CI ارسال نشد.
 - پس از Sync و تست محلی، اجرای NO-OP محدود طبق مجوز قبلی کاربر ادامه می‌یابد؛ Runtime، Worker و Tower intake خاموش می‌مانند.
 
+
+
+### ۱۷.۸۳.۳۴. الزام اتصال تست NO-OP به پیام مبدأ ایگور ــ ۱۸ دسامبر ۲۰۲۶
+
+بازبینی مسیر تست زنده نشان داد ابزار NO-OP قبلی فقط اعلان ایلان را ارسال می‌کرد و شناسهٔ پیام اصلی Igor Bot را به درخواست Approval متصل نمی‌کرد؛ در نتیجه آن تست نمی‌توانست Reply اولیه و Trigger موردنیاز معماری جدید را اعتبارسنجی کند.
+
+**اصلاح در PR #18:**
+- ابزار NO-OP اکنون بدون شناسهٔ عددی پیام مبدأ Igor Bot اجرا نمی‌شود.
+- شناسهٔ مبدأ همراه chat_id و sender_id در رکورد درخواست ذخیره و به Notifier داده می‌شود؛ اعلان اولیهٔ Ilan باید Reply به همان پیام باشد.
+- Launcher ویندوز پارامتر اجباری OriginMessageId را می‌گیرد و آن را با WSLENV به WSL منتقل می‌کند؛ مقدار قبلی متغیرهای محیطی پس از پایان بازگردانده می‌شود.
+- تست‌های واحد، اتصال شناسهٔ مبدأ، رد ورودی فاقد شناسه و انتقال متغیر را پوشش می‌دهند.
+
+**مرز پذیرش:** این اصلاح فقط پیش‌نیاز تست را دقیق‌تر می‌کند. هنوز پیام مبدأ واقعی Igor، تحویل یک Trigger به ChatGPT، تصمیم ChatGPT و بازگشت فرمان Reply به پیام نهایی Ilan در محیط زنده آزمایش نشده‌اند. Runtime و Worker اصلی روشن نشده‌اند و هیچ عملیات واقعی اجرا نشده است. برای پذیرش زنده باید شناسهٔ یک پیام آزمایشی واقعی و بی‌خطر که توسط Igor Bot در گروه ثبت شده، به Launcher داده شود؛ Tower intake و ChatGPT Trigger delivery فقط برای همان آزمون کنترل‌شده فعال خواهند شد.
+
+
+### ۱۷.۸۳.۳۵. تکمیل بستهٔ یکپارچهٔ Approval در مسیر موجود Firefox/Native Host ــ ۱۸ دسامبر ۲۰۲۶
+
+بازبینی سورس PR #18 نشان داد Trigger قبلی فقط metadata پیام Header را به ChatGPT می‌فرستاد و جزئیات کامل درخواست و شناسهٔ prompt نهایی را در همان تحویل قرار نمی‌داد. همچنین Poller نوع خطا را ثبت می‌کرد، اما علت HTTP/شبکه را پنهان می‌ساخت. اصلاحات زیر روی همان شاخهٔ PR #18 اعمال شدند؛ مسیر موازی جدیدی برای Extension ساخته نشده است.
+
+**اصلاحات کد:**
+- Notifier شناسهٔ پیام Header را بلافاصله پس از ارسال در رکورد Approval و با تطبیق origin chat/message ثبت می‌کند؛ سپس پس از ارسال تمام بخش‌های جزئیات و prompt نهایی، شناسهٔ prompt نهایی را ثبت می‌کند.
+- ApprovalBroker callback اتصال Header را به Notifier می‌دهد. اگر ارسال کامل اعلان شکست بخورد، binding ناقص Header پاک می‌شود و مسیر مستقل تصمیم کاربر در Firefox باقی می‌ماند.
+- Native Host یک فرمان محدود برای دریافت بستهٔ کامل Approval از SQLite مشترک دارد. جست‌وجو فقط با chat_id گروه، message_id مبدأ Igor و message_id دقیق Header انجام می‌شود؛ درخواست باید pending و منقضی‌نشده باشد و SHA-256 از mission_id/tool_name/details دوباره محاسبه و تطبیق داده می‌شود.
+- بستهٔ تحویلی شامل mission، نام ابزار، آرگومان‌ها/جزئیات دقیق، request_id، payload_hash، expiry، شناسهٔ مبدأ، شناسهٔ Header، شناسهٔ prompt نهایی و شکل فرمان‌های مجاز است. بسته صرفاً دادهٔ درخواست است و به‌تنهایی مجوز اجرا محسوب نمی‌شود.
+- Poller متن پیام تلگرام را در صف رویداد ذخیره نمی‌کند؛ فقط metadata و یک پرچم approval_candidate ثبت می‌شود. Firefox Background از همان صف و Native Host موجود، بستهٔ کامل را می‌گیرد و آن را در یک Trigger واحد به ChatGPT می‌رساند. Triggerهای عمومی تلگرام مجوز تولید marker تصمیم ندارند.
+- اگر Header دریافت شود ولی prompt نهایی هنوز bind نشده باشد، رویداد تا کامل‌شدن بسته قابل retry است. Candidate نامنطبق بدون تبدیل‌شدن به Approval به‌صورت fail-closed کنار گذاشته می‌شود.
+- Poller اکنون خطاهای HTTP را با status و خطاهای URLError را با نوع/علت کوتاه و sanitised ثبت می‌کند؛ توکن و URL درخواست در لاگ چاپ نمی‌شوند.
+
+**تست‌های افزوده/اصلاح‌شده:**
+- اتصال Header در لحظهٔ ارسال و ثبت prompt نهایی پس از تکمیل Thread.
+- بازیابی بستهٔ کامل فقط با origin/header دقیق، بررسی شناسهٔ prompt نهایی و رد binding اشتباه.
+- انتظار برای تکمیل بسته پیش از تحویل به ChatGPT.
+- ثبت approval_candidate بدون ذخیرهٔ متن پیام Telegram.
+- آشکارسازی HTTP status و علت شبکه در لاگ همراه با آزمون عدم افشای توکن.
+- مسیر تصمیم مستقیم کاربر و قاعدهٔ first-valid-decision بدون تغییر باقی مانده‌اند.
+
+**وضعیت انتشار و مرز اجرا:**
+- اصلاحات روی شاخهٔ PR #18 ثبت شده‌اند؛ PR باز و Draft باقی می‌ماند و Merge انجام نشده است.
+- CI Run `50267295575` روی Head نهایی `33579ffe3ee4306a226d75ab4aacc1d0976e51fd` با وضعیت Success تکمیل شد؛ هر دو Job مربوط به `pytest` و `windows-powershell-syntax` موفق شدند.
+- checkout محلی هنوز روی main قبلی است و Sync انجام نشده؛ دو پوشهٔ untracked به نام‌های release-staging/ و release-staging-direct/ باید حفظ شوند.
+- هیچ Runtime، Worker یا ابزار عملیاتی فعال نشده است. Tower intake و Trigger delivery فقط در محدودهٔ آزمون NO-OP که کاربر پیش‌تر مجاز کرده بود روشن شده‌اند؛ هیچ آزمون زندهٔ جدیدی در این اصلاحات اجرا نشده است.
+- پس از CI موفق، گام بعدی Sync کنترل‌شدهٔ شاخهٔ PR به checkout محلی با حفظ stagingها، Refresh Native Host و Reload افزونهٔ موجود است؛ سپس فقط آزمون NO-OP کنترل‌شده انجام می‌شود. Merge یا فعال‌سازی Runtime/Worker نیازمند تأیید مستقل است.
+
+
+### ۱۷.۸۳.۳۶. اصلاح بازیابی بستهٔ NO-OP منقضی‌شده و آزمون fail-closed ــ ۱۸ دسامبر ۲۰۲۶
+
+بررسی پایگاه مشترک پس از آزمون زنده نشان داد رویداد Trigger می‌تواند بدون ثبت تصمیم نهایی از صف حذف شود و درخواست NO-OP تا زمان بررسی به وضعیت expired برسد. در این وضعیت، بازیابی قبلیِ بسته فقط درخواست‌های pending و منقضی‌نشده را برمی‌گرداند؛ بنابراین بستهٔ transport-only برای بررسی ساختاری دیگر قابل بازیابی نبود. این مشاهده به‌تنهایی اثبات نمی‌کند که Trigger واقعاً در Composer درج شده است یا تحویل موفق بوده است.
+
+**اصلاح در PR #18:**
+- بازیابی بسته اکنون درخواست‌های ابزار `approval_transport_test` را حتی پس از انقضا برای بازرسی محدود transport برمی‌گرداند؛ درخواست‌های عادی همچنان باید pending و منقضی‌نشده باشند.
+- فیلد `request_status` به بسته افزوده شده تا وضعیت واقعی درخواست در بررسی transport قابل مشاهده باشد.
+- تست بازگشتی جدید `test_expired_noop_packet_remains_transport_inspectable_but_real_packet_fails_closed` ثابت می‌کند بستهٔ NO-OP منقضی‌شده با شناسه‌های origin/header/final-prompt قابل بازیابی و دارای `transport_only=true` است، درحالی‌که درخواست عادی منقضی‌شده بازیابی نمی‌شود.
+- تست در پایگاه SQLite موقت اجرا می‌شود و دادهٔ نصب‌شدهٔ کاربر را تغییر نمی‌دهد.
+
+**CI و وضعیت انتشار:**
+- PR: https://github.com/retashop2020-boop/program/pull/18 (باز و Draft؛ بدون Merge).
+- Head: `e74fcd0e374f404df0fac4b15b2d8bbef60c6327`.
+- CI Run `50325737694`، Workflow «Ilan Bootstrap Tests»: نتیجهٔ `success`.
+
+**مرز پذیرش و گام بعدی:**
+- این تغییر فقط قابلیت بازرسی بستهٔ transport-only منقضی‌شده را همراه با fail-closed بودن درخواست عادی تثبیت می‌کند؛ تحویل موفق Trigger به ChatGPT، ثبت receipt قابل اتکا، یا رفت‌وبرگشت تصمیم زنده را اثبات نمی‌کند.
+- وضعیت درخواست NO-OP زندهٔ اخیر `expired` بوده و هیچ تصمیمی در `approval_decisions` ثبت نشده است؛ بنابراین آزمون زنده همچنان ناموفق/تأییدنشده محسوب می‌شود.
+- پیش از آزمون زندهٔ بعدی باید مسیر ACK رویداد در Extension/Background و ثبت نتیجهٔ واقعی تحویل بررسی شود؛ خالی بودن صف به‌تنهایی receipt موفق نیست.
+- هنوز Sync محلی انجام نشده است. پس از ثبت این milestone، Sync کنترل‌شده فقط از شاخهٔ PR #18 انجام می‌شود؛ دو پوشهٔ untracked به نام‌های `release-staging/` و `release-staging-direct/` باید حفظ شوند. Merge یا فعال‌سازی Runtime/Worker نیازمند تأیید جداگانه است.
+
+### ۱۷.۸۳.۳۷. ثبت رسید تحویل Trigger و اصلاح ACK صف در مسیر NO-OP ــ ۱۸ دسامبر ۲۰۲۶
+
+پس از بررسی شکست آزمون قبلی، مشخص شد حذف رویداد از صف نباید بدون ثبت نتیجهٔ معناییِ قابل حسابرسی به‌عنوان تحویل موفق تلقی شود. اصلاحات زیر در همان شاخهٔ PR #18 انجام شدند:
+
+**اصلاحات کد و تست:**
+- جدول پایدار `delivery_receipts` نتیجهٔ نهایی هر رویداد را با outcome، جزئیات و زمان ثبت نگهداری می‌کند؛ ACK فقط با outcome صریح و مجاز پذیرفته می‌شود.
+- Native Host نتیجهٔ ACK را به صف منتقل می‌کند. Background فقط وقتی رسید `chat_message_observed` ثبت می‌کند که Content Script مشاهدهٔ دقیق پیام کاربر در مکالمهٔ فعال ChatGPT را تأیید کرده باشد؛ این مشاهده اثبات پردازش پاسخ توسط Assistant نیست.
+- اگر بستهٔ Approval در دسترس نباشد، نتیجهٔ جداگانهٔ `packet_unavailable` ثبت می‌شود؛ این وضعیت رسید تحویل موفق محسوب نمی‌شود.
+- Content Script پیش از ارسال، وجود متن دقیق را بررسی می‌کند و پس از اقدام نیز برای مشاهدهٔ پیام در مکالمه انتظار محدود دارد؛ در نبود مشاهده، ACK موفق صادر نمی‌شود.
+- ACK صف بدون outcome اکنون رد می‌شود. تست NO-OP آزمایشی دیگر صرفاً بازرسی بسته را به‌عنوان تحویل به ChatGPT جا نمی‌زند و رویداد را ACK نمی‌کند.
+- آزمون رقابت زمانی Broker اصلاح شد تا تا زمان درج رویداد در صف منتظر بماند؛ تست‌های قدیمی ACK نیز outcome صریح می‌فرستند.
+
+**اعتبارسنجی محلی:**
+- کاربر شاخهٔ `docs/approval-cycle-chatgpt-alignment` را با Fast-forward تا Commit `e8bc8900782a7e59684b5b283866b76c66aea1fc` همگام کرد.
+- اجرای کامل مجموعهٔ تست محلی در `ilan-bootstrap`: **۴۱۰ تست موفق در ۷٫۶۰ ثانیه**.
+- دو پوشهٔ untracked با نام‌های `release-staging/` و `release-staging-direct/` حفظ شدند و دست‌نخورده باقی ماندند.
+
+**مرز پذیرش و گام بعدی:**
+- این نتیجه فقط تست‌های خودکار محلی و اصلاح قرارداد رسید را تأیید می‌کند؛ تحویل زندهٔ Trigger، پردازش آن توسط Assistant یا رفت‌وبرگشت تصمیم تلگرامی هنوز اثبات نشده است.
+- PR #18 همچنان باز و Draft است؛ Merge انجام نشده است.
+- پیش از هر آزمون زنده باید مسیر ACK و رسیدها بازبینی شود. اجرای آزمون زندهٔ تازه، فعال‌سازی Runtime/Worker یا تغییر سرویس‌ها به تأیید صریح و جداگانهٔ کاربر نیاز دارد.
+
+
+### ۱۷.۸۳.۳۸. افزودن تست مستقل Firefox Content Script و تثبیت محیط Node.js ــ ۱۸ دسامبر ۲۰۲۶
+
+برای جلوگیری از معطل‌ماندن دائمی مسیر تحویل Trigger، انتظار Content Script برای پایان تولید پاسخ ChatGPT محدود شد و یک تست مستقل Node.js برای سناریوی timeout افزوده شد.
+
+**تغییرات و تصمیم محیط اجرا:**
+- `content.js` اکنون برای انتظار idle شدن Composer مهلت محدود ۲۰ ثانیه‌ای دارد؛ در صورت آماده‌نشدن صفحه، نتیجهٔ `generation-wait-timeout` برمی‌گرداند و listener بی‌نهایت معطل نمی‌ماند.
+- روش موجود و قبلاً اثبات‌شدهٔ تمرکز Composer، درج متن، ارسال و مشاهدهٔ پیام کاربر تغییر نکرده است.
+- تست مستقل `windows/TelegramReplyWatcher/firefox-extension/tests/content.test.cjs` با Node.js built-in test runner و DOM حداقلی شبیه‌سازی‌شده، اجرای واقعی Content Script و بازگشت timeout محدود را بررسی می‌کند.
+- کاربر تأیید کرد Node.js نسخهٔ ۲۲ در GitHub Actions استفاده شود و برای محیط محلی WSL نیز نصب ایزوله و مستقل از Python `.venv` در برنامه قرار گیرد؛ روش پیشنهادی محلی `nvm` است. نصب محلی هنوز انجام نشده و باید پس از تثبیت CI اجرا شود.
+
+**CI و وضعیت فعلی:**
+- Commit افزودن Node.js و اجرای تست مستقل: `aa14efd2aea066b0b66a975d6d030eb2283ff12d`.
+- CI Run `50335872635` / Run #705: Job `pytest` موفق شد؛ **۴۱۰ تست Python پاس شدند** و تست مستقل Content Script نیز **۱ پاس، صفر شکست** داشت.
+- Job ویندوز به‌علت escape بیش‌ازحد الگوی PowerShell برای تشخیص پارامتر `ProjectRoot` شکست خورد؛ این خطا به Node.js یا تست Content Script مربوط نبود و در commit اصلاح workflow جداگانه رفع شد. نتیجهٔ CI پس از اصلاح هنوز باید بررسی شود.
+- PR #18 همچنان باز و Draft است؛ Merge انجام نشده است.
+
+**مرز پذیرش و گام بعدی:**
+- تست فعلی فقط رفتار timeout را مستقل بررسی می‌کند؛ مسیر موفق درج و ارسال پیام در DOM شبیه‌سازی‌شده هنوز تست مستقل ندارد.
+- پس از CI سبز، Node.js نسخهٔ ۲۲ به‌صورت ایزوله در WSL نصب و همان تست با محیط محلی اجرا شود.
+- سپس در صورت نیاز، تست مستقل افزونه برای مسیر موفق ارسال و مشاهدهٔ پیام توسعه یابد؛ هیچ پیام واقعی Telegram ارسال نمی‌شود و Runtime/Worker فعال نمی‌شوند.
+
+
+### ۱۷.۸۳.۳۹. افزودن آزمون مستقل مسیر موفق تحویل Firefox Content Script ــ ۱۸ دسامبر ۲۰۲۶
+
+برای تکمیل تست مستقل افزونه، در ادامهٔ تست timeout، یک سناریوی موفق نیز به همان harness مبتنی بر `node:test` و `node:vm` افزوده شد.
+
+**دامنهٔ آزمون جدید:**
+- DOM حداقلی شبیه‌سازی‌شده یک Composer قابل مشاهده و آماده، دکمهٔ فعال `Start Voice` و یک دکمهٔ `Send` غیرفعال در ابتدا فراهم می‌کند.
+- `document.execCommand("insertText")` متن را در Editor قرار می‌دهد و رویداد `input` را شبیه‌سازی می‌کند؛ دکمهٔ Send پس از درج متن فعال می‌شود.
+- کلیک Send پیام دقیق را در فهرست پیام‌های کاربر مکالمه ثبت و Composer را خالی می‌کند.
+- آزمون باید نتیجهٔ `sent=true` و رسید `chat_message_observed` را از Content Script واقعی بگیرد.
+- تست قبلی timeout حفظ شده است؛ بنابراین هر دو شاخهٔ خطا و موفقیت در یک فایل مستقل پوشش داده می‌شوند.
+- این شبیه‌سازی هیچ Firefox واقعی، Telegram، Native Host، Runtime یا Worker را فعال نمی‌کند و هیچ پیام بیرونی نمی‌فرستد.
+
+**ثبت در Git و اعتبارسنجی:**
+- فایل آزمون: `ilan-bootstrap/windows/TelegramReplyWatcher/firefox-extension/tests/content.test.cjs`.
+- Commit افزودن سناریوی موفق: `f93bbe770356251e3c8c9aee01ab3298070ea129`.
+- PR #18 همچنان باز و Draft است؛ Merge انجام نشده است.
+- بررسی GitHub Actions بلافاصله پس از ثبت Commit هنوز Workflow Run مرتبطی برنگرداند؛ بنابراین نتیجهٔ CI برای این تغییر در زمان ثبت این یادداشت نامشخص است.
+- Node.js محلی WSL نسخهٔ `v22.24.0` نصب شده و تست قبلی timeout با نتیجهٔ ۱ پاس/۰ شکست اجرا شده است؛ سناریوی موفق جدید هنوز باید پس از Sync محلی اجرا شود.
+
+**گام بعدی و مرز پذیرش:**
+- Sync کنترل‌شدهٔ شاخهٔ PR به WSL و اجرای هر دو تست با Node.js 22.
+- بررسی CI جدید و رفع هر خطای واقعی در همان شاخه.
+- این تست تنها رفتار Content Script در DOM شبیه‌سازی‌شده را اثبات می‌کند؛ موفقیت واقعی Firefox، درج در Composer زنده، تحویل به Assistant یا چرخهٔ Telegram را اثبات نمی‌کند.
+- Runtime، Worker و Tower intake خاموش می‌مانند؛ هیچ آزمون زندهٔ Telegram در این مرحله مجاز یا اجرا نشده است.
+
+
+### ۱۷.۸۳.۴۰. تأیید CI و اجرای محلی هر دو سناریوی Firefox Content Script ــ ۱۸ دسامبر ۲۰۲۶
+
+پس از Sync کنترل‌شدهٔ شاخهٔ PR #18 به WSL، هر دو تست مستقل Content Script در محیط محلی Node.js اجرا شدند و نتیجهٔ CI نیز بررسی شد.
+
+**نتایج اعتبارسنجی:**
+- GitHub Actions، Workflow Run #709 با شناسهٔ `50338223221` برای Commit `f93bbe770356251e3c8c9aee01ab3298070ea129`: وضعیت `completed` و نتیجهٔ `success`.
+- Node.js محلی WSL: نسخهٔ `v22.24.0`.
+- فرمان اجرا: `node --test windows/TelegramReplyWatcher/firefox-extension/tests/content.test.cjs`.
+- سناریوی timeout محدود: موفق؛ حدود ۱۹٫۰۲ ثانیه.
+- سناریوی موفق درج، ارسال و مشاهدهٔ دقیق Trigger: موفق؛ حدود ۰٫۳۵ ثانیه.
+- نتیجهٔ نهایی محلی: **۲ تست، ۲ پاس، صفر شکست، صفر لغو و صفر تست ردشده**؛ زمان کل حدود ۱۹٫۴۲ ثانیه.
+- Sync با Fast-forward از `e068d71` تا Commit مستندکنندهٔ `34ff493` انجام شد. شاخهٔ محلی با `origin/docs/approval-cycle-chatgpt-alignment` همگام است.
+- پوشه‌های untracked با نام‌های `release-staging/` و `release-staging-direct/` حفظ شدند و دست‌نخورده باقی ماندند.
+
+**مرز پذیرش:**
+- این milestone رفتار Content Script را در DOM شبیه‌سازی‌شده و CI تأیید می‌کند؛ اثبات‌کنندهٔ عملکرد در Firefox واقعی، تحویل به Assistant، یا چرخهٔ زندهٔ Telegram نیست.
+- PR #18 همچنان باز و Draft است؛ هیچ Merge یا تغییری در `main` انجام نشده است.
+- Runtime، Worker و Tower intake در این مرحله فعال نشده‌اند و هیچ پیام واقعی Telegram ارسال نشده است.
+- گام بعدی باید بر اساس تصمیم صریح کاربر انتخاب شود؛ هیچ عملیات زنده یا فعال‌سازی سرویس از این نتایج استنباط نمی‌شود.
+
+
+### ۱۷.۸۳.۴۱. گسترش تست‌های Native Messaging Host و مرزهای رسید تحویل ــ ۱۸ دسامبر ۲۰۲۶
+
+پس از بررسی کد واقعی Background، Native Messaging Host و EventQueue مشخص شد تست پایهٔ Native Host از قبل وجود دارد؛ بنابراین به‌جای ساخت تست تکراری، پوشش مرزهای پروتکل و ACK توسعه یافت.
+
+**قراردادهای بررسی‌شده:**
+- Background با Native Host از طریق Native Port فرمان‌های صف را مبادله می‌کند؛ sendNative درخواست‌ها را ترتیبی می‌کند.
+- جریان تحویل شامل lease_next، ارسال Trigger به Content Script، و سپس ACK با outcome مجاز است.
+- EventQueue فقط outcomeهای chat_message_observed و packet_unavailable را می‌پذیرد و Lease Token جاری را الزام می‌کند.
+- Native Messaging از فریم طول ۴‌بایتی و حداکثر اندازهٔ ۱ MiB استفاده می‌کند.
+- در صورت نبود رسید معتبر از Content Script، Background رویداد را فوراً NACK نمی‌کند و برای انقضای Lease و retry صبر می‌کند.
+
+**تغییر تست ثبت‌شده:**
+- فایل موجود ilan-bootstrap/tests/test_telegram_reply_watcher_native_host.py گسترش یافت؛ تست‌های پایهٔ قبلی حفظ شدند.
+- سه سناریوی جدید اضافه شد: رد ACK با outcome نامعتبر یا Lease Token نادرست، رد فریم بیش‌ازحد بزرگ و payload ناقص، و اجرای serve() با درخواست framed و پاسخ ping.
+- Commit: 1c2c958e4f32f9773be441a6ec5641eafa4f012a.
+- نتیجهٔ CI و اجرای محلی این تغییر در زمان ثبت این یادداشت هنوز تأیید نشده است.
+
+**گام بعدی:**
+- Sync کنترل‌شده به WSL و اجرای تست هدفمند Native Host.
+- سپس ساخت harness مستقل JavaScript برای Background با mockهای browser.runtime.connectNative، Native Port، storage و tabs؛ پوشش مسیر موفق ACK، عدم ACK در صورت نبود رسید، حفظ Lease برای retry، و رد tab/منبع نامعتبر.
+- تست‌ها نباید Firefox واقعی، Telegram، Native Host نصب‌شده، Runtime یا Worker را راه‌اندازی کنند؛ همهٔ وابستگی‌ها در حافظه شبیه‌سازی می‌شوند.
+- PR #18 باز و Draft می‌ماند؛ هیچ Merge یا تغییری در main مجاز یا انجام نشده است.
+
+### ۱۷.۸۳.۴۲. اصلاح import تست Native Host و آماده‌سازی اجرای محلی ــ ۱۸ دسامبر ۲۰۲۶
+
+بازبینی مستقیم فایل native_host.py نشان داد تابع serve(input_stream, output_stream, queue) وجود دارد و پیام EOF ناقص با EOFError("Incomplete native messaging frame") گزارش می‌شود؛ اما تست تازهٔ serve() در Commit قبلی، نام serve را import نکرده بود. این نقص پیش از اجرای محلی شناسایی و اصلاح شد.
+
+- import تابع serve به فایل ilan-bootstrap/tests/test_telegram_reply_watcher_native_host.py اضافه شد.
+- Commit اصلاحی: 112fbe6f9fedc19a0ba344f8fdfa8e7a4cf9ae52.
+- بررسی منبع، تطابق امضای serve و متن خطای فریم ناقص با assertion تست را تأیید کرد.
+- برای Commit اصلاحی هنوز Workflow Run قابل مشاهده‌ای از GitHub Actions برنگشته است؛ بنابراین CI موفق اعلام نمی‌شود.
+- اجرای محلی نیز هنوز انجام نشده و به Sync کاربر در WSL و اجرای تست هدفمند نیاز دارد.
+- هیچ Firefox واقعی، Telegram، Native Host نصب‌شده، Runtime یا Worker اجرا نشده؛ PR #18 همچنان Draft است و main دست‌نخورده می‌ماند.
+
+### ۱۷.۸۳.۴۳. تأیید محلی و CI تست‌های Native Messaging Host ــ ۱۸ دسامبر ۲۰۲۶
+
+پس از Sync شاخه به WSL، مجموعهٔ هدفمند تست Native Host اجرا شد و همهٔ تست‌ها موفق بودند.
+
+**شواهد اعتبارسنجی:**
+- اجرای محلی: `.venv/bin/python -m pytest -q tests/test_telegram_reply_watcher_native_host.py` از مسیر `/home/zardakh/ilan-lab/ilan-bootstrap`.
+- نتیجهٔ محلی: **۹ passed in 0.76s**.
+- GitHub Actions برای Commit اصلاح import یعنی `112fbe6f9fedc19a0ba344f8fdfa8e7a4cf9ae52`: Workflow Run #715، شناسهٔ `50340109200`، وضعیت `completed` و نتیجهٔ `success`.
+- این نتیجه پس از اصلاح import تابع `serve` ثبت شده و سه تست افزوده‌شدهٔ ACK/Lease، فریم‌های oversized/truncated و serve framed ping را نیز در مجموعهٔ هدفمند محلی پوشش می‌دهد.
+
+**مرز پذیرش:**
+- Native Host و EventQueue در سطح تست مستقل پایتون و CI تأیید شده‌اند؛ این به‌معنای آزمون Firefox واقعی، Telegram واقعی، Native Host نصب‌شده یا پاسخ Assistant نیست.
+- Runtime، Worker و Tower intake فعال نشده‌اند و هیچ پیام بیرونی ارسال نشده است.
+- PR #18 همچنان باز و Draft است؛ Merge و تغییر main انجام نشده است.
+
+**گام بعدی پیشنهادی:** ساخت harness مستقل برای Background JavaScript با mock کردن Native Port، storage و tabs؛ تمرکز بر ACK فقط پس از receipt معتبر، نگه‌داشتن Lease در نبود receipt و رد منبع/tab نامعتبر.
+
+### ۱۷.۸۳.۴۴. ایجاد harness مستقل برای Firefox Background ــ ۱۸ دسامبر ۲۰۲۶
+
+بررسی background.js نشان داد مسیر تحویل رویداد شامل بررسی enabled، انتخاب tab فعال ChatGPT، lease_next، dispatch به Content Script و ACK فقط پس از receipt دقیق `chat_message_observed` است. در صورت receipt نامعتبر/غایب، Background عمداً ACK یا NACK فوری نمی‌فرستد تا Lease پس از انقضا امکان retry بدهد.
+
+- فایل جدید `ilan-bootstrap/windows/TelegramReplyWatcher/firefox-extension/tests/background.test.cjs` با Node.js built-in test و VM ایجاد شد.
+- وابستگی‌های browser API، Native Port، storage، tabs و timerها در harness شبیه‌سازی می‌شوند؛ هیچ Firefox واقعی یا Native Host نصب‌شده‌ای اجرا نمی‌شود.
+- سه سناریوی اولیه اضافه شده‌اند: ACK پس از receipt دقیق، حفظ Lease در نبود receipt معتبر، و عدم lease در صورت نبود tab معتبر ChatGPT.
+- Commit ایجاد harness: `301adeb695437a27972a275b44b84a451220d586`؛ Commit ساده‌سازی harness: `d73a2d05d56f196e3dbb2a92af6cf942ae415f81`.
+- اجرای محلی و CI هنوز انجام/تأیید نشده‌اند؛ Workflow Run برای Commit آخر در لحظهٔ ثبت این یادداشت در دسترس نبود.
+
+**گام بعدی:** Sync کنترل‌شده به WSL، اجرای `node --test windows/TelegramReplyWatcher/firefox-extension/tests/background.test.cjs` و اصلاح هر شکست بر اساس خروجی واقعی؛ سپس اجرای مشترک دو فایل تست Content Script و Background.
+- PR #18 باز و Draft می‌ماند؛ هیچ Merge یا تغییری در main انجام نمی‌شود. Runtime، Worker، Tower intake و Telegram واقعی فعال نمی‌شوند.
+
+### ۱۷.۸۳.۴۵. تأیید محلی harness مستقل Firefox Background ــ ۱۸ دسامبر ۲۰۲۶
+
+پس از Sync Commit مستندکنندهٔ `8b2e3bc` به WSL، تست جدید Background با Node.js اجرا شد.
+
+**نتیجهٔ محلی:**
+- فرمان: `node --test windows/TelegramReplyWatcher/firefox-extension/tests/background.test.cjs`.
+- Node.js: نسخهٔ `v22.24.0` از محیط nvm در WSL.
+- نتیجه: **۳ passed، ۰ failed، ۰ cancelled، ۰ skipped**؛ زمان کل حدود `55.05 ms`.
+- سناریوهای سبز: ACK فقط پس از receipt دقیق `chat_message_observed`؛ عدم ACK و حفظ Lease وقتی receipt معتبر وجود ندارد؛ عدم lease کردن رویداد وقتی tab فعال یک مکالمهٔ معتبر ChatGPT نیست.
+- Workflow Run برای Commit مستندکننده در لحظهٔ بررسی هنوز از GitHub Actions برنگشته است؛ بنابراین CI این harness هنوز تأیید نشده است.
+
+**مرز پذیرش و ادامه:**
+- این تست‌ها Background را با mockهای Native Port، storage، tabs و timerها در VM اجرا می‌کنند؛ Firefox واقعی، Native Host نصب‌شده، Telegram، Runtime و Worker اجرا نشده‌اند.
+- گام بعدی اجرای یک‌جای تست‌های Content Script و Background برای اطمینان از عدم تداخل دو harness است؛ سپس CI را دوباره بررسی می‌کنیم.
+- PR #18 همچنان باز و Draft است؛ هیچ Merge یا تغییری در main انجام نشده است. پوشه‌های untracked `release-staging/` و `release-staging-direct/` در WSL حفظ شده‌اند.
+
+### ۱۷.۸۳.۴۶. اجرای ترکیبی تست‌های Firefox Extension ــ ۱۸ دسامبر ۲۰۲۶
+
+برای بررسی اجرای هم‌زمان دو harness مستقل، تست‌های Content Script و Background در یک فرمان Node.js اجرا شدند.
+
+**نتیجهٔ محلی:**
+- فرمان: `node --test windows/TelegramReplyWatcher/firefox-extension/tests/content.test.cjs windows/TelegramReplyWatcher/firefox-extension/tests/background.test.cjs`.
+- نتیجه: **۵ passed، ۰ failed، ۰ cancelled، ۰ skipped**؛ زمان کل حدود `19.43 s`.
+- سه تست Background و دو تست Content Script همگی در یک اجرا سبز شدند؛ رفتار timeout محدود و مسیر موفق insert/send/observe نیز دوباره تأیید شد.
+- بررسی GitHub Actions برای Commit مستندکنندهٔ قبلی `4f75745` در زمان ثبت این یادداشت هنوز Workflow Runای نشان نداد؛ CI را موفق فرض نمی‌کنیم و باید دوباره بررسی شود.
+
+**مرز پذیرش:** این یک اجرای محلی Node.js با VM و mockهای هر harness است، نه آزمون Firefox واقعی یا اتصال زنده به Telegram/Native Host/Runtime/Worker. PR #18 همچنان Draft و unmerged است؛ main دست‌نخورده باقی مانده است.
+
+
+### ۱۷.۸۳.۴۷. ثبت اجرای ترکیبی و تأیید CI تست‌های Firefox Extension ــ ۱۸ دسامبر ۲۰۲۶
+
+پس از اجرای موفق جداگانهٔ Background، هر دو harness مربوط به Content Script و Background در یک اجرای محلی مشترک اجرا شدند و CI آخرین commit harness نیز بررسی شد.
+
+**شواهد اعتبارسنجی:**
+- فرمان محلی: `node --test windows/TelegramReplyWatcher/firefox-extension/tests/content.test.cjs windows/TelegramReplyWatcher/firefox-extension/tests/background.test.cjs`.
+- محیط محلی: Node.js نسخهٔ `v22.24.0` در WSL.
+- نتیجهٔ ترکیبی: **۵ passed، ۰ failed، ۰ cancelled، ۰ skipped**؛ زمان کل حدود `19.43 s`.
+- سه تست Background و دو تست Content Script در یک اجرا موفق شدند؛ هم timeout محدود، هم مسیر موفق درج/ارسال/مشاهدهٔ دقیق Trigger و هم شرط ACK مبتنی بر receipt معتبر پوشش داده شدند.
+- GitHub Actions برای Commit `8b2e3bcb605ac1eadc6f0b985a1c56e4e8c5d3b3`: Workflow Run #723، شناسهٔ `50340819697`، وضعیت `completed` و نتیجهٔ `success`.
+
+**مرز پذیرش:**
+- این شواهد، تست‌های ایزولهٔ JavaScript در Node.js/VM و اجرای CI را تأیید می‌کنند؛ عملکرد Firefox واقعی، Native Host نصب‌شده، Telegram زنده، یا تحویل واقعی به Assistant را اثبات نمی‌کنند.
+- Runtime، Worker و Tower intake فعال نشده‌اند و هیچ پیام واقعی Telegram ارسال نشده است.
+- PR #18 همچنان باز و Draft است؛ هیچ Merge یا تغییری در `main` انجام نشده است. پوشه‌های untracked `release-staging/` و `release-staging-direct/` در WSL حفظ می‌شوند.
+
+**گام بعدی پیشنهادی:** گسترش harness Background برای پوشش raceهای مهم پیش از dispatch، به‌ویژه غیرفعال‌شدن Trigger delivery یا تغییر tab فعال پس از lease و پیش از ارسال؛ تغییر کد فقط در صورت مشاهدهٔ نقص و با تأیید کاربر انجام شود.
+
+
+### ۱۷.۸۳.۴۸. تأیید محلی و CI تست‌های race در Firefox Background ــ ۱۸ دسامبر ۲۰۲۶
+
+دو سناریوی race در harness مستقل Background اضافه شد تا محافظ‌های موجود در کد، در فاصلهٔ Lease تا dispatch آزمایش شوند؛ کد production در این مرحله تغییر نکرد.
+
+**سناریوها و نتیجهٔ محلی:**
+- پس از Lease شدن رویداد، Trigger delivery غیرفعال می‌شود؛ Background باید با همان event id و lease token فرمان `nack` صادر کند و هیچ dispatch به Content Script انجام ندهد.
+- پس از Lease شدن رویداد، tab فعال ChatGPT عوض می‌شود؛ Background باید رویداد را `nack` کند و از ارسال به tab قبلی خودداری کند.
+- فرمان اجرا: `node --test windows/TelegramReplyWatcher/firefox-extension/tests/background.test.cjs` با Node.js `v22.24.0` در WSL.
+- نتیجه: **۵ passed، ۰ failed، ۰ cancelled، ۰ skipped**؛ زمان کل حدود `60.64 ms`.
+- هر سه سناریوی قبلی Background نیز در همین اجرا حفظ و سبز ماندند.
+
+**CI و Git:**
+- Commit کد تست‌ها: `a0413148f344466bd7f4d6c540dca099291ed3cf`.
+- GitHub Actions، Workflow Run #728، شناسهٔ `50342513507`: وضعیت `completed` و نتیجهٔ `success`.
+- Sync محلی WSL با Fast-forward از `8b2e3bc` تا `a041314` انجام شد؛ دو پوشهٔ untracked `release-staging/` و `release-staging-direct/` در این فرایند دست‌نخورده حفظ شدند.
+
+**مرز پذیرش:**
+- این تست‌ها raceهای کنترل enabled و active tab را در VM با mockها اثبات می‌کنند؛ رفتار Firefox واقعی یا raceهای سطح مرورگر/سیستم‌عامل را به‌تنهایی اثبات نمی‌کنند.
+- کد production تغییر نکرده است؛ هیچ Firefox واقعی، Telegram، Runtime، Worker یا Tower intake فعال نشده و هیچ پیام بیرونی ارسال نشده است.
+- PR #18 همچنان باز و Draft است؛ Merge و تغییر `main` انجام نشده است.
+
+**گام بعدی پیشنهادی:** اجرای مشترک هر پنج تست Background با دو تست Content Script و سپس بررسی وضعیت CI همان commit؛ پس از آن می‌توان دربارهٔ سناریوهای بعدی تصمیم گرفت.
+
+
+### ۱۷.۸۳.۴۹. اصلاح Timeout و مدیریت نتیجهٔ مبهم ارسال Telegram Approval ــ ۱۸ دسامبر ۲۰۲۶
+
+پس از شکست آزمون NO-OP محدود در مرحلهٔ ارسال پیام Reply به پیام اصلی Igor، خطای ثبت‌شده از نوع Timeout در TLS/HTTP transport بود. بررسی کد نشان داد مهلت پیش‌فرض درخواست Telegram برابر ۱۰ ثانیه بوده است. از آنجا که Timeout در یک POST ممکن است پس از پذیرش پیام توسط Telegram و پیش از دریافت پاسخ رخ دهد، نتیجهٔ ارسال را نمی‌توان با قطعیت «ناموفق» تلقی کرد.
+
+**شواهد رخداد قبلی:**
+- درخواست NO-OP با شناسهٔ `efb1b1deda214d309951e5d468fb1765` و مأموریت `telegram-noop-transport-efb1b1deda214d309951e5d468fb1765` در SQLite ثبت شد و در نهایت `expired` شد؛ شناسهٔ پیام اعلان/Prompt در رکورد ثبت نشده بود.
+- کاربر تأیید کرد پیام اصلی Igor با شناسهٔ `277` همان `ILAN_TOWER_E2E_TEST` بوده و اعلان تأیید جدیدی از Ilan در گروه مشاهده نکرده است.
+- درخواست `curl -I` به دامنهٔ پایهٔ `api.telegram.org` پاسخ HTTP 302 به `core.telegram.org/bots` داد. این فقط دسترسی HTTPS به دامنهٔ پایه را نشان می‌دهد و موفقیت POST به Bot API یا عدم پذیرش پیام را اثبات نمی‌کند.
+- بنابراین نتیجهٔ ارسال قبلی **نامعلوم** باقی می‌ماند؛ نباید فرض کرد پیام قطعاً ارسال نشده یا برای همان درخواست به‌صورت خودکار دوباره ارسال شود.
+
+**اصلاح کد در شاخهٔ PR #18:**
+- `ilan-bootstrap/core/telegram_approval_notifier.py`: Timeout پیش‌فرض transport از ۱۰ به ۳۰ ثانیه افزایش یافت و از طریق `request_timeout_seconds` قابل تنظیم شد.
+- در صورت Timeout مستقیم یا `URLError` با علت Timeout، استثنای مشخص `TelegramSendOutcomeUnknown` صادر می‌شود و متن خطا صریحاً اعلام می‌کند که نتیجهٔ تحویل نامعلوم است و نباید retry خودکار انجام شود.
+- هیچ حلقه یا سیاست retry خودکار اضافه نشده است؛ خطاهای URL غیرمرتبط با Timeout همچنان به‌عنوان خطای transport بالا می‌روند.
+- تست‌های `ilan-bootstrap/tests/test_telegram_approval_roundtrip.py` برای Timeout پیش‌فرض ۳۰ ثانیه، مقدار قابل تنظیم، طبقه‌بندی نتیجهٔ مبهم و اطمینان از تنها یک فراخوانی transport به‌روزرسانی شدند.
+
+**Sync و اعتبارسنجی محلی:**
+- شاخهٔ محلی `docs/approval-cycle-chatgpt-alignment` با `origin/docs/approval-cycle-chatgpt-alignment` به‌صورت Fast-forward تا Commit کد و تست `4d973d0dea3bbca2cf37139859d214ae29f2bddd` همگام شد.
+- فرمان هدفمند: `.venv/bin/python -m pytest -q tests/test_telegram_approval_roundtrip.py` از مسیر `ilan-bootstrap`.
+- نتیجهٔ واقعی محلی: **۱۷ passed in 1.36s**.
+- این نتیجه فقط تست‌های هدفمند محلی را تأیید می‌کند؛ CI برای Commit فعلی و ارسال زندهٔ Telegram در این مرحله ادعا نمی‌شود.
+
+**مرز پذیرش و ادامه:**
+- هنگام اعمال اصلاح و اجرای تست‌ها هیچ پیام Telegram ارسال نشد؛ NO-OP زنده تکرار نشد.
+- Timeout قبلی به‌دلیل احتمال پذیرش پیام و گم‌شدن پاسخ، نیازمند بررسی دستی گروه و تطبیق رکورد SQLite پیش از هر تلاش تازه است؛ درخواست مبهم نباید با retry خودکار تکرار شود.
+- Runtime، Worker و Tower intake در این اصلاح فعال نشدند و هیچ ابزار عملیاتی اجرا نشد.
+- PR #18 همچنان باز و Draft است؛ Merge و تغییر `main` انجام نشده است. پوشه‌های untracked `release-staging/` و `release-staging-direct/` باید دست‌نخورده حفظ شوند.
+- گام بعدی: بازبینی وضعیت PR و CI، سپس تعیین یک روش پذیرش زندهٔ کنترل‌شده که ابتدا وضعیت پیام احتمالی قبلی را روشن کند؛ هر ارسال زندهٔ تازه باید در محدودهٔ مجوز صریح کاربر باشد.
+
+
+### ۱۷.۸۳.۵۰. جلوگیری از حذف رویداد Telegram در نبود بستهٔ تأیید و آزمون تطبیق شناسه‌ها ــ ۱۸ دسامبر ۲۰۲۶
+
+پس از آزمون زندهٔ کاربر، Tower intake فعال و Native Host متصل بود و یک رویداد وارد صف شد. پس از فعال‌سازی Trigger delivery، شمار صف از ۱ به صفر رسید، اما Delivery در پنل همچنان `idle` بود و هیچ Trigger در گفت‌وگو ظاهر نشد. بازبینی کد شاخهٔ Draft یک مسیر ACK نامناسب را نشان داد.
+
+**یافتهٔ کد:**
+- در `firefox-extension/background.js`، وقتی رویداد `approval_candidate` بود و فرمان `approval_packet_for_event` بستهٔ معتبر برنمی‌گرداند، Background پیش‌تر با `outcome="packet_unavailable"` رویداد را ACK می‌کرد.
+- در `bridge/event_queue.py`، متد `ack` هر دو outcome یعنی `chat_message_observed` و `packet_unavailable` را مجاز می‌دانست و در هر دو حالت رکورد صف را حذف می‌کرد.
+- در نتیجه، شکست تطبیق بسته می‌توانست به حذف رویداد بدون تحویل Trigger منجر شود؛ این رفتار با قرارداد «ACK فقط پس از مشاهدهٔ دقیق پیام کاربر در ChatGPT» مغایر است.
+- قرارداد شناسه‌ها در مسیر موجود چنین است: `chat_id` گروه، `original_message_id` پیام مبدأ Igor، و `message_id` شناسهٔ Header اعلان Ilan. lookup بسته باید دقیقاً بر اساس گروه + پیام مبدأ + Header انجام شود؛ شناسهٔ Prompt نهایی نیز جداگانه در بستهٔ تأیید بازگردانده و برای تصمیم بعدی حفظ می‌شود.
+
+**اصلاح محدود روی شاخهٔ PR #18:**
+- در صورت نبودن/نامعتبر بودن بستهٔ تأیید، Background دیگر ACK نمی‌کند و رویداد را حذف نمی‌کند؛ Lease فعلی را حفظ می‌کند تا پس از انقضای ۶۰ ثانیه‌ای قابل‌بازیابی و بررسی مجدد باشد. برای جلوگیری از polling مکرر همان رویداد، poll بعدی در این حالت پس از ۶۱ ثانیه زمان‌بندی می‌شود.
+- حالت `pending` که نشان‌دهندهٔ هنوز ثبت‌نشدن Prompt نهایی است، همچنان با NACK و بررسی مجدد کوتاه‌مدت مدیریت می‌شود.
+- در `event_queue.py` فقط `chat_message_observed` outcome معتبر ACK است؛ `packet_unavailable` دیگر مجاز نیست و هیچ receipt یا حذف صفی ایجاد نمی‌کند.
+
+**تست‌های رگرسیون افزوده‌شده:**
+- Firefox Background: بستهٔ ناموجود نه ACK می‌شود و نه به Content Script ارسال؛ شناسه‌های گروه، مبدأ و Header به lookup درست منتقل می‌شوند.
+- Firefox Background: بستهٔ در انتظار ثبت Prompt با NACK آزاد می‌شود تا بعداً دوباره بررسی شود.
+- Firefox Background: فقط پس از lookup موفق و دریافت بستهٔ کامل شامل request ID، hash، origin، Header و final prompt، Trigger dispatch می‌شود و ACK موفق به receipt دقیق وابسته است.
+- EventQueue: تلاش برای ACK با `packet_unavailable` رد می‌شود، رویداد leased باقی می‌ماند و delivery receipt ایجاد نمی‌شود.
+- Approval roundtrip: lookup با Header اشتباه، origin اشتباه یا chat اشتباه بسته برنمی‌گرداند؛ شناسهٔ Prompt نهایی مستقل در بستهٔ معتبر بررسی می‌شود.
+
+**Commitهای شاخه:**
+- Background: `9b89f4b44f5e32d3a4d9b3fa2c82e197af3a9372`
+- محدودکردن ACK در EventQueue: `fd6e4a25971c14f8ead87ac5fe9583e149fb8c73`
+- تست‌های Firefox Background: `0fcbfd758e6033a29557137cd4c3bb613cde3d06`
+- تست EventQueue: `dc9cd4002c6ef485b99ba04027a63328bdcbccf0`
+- تست‌های packet ID و ACK: `f4dbd25458ed2a92812dbff055cc6ef9846dd869`
+
+**وضعیت اعتبارسنجی و مرز پذیرش:**
+- محتوای فایل‌های اصلاح‌شده پس از commitها از GitHub دوباره خوانده شد و وجود تغییرات/تست‌ها تأیید شد.
+- تست‌های محلی Python و Node.js برای این commitها هنوز اجرا نشده‌اند؛ هیچ نتیجهٔ سبز یا CI موفق ادعا نمی‌شود.
+- هنوز آزمون زندهٔ جدیدی انجام نشده است؛ هیچ پیام Telegram ارسال نشده، Firefox/Native Host/Bridge/Runtime/Worker از طرف این اصلاح راه‌اندازی نشده‌اند.
+- PR #18 همچنان باز و Draft است؛ `main` تغییر نکرده و merge انجام نشده است.
+- گام بعدی: Fast-forward شاخهٔ محلی WSL به head جدید PR و اجرای تست‌های هدفمند Python و Node.js؛ سپس بررسی خروجی واقعی و CI، پیش از هر آزمون زنده.
+
+
+### ۱۷.۸۳.۵۱. Fan-out هم‌زمان درخواست تأیید به ChatGPT و Firefox، ACK پس از پاسخ Assistant و حفظ رویداد اصلی ــ ۱۸ دسامبر ۲۰۲۶
+
+بررسی مسیر واقعی نشان داد دو نقص مستقل وجود دارد: بستهٔ تأیید ChatGPT تنها پس از پایان ارسال اعلان Telegram ساخته می‌شد، درحالی‌که Firefox درخواست را مستقیماً از جدول approval می‌دید؛ همچنین Content Script صرفاً با مشاهدهٔ پیام Trigger در نقش user، رسید تحویل می‌داد و Background رویداد را حذف می‌کرد، حتی اگر Assistant هنوز پاسخی نداده بود. در مسیر ورودی Telegram نیز TelegramEventWorker هر نتیجهٔ بازگشتی از agent.run() را ACK می‌کرد؛ بنابراین پایان مهلت Approval می‌توانست به حذف رویداد اصلی منجر شود.
+
+**قرارداد جدید و تغییرات پیاده‌سازی در شاخهٔ PR #18:**
+- ایجاد رکورد approval_requests و رویداد کامل ChatGPT در جدول events اکنون در یک تراکنش SQLite انجام می‌شود. در نتیجه، بستهٔ ChatGPT از همان لحظه‌ای که درخواست برای Firefox قابل مشاهده می‌شود، به‌صورت پایدار در صف مقصد ChatGPT نیز موجود است؛ ارسال Header، جزئیات و Prompt در Telegram مانع یا پیش‌شرط این تحویل نیست.
+- بستهٔ اولیه شامل mission، tool، آرگومان‌های دقیق، digest، expiry و مبدأ Igor است و وضعیت bindings_pending را برای شناسه‌های Telegram ثبت می‌کند. Header و final-prompt ID هنگام ارسال notifier تکمیل می‌شوند.
+- اگر ChatGPT پیش از ثبت final prompt تصمیم بگیرد، تصمیم در جدول مستقل chatgpt_approval_decisions ذخیره می‌شود؛ پس از ثبت Prompt، فقط در صورتی که درخواست همچنان pending و معتبر باشد، تصمیم به Telegram outbox منتقل می‌شود. تصمیم صریح Firefox یا Telegram که زودتر پذیرفته شود، تصمیم زودرس ChatGPT را لغو می‌کند.
+- Echo مربوط به Approval Header در Poller به‌عنوان Trigger دوم ثبت نمی‌شود؛ رویداد authoritative از همان تراکنش ایجاد درخواست وجود دارد و از Trigger تکراری جلوگیری می‌شود.
+- جدول approval_delivery_receipts رسیدهای مستقل برای مقصدهای extension و chatgpt نگه می‌دارد. Firefox پس از render شدن کارت رسید extension_displayed را ثبت می‌کند. ChatGPT فقط پس از مشاهدهٔ پاسخ کامل Assistant رسید assistant_response_observed می‌گیرد.
+- مشاهدهٔ پیام user به‌تنهایی دیگر ACK محسوب نمی‌شود. Content Script پس از ارسال Trigger منتظر پاسخ Assistant می‌ماند؛ اگر پاسخ نرسد، Background رویداد را ACK یا حذف نمی‌کند و پس از انقضای Lease، همان Trigger را بدون درج پیام user تکراری دوباره بررسی می‌کند. Lease صف Watcher به ۱۸۰ ثانیه افزایش یافته و انتظار پاسخ در Content Script محدود به ۱۲۰ ثانیه است.
+- بستهٔ Approval پس از expiry نیز برای ChatGPT قابل مشاهده می‌ماند، اما وضعیت expired همراه آن ارسال می‌شود و تصمیم/اجرا همچنان ممنوع است. Firefox درخواست‌های expired را به‌صورت read-only نگه می‌دارد و دکمهٔ Approve/Reject برای آن‌ها فعال نیست.
+- در مسیر ورودی Telegram، پایان مهلت Approval در context همان مأموریت علامت‌گذاری می‌شود. IlanMessageHandler پس از بازگشت AgentLoop در این وضعیت نتیجه را به Worker به‌عنوان رویداد قابل ACK تحویل نمی‌دهد؛ Worker آن را interrupted می‌کند و رکورد telegram_events را حفظ می‌کند تا بررسی و requeue صریح انجام شود. نبود پاسخ به معنی حذف یا اجرای عملیات نیست.
+
+**آزمون‌های رگرسیون افزوده/به‌روزشده:**
+- Fan-out اتمیک و تحویل بسته به ChatGPT پیش از تکمیل notifier؛ ثبت تصمیم ChatGPT قبل از binding نهایی و انتقال آن پس از ثبت Prompt؛ لغو تصمیم pending در صورت برنده‌شدن تصمیم صریح کاربر.
+- رسیدهای مستقل Firefox و ChatGPT و idempotency ثبت رسید؛ حفظ بسته و وضعیت expiry برای بررسی ChatGPT؛ جلوگیری از Trigger تکراری ناشی از Echo هدر Telegram.
+- Content Script: ACK فقط پس از پاسخ Assistant؛ عدم ACK در نبود پاسخ؛ retry بدون درج Trigger تکراری.
+- Telegram Worker: حفظ رویداد اصلی در وضعیت interrupted پس از انقضای Approval بدون تصمیم.
+- CI به‌روزرسانی شد تا هر دو مجموعهٔ تست Firefox Content Script و Background را اجرا کند.
+
+**مرز اعتبارسنجی و پذیرش:**
+- تغییرات روی شاخهٔ docs/approval-cycle-chatgpt-alignment و PR #18 اعمال شده‌اند؛ PR همچنان Draft و باز است و main تغییر نکرده است.
+- اعتبارسنجی GitHub Actions برای head نهایی این مرحله با موفقیت پایان یافت: اجرای کامل pytest برابر ۴۲۲ تست موفق، اجرای Node.js برای Firefox Content Script و Background برابر ۱۴ تست موفق، و job بررسی syntax اسکریپت‌های Windows PowerShell نیز موفق بود (run شمارهٔ 50362614450، commit برابر 93e31e7abcc100fa2f1883de0c2c4aec44d13449). تست‌های محلی WSL هنوز باید پس از fast-forward شاخه اجرا شوند.
+- هیچ Runtime، Worker عملیاتی، Tower intake، Firefox واقعی یا Poller زنده‌ای از طرف این تغییرات راه‌اندازی نشده و هیچ پیام Telegram ارسال نشده است.
+- آزمون زنده فقط پس از همگام‌سازی محلی، اجرای تست‌ها و تأیید صریح جداگانه انجام می‌شود.

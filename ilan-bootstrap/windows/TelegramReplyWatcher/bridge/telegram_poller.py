@@ -5,8 +5,9 @@ import logging
 import os
 import time
 from pathlib import Path
+from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
 
 from .event_queue import EventQueue
 
@@ -54,6 +55,22 @@ class TelegramReplyPoller:
         self.target_bot_id = int(target_bot_id)
         self.poll_timeout = poll_timeout
 
+    def _log_api_error(self, operation: str, exc: Exception) -> None:
+        if isinstance(exc, HTTPError):
+            reason = str(exc.reason).replace(self.token, "[redacted]")[:160]
+            LOG.error(
+                "Telegram %s HTTP error (status=%s, reason=%s); retrying",
+                operation, exc.code, reason,
+            )
+        elif isinstance(exc, URLError):
+            reason = str(exc.reason).replace(self.token, "[redacted]")[:160]
+            LOG.error(
+                "Telegram %s network error (%s: %s); retrying",
+                operation, type(exc.reason).__name__, reason,
+            )
+        else:
+            LOG.error("Telegram %s failed (%s); retrying", operation, type(exc).__name__)
+
     def _get_updates(self, offset: int) -> list[dict]:
         query = urlencode({
             "offset": offset,
@@ -66,6 +83,41 @@ class TelegramReplyPoller:
         if not payload.get("ok"):
             raise RuntimeError(payload.get("description", "Telegram API error"))
         return payload.get("result", [])
+
+    def _send_message(self, chat_id: str, reply_to_message_id: str, text: str) -> str:
+        data = urlencode({
+            "chat_id": chat_id,
+            "reply_to_message_id": reply_to_message_id,
+            "text": text,
+            "disable_web_page_preview": "true",
+        }).encode("utf-8")
+        request = Request(
+            f"{API_ROOT}/bot{self.token}/sendMessage",
+            data=data,
+            headers={"Content-Type": "application/x-www-form-urlencoded"},
+            method="POST",
+        )
+        with urlopen(request, timeout=10) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+        if not isinstance(payload, dict) or payload.get("ok") is not True:
+            raise RuntimeError("Telegram approval reply could not be sent")
+        message = payload.get("result")
+        if not isinstance(message, dict) or message.get("message_id") is None:
+            raise RuntimeError("Telegram approval reply returned no message ID")
+        return str(message["message_id"])
+
+    def flush_outbox(self) -> int:
+        sent = 0
+        for item in self.queue.pending_telegram_outbox():
+            try:
+                message_id = self._send_message(
+                    item["chat_id"], item["reply_to_message_id"], item["text"]
+                )
+                if self.queue.mark_telegram_outbox_sent(item["outbox_key"], message_id):
+                    sent += 1
+            except Exception as exc:
+                self._log_api_error("approval reply delivery", exc)
+        return sent
 
     def process_updates(self, updates: list[dict]) -> int:
         events = []
@@ -88,6 +140,7 @@ class TelegramReplyPoller:
                 "message_id": str(message["message_id"]),
                 "original_message_id": str(parent["message_id"]),
                 "sender_id": str(sender["id"]) if sender.get("id") else None,
+                "approval_candidate": "ILAN APPROVAL REQUEST" in str(message.get("text") or ""),
             })
 
         return self.queue.commit_poll_batch(updates, events)
@@ -100,8 +153,9 @@ class TelegramReplyPoller:
         while True:
             try:
                 self.poll_once()
+                self.flush_outbox()
             except Exception as exc:
-                LOG.error("Telegram polling failed (%s); retrying", type(exc).__name__)
+                self._log_api_error("polling", exc)
                 time.sleep(retry_delay)
 
 
