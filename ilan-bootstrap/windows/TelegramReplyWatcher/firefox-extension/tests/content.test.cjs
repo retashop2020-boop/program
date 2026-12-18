@@ -4,20 +4,71 @@ const { runInNewContext } = require("node:vm");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 
-function loadContentScript() {
+function loadContentScript({ composerIdle = false } = {}) {
   let listener;
   let now = 0;
+  const userMessages = [];
+  const inputListeners = new Set();
   const editor = {
     isConnected: true,
+    innerText: "",
+    textContent: "",
     getBoundingClientRect: () => ({ width: 400, height: 40 }),
-    getClientRects: () => [{}]
+    getClientRects: () => [{}],
+    focus() {
+      document.activeElement = editor;
+    },
+    addEventListener(type, callback) {
+      if (type === "input") inputListeners.add(callback);
+    },
+    removeEventListener(type, callback) {
+      if (type === "input") inputListeners.delete(callback);
+    }
+  };
+  const voiceButton = {
+    disabled: !composerIdle,
+    getAttribute: name => name === "aria-label" ? "Start Voice" : null
+  };
+  const sendButton = {
+    disabled: true,
+    getAttribute: name => name === "aria-label" ? "Send" : null,
+    click() {
+      userMessages.push({
+        innerText: editor.innerText,
+        textContent: editor.textContent
+      });
+      editor.innerText = "";
+      editor.textContent = "";
+      sendButton.disabled = true;
+    }
   };
   const composer = {
-    querySelectorAll: selector => selector === '[contenteditable="true"]' ? [editor] : []
+    querySelectorAll(selector) {
+      if (selector === '[contenteditable="true"]') return [editor];
+      if (selector === "button") return [voiceButton, sendButton];
+      return [];
+    },
+    querySelector(selector) {
+      return selector === 'button[aria-label="Send"]' ? sendButton : null;
+    }
   };
   const document = {
-    documentElement: { },
-    querySelectorAll: selector => selector === "[data-chatgpt-composer]" ? [composer] : [],
+    activeElement: null,
+    documentElement: {},
+    querySelectorAll(selector) {
+      if (selector === "[data-chatgpt-composer]") return [composer];
+      if (selector === '[data-message-author-role="user"]') return userMessages;
+      if (selector === '[data-message-author-role="assistant"]') return [];
+      return [];
+    },
+    execCommand(command, _showUI, text) {
+      if (command !== "insertText") return false;
+      editor.innerText = text;
+      editor.textContent = text;
+      for (const callback of inputListeners) callback();
+      sendButton.disabled = false;
+      return true;
+    }
   };
   class FastDate extends Date {
     static now() {
@@ -36,17 +87,14 @@ function loadContentScript() {
     readFileSync(join(__dirname, "..", "content.js"), "utf8"),
     {
       browser, document, location: { pathname: "/c/test-conversation" },
-      MutationObserver, Date: FastDate,
-      setTimeout: callback => { callback(); return 0; },
-      console
+      MutationObserver, Date: FastDate, setTimeout, console
     }
   );
   return message => listener(message);
 }
 
-test("delivery returns a bounded error if the ChatGPT composer never becomes idle", async () => {
-  const deliver = loadContentScript();
-  const result = await deliver({
+function triggerMessage() {
+  return {
     type: "deliver-trigger",
     payload: {
       chat_id: "-1004416890064",
@@ -54,9 +102,23 @@ test("delivery returns a bounded error if the ChatGPT composer never becomes idl
       original_message_id: "test-origin",
       sender_id: "test-sender"
     }
-  });
+  };
+}
+
+test("delivery returns a bounded error if the ChatGPT composer never becomes idle", async () => {
+  const deliver = loadContentScript();
+  const result = await deliver(triggerMessage());
   assert.deepEqual(
     { sent: result.sent, reason: result.reason },
     { sent: false, reason: "generation-wait-timeout" }
+  );
+});
+
+test("delivery inserts, sends, and observes the exact trigger in the conversation", async () => {
+  const deliver = loadContentScript({ composerIdle: true });
+  const result = await deliver(triggerMessage());
+  assert.deepEqual(
+    { sent: result.sent, receipt: result.receipt },
+    { sent: true, receipt: "chat_message_observed" }
   );
 });
