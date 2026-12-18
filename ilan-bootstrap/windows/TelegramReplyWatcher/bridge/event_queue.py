@@ -271,6 +271,19 @@ class EventQueue:
             for event in events:
                 chat_id = str(event["chat_id"])
                 message_id = str(event["message_id"])
+                original_message_id = str(event.get("original_message_id") or "")
+                approval_header = db.execute(
+                    """
+                    SELECT 1 FROM approval_requests
+                    WHERE notification_chat_id = ?
+                      AND notification_header_message_id = ?
+                      AND origin_message_id = ?
+                    LIMIT 1
+                    """,
+                    (chat_id, message_id, original_message_id),
+                ).fetchone()
+                if approval_header is not None:
+                    continue
                 db.execute(
                     """
                     INSERT OR IGNORE INTO events
@@ -343,6 +356,44 @@ class EventQueue:
                 return None
 
             token = str(uuid.uuid4())
+            payload = json.loads(row["payload"])
+            packet = payload.get("approval_packet")
+            if isinstance(packet, dict) and packet.get("request_id"):
+                request = db.execute(
+                    """
+                    SELECT status, expires_at, notification_chat_id,
+                           notification_header_message_id, notification_message_id
+                    FROM approval_requests WHERE request_id = ?
+                    """,
+                    (packet["request_id"],),
+                ).fetchone()
+                if request is not None:
+                    if request["status"] == "pending" and request["expires_at"] <= now:
+                        db.execute(
+                            "UPDATE approval_requests SET status = 'expired' WHERE request_id = ? AND status = 'pending'",
+                            (packet["request_id"],),
+                        )
+                        db.execute(
+                            """
+                            UPDATE chatgpt_approval_decisions
+                            SET status = 'expired', processed_at = ?
+                            WHERE request_id = ? AND status = 'pending'
+                            """,
+                            (now, packet["request_id"]),
+                        )
+                        packet["request_status"] = "expired"
+                    else:
+                        packet["request_status"] = request["status"]
+                    packet["telegram"] = {
+                        "chat_id": request["notification_chat_id"],
+                        "header_message_id": request["notification_header_message_id"],
+                        "final_prompt_message_id": request["notification_message_id"],
+                        "bindings_pending": not bool(request["notification_message_id"]),
+                    }
+                    db.execute(
+                        "UPDATE events SET payload = ? WHERE id = ?",
+                        (json.dumps(payload, ensure_ascii=False), row["id"]),
+                    )
             db.execute(
                 """
                 UPDATE events
@@ -356,7 +407,7 @@ class EventQueue:
             return {
                 "id": row["id"],
                 "event_key": row["event_key"],
-                "payload": json.loads(row["payload"]),
+                "payload": payload,
                 "lease_token": token,
                 "attempts": row["attempts"] + 1,
             }
@@ -875,6 +926,14 @@ class EventQueue:
                             """,
                             (f"chatgpt-approval:{item['request_id']}:%",),
                         )
+                        db.execute(
+                            """
+                            UPDATE chatgpt_approval_decisions
+                            SET status = 'cancelled', processed_at = ?
+                            WHERE request_id = ? AND status = 'pending'
+                            """,
+                            (now, item["request_id"]),
+                        )
                 elif request is not None and request["status"] == "pending" and request["expires_at"] <= now:
                     db.execute(
                         "UPDATE approval_requests SET status = 'expired' WHERE request_id = ? AND status = 'pending'",
@@ -908,6 +967,16 @@ class EventQueue:
                 """
                 UPDATE approval_requests SET status = 'expired'
                 WHERE status = 'pending' AND expires_at <= ?
+                """,
+                (now,),
+            )
+            db.execute(
+                """
+                UPDATE chatgpt_approval_decisions SET status = 'expired', processed_at = ?
+                WHERE status = 'pending'
+                  AND request_id IN (
+                    SELECT request_id FROM approval_requests WHERE status = 'expired'
+                  )
                 """,
                 (now,),
             )
@@ -1044,6 +1113,14 @@ class EventQueue:
                     WHERE outbox_key LIKE ? AND status = 'pending'
                     """,
                     (f"chatgpt-approval:{request_id}:%",),
+                )
+                db.execute(
+                    """
+                    UPDATE chatgpt_approval_decisions
+                    SET status = 'cancelled', processed_at = ?
+                    WHERE request_id = ? AND status = 'pending'
+                    """,
+                    (now, request_id),
                 )
                 db.execute(
                     """
