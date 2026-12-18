@@ -36,6 +36,8 @@ class ApprovalBroker:
         if self.notifier is not None:
             try:
                 def bind_header(chat_id, header_message_id):
+                    if not created.get("origin_chat_id"):
+                        return True
                     return self.queue.record_approval_header(
                         request_id, chat_id, header_message_id
                     )
