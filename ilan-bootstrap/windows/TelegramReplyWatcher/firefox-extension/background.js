@@ -265,6 +265,26 @@ browser.runtime.onMessage.addListener(async (message, sender) => {
       lastDelivery
     };
   }
+  if (message && message.type === "record-extension-display") {
+    if (!nativePort) connectNative();
+    try {
+      if (!nativePort) throw new Error("Native host disconnected");
+      const ids = Array.isArray(message.request_ids) ? message.request_ids : [];
+      const results = [];
+      for (const requestId of ids) {
+        results.push(await sendNative({
+          command: "record_approval_delivery_receipt",
+          request_id: requestId,
+          destination: "extension",
+          outcome: "extension_displayed",
+          detail: "Approval card rendered in the Firefox extension"
+        }));
+      }
+      return { ok: results.every(result => result.ok === true), recorded: results.length };
+    } catch (error) {
+      return { ok: false, error: error.message };
+    }
+  }
   if (message && message.type === "queue-chatgpt-approval-decision") {
     if (!sender || !sender.url || !sender.url.startsWith(CHATGPT_ORIGIN)) {
       return { ok: false, queued: false, error: "untrusted decision source" };
