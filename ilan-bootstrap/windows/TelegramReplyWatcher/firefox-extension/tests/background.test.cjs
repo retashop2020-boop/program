@@ -68,7 +68,7 @@ function createHarness(options = {}) {
       sendMessage: async (_tabId, message) => {
         deliveryCalls += 1;
         deliveredPayloads.push(message.payload);
-        return options.deliveryResponse || { sent: true, receipt: "chat_message_observed" };
+        return options.deliveryResponse || { sent: true, receipt: "assistant_response_observed" };
       }
     },
     action: { setBadgeText: async () => {}, setBadgeBackgroundColor: async () => {} }
@@ -89,12 +89,12 @@ function createHarness(options = {}) {
   };
 }
 
-test("Background ACKs a leased event only after an exact observed-message receipt", async () => {
+test("Background ACKs a leased event only after an assistant response receipt", async () => {
   const harness = createHarness();
   await harness.context.__test.pollOnce();
   assert.equal(harness.acknowledgements.length, 1);
   assert.equal(harness.acknowledgements[0].command, "ack");
-  assert.equal(harness.acknowledgements[0].outcome, "chat_message_observed");
+  assert.equal(harness.acknowledgements[0].outcome, "assistant_response_observed");
   assert.equal(harness.acknowledgements[0].lease_token, "lease-41");
 });
 
