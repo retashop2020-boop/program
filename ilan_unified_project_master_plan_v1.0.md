@@ -6783,3 +6783,16 @@ PR شمارهٔ ۱۵ پس از پیاده‌سازی، تست خودکار، Rev
 - PR #18 همچنان باز و Draft است؛ Merge و تغییر main انجام نشده است.
 
 **گام بعدی پیشنهادی:** ساخت harness مستقل برای Background JavaScript با mock کردن Native Port، storage و tabs؛ تمرکز بر ACK فقط پس از receipt معتبر، نگه‌داشتن Lease در نبود receipt و رد منبع/tab نامعتبر.
+
+### ۱۷.۸۳.۴۴. ایجاد harness مستقل برای Firefox Background ــ ۱۸ دسامبر ۲۰۲۶
+
+بررسی background.js نشان داد مسیر تحویل رویداد شامل بررسی enabled، انتخاب tab فعال ChatGPT، lease_next، dispatch به Content Script و ACK فقط پس از receipt دقیق `chat_message_observed` است. در صورت receipt نامعتبر/غایب، Background عمداً ACK یا NACK فوری نمی‌فرستد تا Lease پس از انقضا امکان retry بدهد.
+
+- فایل جدید `ilan-bootstrap/windows/TelegramReplyWatcher/firefox-extension/tests/background.test.cjs` با Node.js built-in test و VM ایجاد شد.
+- وابستگی‌های browser API، Native Port، storage، tabs و timerها در harness شبیه‌سازی می‌شوند؛ هیچ Firefox واقعی یا Native Host نصب‌شده‌ای اجرا نمی‌شود.
+- سه سناریوی اولیه اضافه شده‌اند: ACK پس از receipt دقیق، حفظ Lease در نبود receipt معتبر، و عدم lease در صورت نبود tab معتبر ChatGPT.
+- Commit ایجاد harness: `301adeb695437a27972a275b44b84a451220d586`؛ Commit ساده‌سازی harness: `d73a2d05d56f196e3dbb2a92af6cf942ae415f81`.
+- اجرای محلی و CI هنوز انجام/تأیید نشده‌اند؛ Workflow Run برای Commit آخر در لحظهٔ ثبت این یادداشت در دسترس نبود.
+
+**گام بعدی:** Sync کنترل‌شده به WSL، اجرای `node --test windows/TelegramReplyWatcher/firefox-extension/tests/background.test.cjs` و اصلاح هر شکست بر اساس خروجی واقعی؛ سپس اجرای مشترک دو فایل تست Content Script و Background.
+- PR #18 باز و Draft می‌ماند؛ هیچ Merge یا تغییری در main انجام نمی‌شود. Runtime، Worker، Tower intake و Telegram واقعی فعال نمی‌شوند.
