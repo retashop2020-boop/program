@@ -255,6 +255,8 @@ def test_approval_broker_notifies_and_binds_the_exact_telegram_message(tmp_path)
         time.sleep(0.01)
     assert request is not None
     assert notices and notices[0]["request_id"] == request["request_id"]
+    packet = queue.get_approval_packet_for_event(CHAT_ID, "899", "909")
+    assert packet["telegram"]["final_prompt_message_id"] == "910"
     assert queue.enqueue_approval_decision({
         "request_id": request["request_id"],
         "payload_hash": request["payload_hash"],
@@ -327,9 +329,17 @@ def test_native_host_returns_complete_approval_packet_only_for_exact_header(tmp_
         origin={"chat_id": CHAT_ID, "message_id": "899", "sender_id": IGOR_ID},
     )
     assert queue.record_approval_header(REQUEST_ID, CHAT_ID, "900")
-    assert queue.record_approval_notification(REQUEST_ID, CHAT_ID, "902", "900")
 
     host = NativeHost(queue)
+    pending = host.handle({
+        "command": "approval_packet_for_event",
+        "chat_id": CHAT_ID,
+        "original_message_id": "899",
+        "message_id": "900",
+    })
+    assert pending == {"ok": False, "pending": True, "packet": None}
+
+    assert queue.record_approval_notification(REQUEST_ID, CHAT_ID, "902", "900")
     result = host.handle({
         "command": "approval_packet_for_event",
         "chat_id": CHAT_ID,
