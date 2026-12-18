@@ -130,3 +130,54 @@ def test_extension_only_relays_a_strict_completed_chatgpt_approval_marker():
     assert 'type: "queue-chatgpt-approval-decision"' in source
     assert 'sender.url.startsWith(CHATGPT_ORIGIN)' in background
     assert 'command: "queue_chatgpt_approval_decision"' in background
+
+
+def test_native_host_rejects_ack_without_allowed_outcome_or_valid_lease(tmp_path):
+    queue = EventQueue(tmp_path / "events.db")
+    queue.enqueue("-100123", "89", {"event": "telegram_reply"})
+    host = NativeHost(queue)
+    leased = host.handle({"command": "lease_next"})["event"]
+
+    base = {
+        "command": "ack",
+        "id": leased["id"],
+        "lease_token": leased["lease_token"],
+    }
+    assert host.handle({**base, "outcome": ""}) == {"ok": False}
+    assert host.handle({**base, "outcome": "assistant_processed"}) == {"ok": False}
+    assert host.handle({
+        **base,
+        "lease_token": "not-the-current-lease",
+        "outcome": "chat_message_observed",
+    }) == {"ok": False}
+    assert queue.pending_count() == 1
+
+    assert host.handle({
+        **base,
+        "outcome": "chat_message_observed",
+        "detail": "observed in simulated conversation",
+    }) == {"ok": True}
+    assert queue.pending_count() == 0
+
+
+def test_native_messaging_rejects_oversized_and_truncated_frames():
+    import pytest
+    from windows.TelegramReplyWatcher.bridge.native_host import MAX_MESSAGE_BYTES
+
+    oversized = io.BytesIO(struct.pack("=I", MAX_MESSAGE_BYTES + 1))
+    with pytest.raises(ValueError, match="size limit"):
+        read_message(oversized)
+
+    truncated = io.BytesIO(struct.pack("=I", 10) + b'{"ok"')
+    with pytest.raises(EOFError, match="Incomplete"):
+        read_message(truncated)
+
+
+def test_native_host_serve_processes_framed_request_and_stops_at_eof(tmp_path):
+    source = io.BytesIO(frame({"command": "ping"}))
+    target = io.BytesIO()
+    serve(input_stream=source, output_stream=target, queue=EventQueue(tmp_path / "events.db"))
+
+    target.seek(0)
+    response = read_message(target)
+    assert response == {"ok": True, "host": "com.ilan.telegram_reply_watcher"}
