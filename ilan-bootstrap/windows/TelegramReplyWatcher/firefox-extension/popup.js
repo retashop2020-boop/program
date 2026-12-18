@@ -102,10 +102,9 @@ function renderApprovals(items, nativeConnected, approvalAvailable) {
     } else {
       approve.addEventListener("click", () => decideApproval(request, "approved", buttons));
       reject.addEventListener("click", () => decideApproval(request, "rejected", buttons));
+      actions.append(...buttons);
       card.append(heading, requestId, details, actions);
     }
-    actions.append(...buttons);
-    if (!expired) card.append(heading, requestId, details, actions);
     approvalList.append(card);
   }
 }
