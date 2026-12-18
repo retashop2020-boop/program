@@ -57,7 +57,7 @@ async function decideApproval(request, decision, buttons) {
 
 function renderApprovals(items, nativeConnected, approvalAvailable) {
   approvalList.replaceChildren();
-  approvalsTab.textContent = items.length ? `Igor approvals (${items.length})` : "Igor approvals";
+  approvalsTab.textContent = items.length ? `Approvals (${items.length})` : "Approvals";
   if (!nativeConnected || !approvalAvailable) {
     approvalState.textContent = !nativeConnected
       ? "Native Host disconnected; approval queue is unavailable."
