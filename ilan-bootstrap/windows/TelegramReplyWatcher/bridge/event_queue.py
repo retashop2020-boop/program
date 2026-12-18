@@ -585,7 +585,7 @@ class EventQueue:
                 UPDATE approval_requests
                 SET notification_chat_id = ?, notification_message_id = ?,
                     notification_header_message_id = ?
-                WHERE request_id = ? AND status = 'pending'
+                WHERE request_id = ?
                   AND notification_message_id IS NULL
                 """,
                 (
