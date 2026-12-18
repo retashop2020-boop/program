@@ -72,6 +72,40 @@ def test_native_host_rejects_unknown_commands(tmp_path):
     assert host.handle({"command": "send_message"})["ok"] is False
 
 
+def test_native_host_returns_current_approval_status_for_trigger_refresh(tmp_path):
+    queue = EventQueue(tmp_path / "events.db")
+    queue.create_approval_request(
+        request_id="pending-request",
+        mission_id="mission-pending",
+        tool_name="apply_patch",
+        details={"path": "pending.py"},
+        timeout_seconds=60,
+    )
+    queue.create_approval_request(
+        request_id="expired-request",
+        mission_id="mission-expired",
+        tool_name="apply_patch",
+        details={"path": "expired.py"},
+        timeout_seconds=0,
+    )
+    host = NativeHost(queue)
+
+    pending = host.handle({
+        "command": "approval_request_status",
+        "request_id": "pending-request",
+    })
+    assert pending["ok"] is True
+    assert pending["status"] == "pending"
+    assert pending["payload_hash"] == queue.get_approval_request("pending-request")["payload_hash"]
+
+    expired = host.handle({
+        "command": "approval_request_status",
+        "request_id": "expired-request",
+    })
+    assert expired["ok"] is True
+    assert expired["status"] == "expired"
+
+
 def test_native_host_exposes_request_bound_approval_decisions(tmp_path):
     queue = EventQueue(tmp_path / "events.db")
     queue.create_approval_request(
