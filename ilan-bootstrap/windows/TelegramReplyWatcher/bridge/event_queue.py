@@ -61,6 +61,7 @@ class EventQueue:
                     decided_at REAL,
                     notification_chat_id TEXT,
                     notification_message_id TEXT,
+                    notification_header_message_id TEXT,
                     origin_chat_id TEXT,
                     origin_message_id TEXT,
                     decision_source TEXT
@@ -71,6 +72,8 @@ class EventQueue:
                 db.execute("ALTER TABLE approval_requests ADD COLUMN notification_chat_id TEXT")
             if "notification_message_id" not in columns:
                 db.execute("ALTER TABLE approval_requests ADD COLUMN notification_message_id TEXT")
+            if "notification_header_message_id" not in columns:
+                db.execute("ALTER TABLE approval_requests ADD COLUMN notification_header_message_id TEXT")
             if "origin_chat_id" not in columns:
                 db.execute("ALTER TABLE approval_requests ADD COLUMN origin_chat_id TEXT")
             if "origin_message_id" not in columns:
@@ -391,19 +394,87 @@ class EventQueue:
         }
 
     def record_approval_notification(
-        self, request_id: str, chat_id: str, message_id: str
+        self, request_id: str, chat_id: str, message_id: str,
+        header_message_id: str | None = None,
     ) -> bool:
         with self._connect() as db:
             cursor = db.execute(
                 """
                 UPDATE approval_requests
-                SET notification_chat_id = ?, notification_message_id = ?
+                SET notification_chat_id = ?, notification_message_id = ?,
+                    notification_header_message_id = ?
                 WHERE request_id = ? AND status = 'pending'
                   AND notification_message_id IS NULL
                 """,
-                (str(chat_id), str(message_id), request_id),
+                (
+                    str(chat_id), str(message_id),
+                    str(header_message_id) if header_message_id else None,
+                    request_id,
+                ),
             )
             return cursor.rowcount == 1
+
+    def get_approval_packet_for_event(
+        self, chat_id: str, origin_message_id: str, header_message_id: str
+    ) -> dict[str, Any] | None:
+        now = time.time()
+        with self._connect() as db:
+            rows = db.execute(
+                """
+                SELECT request_id, mission_id, tool_name, details, payload_hash,
+                       expires_at, notification_chat_id, notification_message_id,
+                       notification_header_message_id, origin_chat_id, origin_message_id
+                FROM approval_requests
+                WHERE status = 'pending' AND expires_at > ?
+                  AND notification_chat_id = ? AND origin_chat_id = ?
+                  AND origin_message_id = ?
+                  AND notification_header_message_id = ?
+                LIMIT 2
+                """,
+                (
+                    now, str(chat_id), str(chat_id), str(origin_message_id),
+                    str(header_message_id),
+                ),
+            ).fetchall()
+        if len(rows) != 1:
+            return None
+        row = rows[0]
+        details = json.loads(row["details"])
+        bound_payload = json.dumps(
+            {
+                "mission_id": row["mission_id"],
+                "tool_name": row["tool_name"],
+                "details": details,
+            },
+            ensure_ascii=False, sort_keys=True, separators=(",", ":"),
+        )
+        actual_hash = hashlib.sha256(bound_payload.encode("utf-8")).hexdigest()
+        if actual_hash != row["payload_hash"]:
+            return None
+        request_id = row["request_id"]
+        return {
+            "schema_version": 1,
+            "request_id": request_id,
+            "mission_id": row["mission_id"],
+            "tool_name": row["tool_name"],
+            "details": details,
+            "payload_hash": row["payload_hash"],
+            "expires_at": row["expires_at"],
+            "origin": {
+                "chat_id": str(row["origin_chat_id"]),
+                "message_id": str(row["origin_message_id"]),
+            },
+            "telegram": {
+                "chat_id": str(row["notification_chat_id"]),
+                "header_message_id": str(row["notification_header_message_id"]),
+                "details_threaded_under_header": True,
+                "final_prompt_message_id": str(row["notification_message_id"]),
+                "final_prompt_commands": [
+                    f"/ilan_approve@IlanForChatBot {request_id} {row['payload_hash']}",
+                    f"/ilan_reject@IlanForChatBot {request_id} {row['payload_hash']}",
+                ],
+            },
+        }
 
     def enqueue_approval_decision(self, decision: dict[str, Any]) -> bool:
         required = (
