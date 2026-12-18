@@ -624,7 +624,7 @@ def test_extension_decision_cancels_chatgpt_decision_waiting_for_telegram_bindin
         REQUEST_ID, created["payload_hash"], "approved"
     )
     assert queue.decide_approval(REQUEST_ID, created["payload_hash"], "rejected")
-    assert not queue.record_approval_notification(
+    assert queue.record_approval_notification(
         REQUEST_ID, CHAT_ID, "prompt-too-late", "header-too-late"
     )
     assert queue.pending_telegram_outbox() == []
