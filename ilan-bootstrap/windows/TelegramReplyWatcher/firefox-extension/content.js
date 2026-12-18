@@ -37,7 +37,7 @@ function makeTrigger(payload) {
     if (transportOnly) {
       fields.push(
         "This is a transport-only NO-OP verification packet.",
-        "Verify that the packet is structurally complete and its request_id, payload_hash, origin, header ID, and final prompt ID are present and consistent.",
+        "Verify the request_id, payload_hash, and origin. If Telegram bindings are still pending, report that state instead of treating it as a malformed packet.",
         "Report receipt and structural validation only. Do not approve or reject the request.",
         "Do not emit an ILAN_APPROVAL_DECISION marker or any Telegram approval command."
       );
