@@ -6812,3 +6812,15 @@ PR شمارهٔ ۱۵ پس از پیاده‌سازی، تست خودکار، Rev
 - این تست‌ها Background را با mockهای Native Port، storage، tabs و timerها در VM اجرا می‌کنند؛ Firefox واقعی، Native Host نصب‌شده، Telegram، Runtime و Worker اجرا نشده‌اند.
 - گام بعدی اجرای یک‌جای تست‌های Content Script و Background برای اطمینان از عدم تداخل دو harness است؛ سپس CI را دوباره بررسی می‌کنیم.
 - PR #18 همچنان باز و Draft است؛ هیچ Merge یا تغییری در main انجام نشده است. پوشه‌های untracked `release-staging/` و `release-staging-direct/` در WSL حفظ شده‌اند.
+
+### ۱۷.۸۳.۴۶. اجرای ترکیبی تست‌های Firefox Extension ــ ۱۸ دسامبر ۲۰۲۶
+
+برای بررسی اجرای هم‌زمان دو harness مستقل، تست‌های Content Script و Background در یک فرمان Node.js اجرا شدند.
+
+**نتیجهٔ محلی:**
+- فرمان: `node --test windows/TelegramReplyWatcher/firefox-extension/tests/content.test.cjs windows/TelegramReplyWatcher/firefox-extension/tests/background.test.cjs`.
+- نتیجه: **۵ passed، ۰ failed، ۰ cancelled، ۰ skipped**؛ زمان کل حدود `19.43 s`.
+- سه تست Background و دو تست Content Script همگی در یک اجرا سبز شدند؛ رفتار timeout محدود و مسیر موفق insert/send/observe نیز دوباره تأیید شد.
+- بررسی GitHub Actions برای Commit مستندکنندهٔ قبلی `4f75745` در زمان ثبت این یادداشت هنوز Workflow Runای نشان نداد؛ CI را موفق فرض نمی‌کنیم و باید دوباره بررسی شود.
+
+**مرز پذیرش:** این یک اجرای محلی Node.js با VM و mockهای هر harness است، نه آزمون Firefox واقعی یا اتصال زنده به Telegram/Native Host/Runtime/Worker. PR #18 همچنان Draft و unmerged است؛ main دست‌نخورده باقی مانده است.
