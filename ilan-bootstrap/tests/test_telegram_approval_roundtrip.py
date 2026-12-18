@@ -309,7 +309,11 @@ def test_approval_broker_notifies_and_binds_the_exact_telegram_message(tmp_path)
     assert queued is not None
     assert queued["payload"]["approval_candidate"] is True
     assert queued["payload"]["original_message_id"] == "899"
-    assert queued["payload"]["message_id"] == "909"
+    assert queued["payload"]["message_id"] == request["request_id"]
+    assert queued["payload"]["approval_packet"]["request_id"] == request["request_id"]
+    assert queued["payload"]["approval_packet"]["telegram"]["header_message_id"] == "909"
+    assert queued["payload"]["approval_packet"]["telegram"]["final_prompt_message_id"] == "910"
+    assert queued["payload"]["approval_packet"]["telegram"]["bindings_pending"] is False
     assert queue.enqueue_approval_decision({
         "request_id": request["request_id"],
         "payload_hash": request["payload_hash"],
@@ -490,7 +494,9 @@ def test_expired_noop_packet_remains_transport_inspectable_but_real_packet_fails
         "original_message_id": "898",
         "message_id": "901",
     })
-    assert real == {"ok": False, "pending": False, "packet": None}
+    assert real["ok"] is True
+    assert real["packet"]["request_status"] == "expired"
+    assert real["packet"]["tool_name"] == "apply_patch"
 
 
 def test_event_ack_requires_explicit_outcome_and_persists_delivery_receipt(tmp_path):
@@ -522,7 +528,7 @@ def test_event_ack_requires_explicit_outcome_and_persists_delivery_receipt(tmp_p
             "SELECT event_key, outcome, detail FROM delivery_receipts"
         ).fetchone()
     assert tuple(receipt) == (
-        f"{CHAT_ID}:950", "chat_message_observed", "test receipt"
+        f"{CHAT_ID}:950", "assistant_response_observed", "test receipt"
     )
 
 
@@ -537,3 +543,66 @@ def test_packet_unavailable_cannot_ack_or_delete_a_queued_event(tmp_path):
     assert queue.pending_count() == 1
     with queue._connect() as db:
         assert db.execute("SELECT COUNT(*) FROM delivery_receipts").fetchone()[0] == 0
+
+
+
+def test_chatgpt_decision_waits_for_final_prompt_binding(tmp_path):
+    queue = EventQueue(tmp_path / "shared.sqlite3")
+    created = queue.create_approval_request(
+        request_id=REQUEST_ID,
+        mission_id="mission-chatgpt-early",
+        tool_name="apply_patch",
+        details={"path": "sample.py"},
+        timeout_seconds=60,
+        origin={"chat_id": CHAT_ID, "message_id": "origin-early"},
+    )
+    assert queue.enqueue_approval_request_event(REQUEST_ID)
+    assert queue.queue_chatgpt_approval_reply(
+        REQUEST_ID, created["payload_hash"], "approved"
+    )
+    assert queue.pending_telegram_outbox() == []
+    assert queue.record_approval_header(REQUEST_ID, CHAT_ID, "header-early")
+    assert queue.record_approval_notification(
+        REQUEST_ID, CHAT_ID, "prompt-early", "header-early"
+    )
+    outgoing = queue.pending_telegram_outbox()
+    assert len(outgoing) == 1
+    assert outgoing[0]["reply_to_message_id"] == "prompt-early"
+    assert outgoing[0]["text"] == (
+        f"/ilan_approve@IlanForChatBot {REQUEST_ID} {created['payload_hash']}"
+    )
+
+
+def test_extension_and_chatgpt_delivery_receipts_are_independent(tmp_path):
+    queue = EventQueue(tmp_path / "shared.sqlite3")
+    created = queue.create_approval_request(
+        request_id=REQUEST_ID,
+        mission_id="mission-independent-receipts",
+        tool_name="apply_patch",
+        details={"path": "sample.py"},
+        timeout_seconds=60,
+        origin={"chat_id": CHAT_ID, "message_id": "origin-receipts"},
+    )
+    assert queue.enqueue_approval_request_event(REQUEST_ID)
+    assert queue.record_approval_delivery_receipt(
+        REQUEST_ID, "extension", "extension_displayed"
+    )
+    event = queue.lease_next()
+    assert event["payload"]["approval_packet"]["request_id"] == REQUEST_ID
+    assert queue.ack(
+        event["id"], event["lease_token"],
+        outcome="assistant_response_observed",
+        detail="assistant completed a response",
+    )
+    with queue._connect() as db:
+        receipts = {
+            (row["destination"], row["outcome"])
+            for row in db.execute(
+                "SELECT destination, outcome FROM approval_delivery_receipts WHERE request_id = ?",
+                (REQUEST_ID,),
+            )
+        }
+    assert receipts == {
+        ("extension", "extension_displayed"),
+        ("chatgpt", "assistant_response_observed"),
+    }
