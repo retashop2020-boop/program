@@ -35,8 +35,14 @@ class ApprovalBroker:
         )
         if self.notifier is not None:
             try:
+                def bind_header(chat_id, header_message_id):
+                    return self.queue.record_approval_header(
+                        request_id, chat_id, header_message_id
+                    )
+
                 notice = self.notifier({
                     "request_id": request_id,
+                    "on_header_sent": bind_header,
                     "mission_id": mission_id,
                     "tool_name": tool_name,
                     "details": details,
