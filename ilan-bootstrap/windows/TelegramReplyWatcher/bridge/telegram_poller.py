@@ -57,9 +57,10 @@ class TelegramReplyPoller:
 
     def _log_api_error(self, operation: str, exc: Exception) -> None:
         if isinstance(exc, HTTPError):
+            reason = str(exc.reason).replace(self.token, "[redacted]")[:160]
             LOG.error(
                 "Telegram %s HTTP error (status=%s, reason=%s); retrying",
-                operation, exc.code, str(exc.reason)[:160],
+                operation, exc.code, reason,
             )
         elif isinstance(exc, URLError):
             reason = str(exc.reason).replace(self.token, "[redacted]")[:160]
