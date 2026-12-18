@@ -28,15 +28,16 @@ function createHarness(options = {}) {
     postMessage(message) {
       nativeRequests.push(message);
       let response = { ok: true };
-      if (message.command === "pending_approvals") {
+      if (message.command === "pending_approvals") response = { ok: true, approvals: [] };
+      if (message.command === "approval_request_status") {
         const packet = event.payload?.approval_packet || options.packetResponse?.packet;
-        const approvals = options.approvals || (packet ? [{
+        response = options.approvalStatus || (packet ? {
+          ok: true,
           request_id: packet.request_id,
           payload_hash: packet.payload_hash,
           status: packet.request_status || "pending",
           expires_at: packet.expires_at || 9999999999
-        }] : []);
-        response = { ok: true, approvals };
+        } : { ok: false });
       }
       if (message.command === "ack" && options.ackResponse) response = options.ackResponse;
       if (message.command === "lease_next") {
@@ -265,12 +266,13 @@ test("Background refreshes a stale embedded approval packet to its live expired 
       approval_candidate: true,
       approval_packet: packet
     },
-    approvals: [{
+    approvalStatus: {
+      ok: true,
       request_id: packet.request_id,
       payload_hash: packet.payload_hash,
       status: "expired",
       expires_at: 1797623979.2020245
-    }]
+    }
   });
   await harness.context.__test.pollOnce();
   assert.equal(harness.deliveryCalls, 1);
@@ -293,7 +295,7 @@ test("Background keeps an approval event leased when its live status cannot be v
       approval_candidate: true,
       approval_packet: packet
     },
-    approvals: []
+    approvalStatus: { ok: false }
   });
   await harness.context.__test.pollOnce();
   assert.equal(harness.deliveryCalls, 0);
