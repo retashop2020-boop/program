@@ -339,7 +339,7 @@ class EventQueue:
 
     def ack(
         self, event_id: int, lease_token: str,
-        outcome: str = "delivered", detail: str | None = None,
+        outcome: str | None = None, detail: str | None = None,
     ) -> bool:
         if outcome not in {"chat_message_observed", "packet_unavailable"}:
             return False
