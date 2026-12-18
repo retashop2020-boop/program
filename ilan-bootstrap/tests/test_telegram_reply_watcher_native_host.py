@@ -7,6 +7,7 @@ from windows.TelegramReplyWatcher.bridge.event_queue import EventQueue
 from windows.TelegramReplyWatcher.bridge.native_host import (
     NativeHost,
     read_message,
+    serve,
     write_message,
 )
 
