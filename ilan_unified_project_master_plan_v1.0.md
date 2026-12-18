@@ -6710,3 +6710,24 @@ PR شمارهٔ ۱۵ پس از پیاده‌سازی، تست خودکار، Rev
 - بررسی CI جدید و رفع هر خطای واقعی در همان شاخه.
 - این تست تنها رفتار Content Script در DOM شبیه‌سازی‌شده را اثبات می‌کند؛ موفقیت واقعی Firefox، درج در Composer زنده، تحویل به Assistant یا چرخهٔ Telegram را اثبات نمی‌کند.
 - Runtime، Worker و Tower intake خاموش می‌مانند؛ هیچ آزمون زندهٔ Telegram در این مرحله مجاز یا اجرا نشده است.
+
+
+### ۱۷.۸۳.۴۰. تأیید CI و اجرای محلی هر دو سناریوی Firefox Content Script ــ ۱۸ دسامبر ۲۰۲۶
+
+پس از Sync کنترل‌شدهٔ شاخهٔ PR #18 به WSL، هر دو تست مستقل Content Script در محیط محلی Node.js اجرا شدند و نتیجهٔ CI نیز بررسی شد.
+
+**نتایج اعتبارسنجی:**
+- GitHub Actions، Workflow Run #709 با شناسهٔ `50338223221` برای Commit `f93bbe770356251e3c8c9aee01ab3298070ea129`: وضعیت `completed` و نتیجهٔ `success`.
+- Node.js محلی WSL: نسخهٔ `v22.24.0`.
+- فرمان اجرا: `node --test windows/TelegramReplyWatcher/firefox-extension/tests/content.test.cjs`.
+- سناریوی timeout محدود: موفق؛ حدود ۱۹٫۰۲ ثانیه.
+- سناریوی موفق درج، ارسال و مشاهدهٔ دقیق Trigger: موفق؛ حدود ۰٫۳۵ ثانیه.
+- نتیجهٔ نهایی محلی: **۲ تست، ۲ پاس، صفر شکست، صفر لغو و صفر تست ردشده**؛ زمان کل حدود ۱۹٫۴۲ ثانیه.
+- Sync با Fast-forward از `e068d71` تا Commit مستندکنندهٔ `34ff493` انجام شد. شاخهٔ محلی با `origin/docs/approval-cycle-chatgpt-alignment` همگام است.
+- پوشه‌های untracked با نام‌های `release-staging/` و `release-staging-direct/` حفظ شدند و دست‌نخورده باقی ماندند.
+
+**مرز پذیرش:**
+- این milestone رفتار Content Script را در DOM شبیه‌سازی‌شده و CI تأیید می‌کند؛ اثبات‌کنندهٔ عملکرد در Firefox واقعی، تحویل به Assistant، یا چرخهٔ زندهٔ Telegram نیست.
+- PR #18 همچنان باز و Draft است؛ هیچ Merge یا تغییری در `main` انجام نشده است.
+- Runtime، Worker و Tower intake در این مرحله فعال نشده‌اند و هیچ پیام واقعی Telegram ارسال نشده است.
+- گام بعدی باید بر اساس تصمیم صریح کاربر انتخاب شود؛ هیچ عملیات زنده یا فعال‌سازی سرویس از این نتایج استنباط نمی‌شود.
