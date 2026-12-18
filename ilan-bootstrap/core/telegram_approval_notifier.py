@@ -2,7 +2,12 @@ from __future__ import annotations
 
 import json
 from urllib.parse import urlencode
+from urllib.error import URLError
 from urllib.request import Request, urlopen
+
+
+class TelegramSendOutcomeUnknown(TimeoutError):
+    """The request timed out; Telegram may or may not have accepted the message."""
 
 
 class TelegramApprovalNotifier:
@@ -16,6 +21,7 @@ class TelegramApprovalNotifier:
         ilan_bot_username: str = "IlanForChatBot",
         igor_bot_username: str = "IgorForChatBot",
         transport=None,
+        request_timeout_seconds: float = 30,
     ) -> None:
         if not token or not str(chat_id):
             raise ValueError("Telegram token and approval chat are required")
@@ -23,6 +29,9 @@ class TelegramApprovalNotifier:
         self.chat_id = str(chat_id)
         self.ilan_bot_username = ilan_bot_username.lstrip("@")
         self.igor_bot_username = igor_bot_username.lstrip("@")
+        if request_timeout_seconds <= 0:
+            raise ValueError("Telegram request timeout must be positive")
+        self.request_timeout_seconds = request_timeout_seconds
         self.transport = transport or self._http_transport
 
     @staticmethod
@@ -46,7 +55,16 @@ class TelegramApprovalNotifier:
             "disable_web_page_preview": "true",
             **({"reply_to_message_id": str(reply_to_message_id)} if reply_to_message_id else {}),
         }).encode("utf-8")
-        raw = self.transport(url, data, 10)
+        try:
+            raw = self.transport(url, data, self.request_timeout_seconds)
+        except (TimeoutError, URLError) as exc:
+            reason = exc.reason if isinstance(exc, URLError) else exc
+            if isinstance(reason, TimeoutError):
+                raise TelegramSendOutcomeUnknown(
+                    "Telegram sendMessage timed out; delivery outcome is unknown; "
+                    "do not retry automatically"
+                ) from exc
+            raise
         payload = json.loads(raw.decode("utf-8"))
         if not isinstance(payload, dict) or payload.get("ok") is not True:
             description = payload.get("description", "Telegram sendMessage failed") if isinstance(payload, dict) else "invalid response"
