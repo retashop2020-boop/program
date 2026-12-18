@@ -587,6 +587,9 @@ def test_extension_and_chatgpt_delivery_receipts_are_independent(tmp_path):
     assert queue.record_approval_delivery_receipt(
         REQUEST_ID, "extension", "extension_displayed"
     )
+    assert queue.record_approval_delivery_receipt(
+        REQUEST_ID, "extension", "extension_displayed"
+    )
     event = queue.lease_next()
     assert event["payload"]["approval_packet"]["request_id"] == REQUEST_ID
     assert queue.ack(
