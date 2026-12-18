@@ -152,6 +152,17 @@ class NativeHost:
             return {"ok": True, "queued": self.queue.pending_count()}
         if command == "pending_approvals":
             return {"ok": True, "approvals": self.queue.pending_approvals()}
+        if command == "approval_packet_for_event":
+            try:
+                chat_id = str(request["chat_id"])
+                origin_message_id = str(request["original_message_id"])
+                header_message_id = str(request["message_id"])
+            except (KeyError, TypeError, ValueError):
+                return {"ok": False, "packet": None, "error": "invalid approval event binding"}
+            packet = self.queue.get_approval_packet_for_event(
+                chat_id, origin_message_id, header_message_id
+            )
+            return {"ok": packet is not None, "packet": packet}
         if command == "process_approval_decisions":
             return {
                 "ok": True,
