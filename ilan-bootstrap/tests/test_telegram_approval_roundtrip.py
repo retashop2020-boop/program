@@ -255,8 +255,19 @@ def test_approval_broker_notifies_and_binds_the_exact_telegram_message(tmp_path)
         time.sleep(0.01)
     assert request is not None
     assert notices and notices[0]["request_id"] == request["request_id"]
-    packet = queue.get_approval_packet_for_event(CHAT_ID, "899", "909")
+    packet = None
+    while time.monotonic() < deadline:
+        packet = queue.get_approval_packet_for_event(CHAT_ID, "899", "909")
+        if packet and packet.get("telegram"):
+            break
+        time.sleep(0.01)
+    assert packet is not None
     assert packet["telegram"]["final_prompt_message_id"] == "910"
+    queued = queue.lease_next()
+    assert queued is not None
+    assert queued["payload"]["approval_candidate"] is True
+    assert queued["payload"]["original_message_id"] == "899"
+    assert queued["payload"]["message_id"] == "909"
     assert queue.enqueue_approval_decision({
         "request_id": request["request_id"],
         "payload_hash": request["payload_hash"],
