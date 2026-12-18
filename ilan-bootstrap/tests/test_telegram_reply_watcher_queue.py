@@ -22,7 +22,7 @@ def test_lease_and_ack(tmp_path):
 
     assert queue.ack(
         event["id"], event["lease_token"],
-        outcome="chat_message_observed", detail="unit-test receipt",
+        outcome="assistant_response_observed", detail="unit-test receipt",
     )
     assert queue.pending_count() == 0
     assert not queue.ack(event["id"], event["lease_token"])
