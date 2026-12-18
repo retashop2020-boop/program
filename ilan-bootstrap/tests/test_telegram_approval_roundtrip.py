@@ -381,3 +381,54 @@ def test_native_host_returns_complete_approval_packet_only_for_exact_header(tmp_
         "message_id": "901",
     })
     assert mismatch == {"ok": False, "pending": False, "packet": None}
+
+def test_expired_noop_packet_remains_transport_inspectable_but_real_packet_fails_closed(tmp_path):
+    queue = EventQueue(tmp_path / "shared.sqlite3")
+    transport_id = "d" * 32
+    queue.create_approval_request(
+        request_id=transport_id,
+        mission_id="mission-noop-transport",
+        tool_name="approval_transport_test",
+        details={"operation": "NO-OP"},
+        timeout_seconds=60,
+        origin={"chat_id": CHAT_ID, "message_id": "899", "sender_id": IGOR_ID},
+    )
+    assert queue.record_approval_header(transport_id, CHAT_ID, "900")
+    assert queue.record_approval_notification(transport_id, CHAT_ID, "902", "900")
+
+    real_id = "e" * 32
+    queue.create_approval_request(
+        request_id=real_id,
+        mission_id="mission-real-approval",
+        tool_name="apply_patch",
+        details={"path": "sample.py"},
+        timeout_seconds=60,
+        origin={"chat_id": CHAT_ID, "message_id": "898", "sender_id": IGOR_ID},
+    )
+    assert queue.record_approval_header(real_id, CHAT_ID, "901")
+    assert queue.record_approval_notification(real_id, CHAT_ID, "903", "901")
+
+    with queue._connect() as db:
+        db.execute(
+            "UPDATE approval_requests SET status = 'expired', expires_at = 0"
+        )
+
+    host = NativeHost(queue)
+    transport = host.handle({
+        "command": "approval_packet_for_event",
+        "chat_id": CHAT_ID,
+        "original_message_id": "899",
+        "message_id": "900",
+    })
+    assert transport["ok"] is True
+    assert transport["packet"]["transport_only"] is True
+    assert transport["packet"]["request_status"] == "expired"
+    assert transport["packet"]["telegram"]["final_prompt_message_id"] == "902"
+
+    real = host.handle({
+        "command": "approval_packet_for_event",
+        "chat_id": CHAT_ID,
+        "original_message_id": "898",
+        "message_id": "901",
+    })
+    assert real == {"ok": False, "pending": False, "packet": None}
