@@ -93,7 +93,7 @@ async function updateApprovalBadge() {
       await browser.action.setBadgeBackgroundColor({ color: "#b54708" });
       return;
     }
-    const count = result.approvals.length;
+    const count = result.approvals.filter(approval => approval.status === "pending").length;
     await browser.action.setBadgeText({ text: count ? String(count) : "" });
     if (count) await browser.action.setBadgeBackgroundColor({ color: "#b42318" });
   } catch (_) {}
@@ -229,7 +229,8 @@ async function pollOnce() {
     schedulePoll(
       lastDelivery === "delivery-error" ? 3000
         : lastDelivery === "approval-packet-waiting" ? 1500
-          : lastDelivery === "approval-packet-unavailable" ? 61000 : 800
+          : lastDelivery === "approval-packet-unavailable"
+          || lastDelivery === "assistant-response-pending" ? 61000 : 800
     );
   }
 }
