@@ -31,12 +31,24 @@ class FakeNotifier:
 
 
 class FakePoller:
+    packet = None
+
     def __init__(self, **kwargs):
         self.parser = kwargs["approval_command_parser"]
         self.queue = kwargs["approval_queue"]
 
     def poll_once(self):
         request = self.queue.pending_approvals()[0]
+        stored = self.queue.get_approval_request(request["request_id"])
+        type(self).packet = self.queue.get_approval_packet_for_event(
+            CHAT_ID,
+            stored["origin_message_id"],
+            stored["notification_header_message_id"],
+        )
+        assert type(self).packet["request_id"] == request["request_id"]
+        assert type(self).packet["payload_hash"] == request["payload_hash"]
+        assert type(self).packet["telegram"]["header_message_id"] == stored["notification_header_message_id"]
+        assert type(self).packet["telegram"]["final_prompt_message_id"] == stored["notification_message_id"]
         command_text = (
             f"/ilan_reject@IlanForChatBot {request['request_id']} "
             f"{request['payload_hash']}"
@@ -91,13 +103,13 @@ def test_noop_transport_test_sends_fixed_request_and_waits_for_explicit_igor_rep
     assert request["origin_message_id"] == "699"
     assert notifier_instances[0].notice["origin_chat_id"] == CHAT_ID
     assert notifier_instances[0].notice["origin_message_id"] == "699"
-    packet = EventQueue(approval_db).get_approval_packet_for_event(
-        CHAT_ID, "699", "header-699"
-    )
-    assert packet["request_id"] == result["request_id"]
-    assert packet["payload_hash"] == request["payload_hash"]
-    assert packet["telegram"]["header_message_id"] == "header-699"
-    assert packet["telegram"]["final_prompt_message_id"] == "prompt-700"
+    assert request["notification_chat_id"] == CHAT_ID
+    assert request["notification_header_message_id"] == "header-699"
+    assert request["notification_message_id"] == "prompt-700"
+    assert FakePoller.packet["request_id"] == result["request_id"]
+    assert FakePoller.packet["payload_hash"] == request["payload_hash"]
+    assert FakePoller.packet["telegram"]["header_message_id"] == "header-699"
+    assert FakePoller.packet["telegram"]["final_prompt_message_id"] == "prompt-700"
     assert EventQueue(approval_db).get_approval_packet_for_event(
         CHAT_ID, "699", "wrong-header"
     ) is None
