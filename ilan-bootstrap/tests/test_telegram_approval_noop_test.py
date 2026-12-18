@@ -22,7 +22,12 @@ class FakeNotifier:
 
     def __call__(self, notice):
         self.notice = notice
-        return {"chat_id": self.chat_id, "message_id": "prompt-700"}
+        assert notice["on_header_sent"](self.chat_id, "header-699")
+        return {
+            "chat_id": self.chat_id,
+            "message_id": "prompt-700",
+            "header_message_id": "header-699",
+        }
 
 
 class FakePoller:
@@ -86,6 +91,16 @@ def test_noop_transport_test_sends_fixed_request_and_waits_for_explicit_igor_rep
     assert request["origin_message_id"] == "699"
     assert notifier_instances[0].notice["origin_chat_id"] == CHAT_ID
     assert notifier_instances[0].notice["origin_message_id"] == "699"
+    packet = EventQueue(approval_db).get_approval_packet_for_event(
+        CHAT_ID, "699", "header-699"
+    )
+    assert packet["request_id"] == result["request_id"]
+    assert packet["payload_hash"] == request["payload_hash"]
+    assert packet["telegram"]["header_message_id"] == "header-699"
+    assert packet["telegram"]["final_prompt_message_id"] == "prompt-700"
+    assert EventQueue(approval_db).get_approval_packet_for_event(
+        CHAT_ID, "699", "wrong-header"
+    ) is None
 
 
 def test_noop_transport_test_refuses_to_mix_with_an_existing_pending_approval(tmp_path):
