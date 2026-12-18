@@ -4,7 +4,7 @@ from urllib.parse import parse_qs
 
 import pytest
 
-from core.mission_context import get_current_telegram_origin
+from core.mission_context import get_current_telegram_origin, mark_approval_wait_expired
 
 from telegram_infrastructure import (
     IlanMessageHandler,
@@ -334,3 +334,27 @@ def test_telegram_origin_is_available_during_agent_tool_authorization(tmp_path):
         "sender_id": event.sender_id,
     }
     assert get_current_telegram_origin() is None
+
+
+
+def test_worker_retains_original_telegram_event_when_approval_expires(tmp_path):
+    queue = TelegramEventQueue(tmp_path / "queue.sqlite3")
+    event, payload = make_event(message_id="approval-timeout", text="run a gated operation")
+    queue.enqueue(payload)
+
+    class ExpiringAgent:
+        def run(self, _message):
+            mark_approval_wait_expired()
+            return "approval expired"
+
+    result = TelegramEventWorker(queue, IlanMessageHandler(ExpiringAgent())).run_once()
+    assert result["status"] == "failed"
+    assert result["interrupted"] is True
+    assert queue.count() == 1
+    assert queue.lease_next() is None
+    with queue._connect() as db:
+        row = db.execute(
+            "SELECT status FROM telegram_events WHERE event_id = ?",
+            (event.event_id,),
+        ).fetchone()
+    assert row["status"] == "interrupted"
