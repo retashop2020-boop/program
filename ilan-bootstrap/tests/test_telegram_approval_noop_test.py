@@ -53,6 +53,7 @@ class FakePoller:
         type(self).packet = self.queue.get_approval_packet_for_event(
             CHAT_ID, "699", "header-699"
         )
+        assert type(self).packet["transport_only"] is True
         assert type(self).packet["request_id"] == request["request_id"]
         assert type(self).packet["payload_hash"] == request["payload_hash"]
         assert type(self).packet["telegram"]["header_message_id"] == "header-699"
@@ -111,6 +112,7 @@ def test_noop_transport_test_sends_fixed_request_and_waits_for_explicit_igor_rep
     assert request["origin_message_id"] == "699"
     assert notifier_instances[0].notice["origin_chat_id"] == CHAT_ID
     assert notifier_instances[0].notice["origin_message_id"] == "699"
+    assert FakePoller.packet["transport_only"] is True
     assert FakePoller.packet["request_id"] == result["request_id"]
     assert FakePoller.packet["payload_hash"] == request["payload_hash"]
     assert FakePoller.packet["telegram"]["header_message_id"] == "header-699"
