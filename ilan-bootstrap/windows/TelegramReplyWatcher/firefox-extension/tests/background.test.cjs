@@ -200,3 +200,31 @@ test("Background dispatches the complete packet only after exact origin and head
   assert.equal(harness.deliveredPayloads[0].approval_packet, packet);
   assert.equal(harness.acknowledgements[0].outcome, "assistant_response_observed");
 });
+
+
+
+test("Background delivers an atomically queued approval packet without waiting for Telegram prompt lookup", async () => {
+  const packet = {
+    request_id: "a".repeat(32),
+    payload_hash: "b".repeat(64),
+    request_status: "pending",
+    origin: { chat_id: "-1004416890064", message_id: "origin-899" },
+    telegram: { bindings_pending: true, header_message_id: null, final_prompt_message_id: null }
+  };
+  const harness = createHarness({
+    eventPayload: {
+      chat_id: "-1004416890064",
+      message_id: "origin-899",
+      original_message_id: "origin-899",
+      approval_candidate: true,
+      approval_packet: packet
+    }
+  });
+  await harness.context.__test.pollOnce();
+  assert.equal(harness.deliveryCalls, 1);
+  assert.equal(harness.deliveredPayloads[0].approval_packet, packet);
+  assert.equal(harness.nativeRequests.some(request =>
+    request.command === "approval_packet_for_event"
+  ), false);
+  assert.equal(harness.acknowledgements[0].outcome, "assistant_response_observed");
+});
