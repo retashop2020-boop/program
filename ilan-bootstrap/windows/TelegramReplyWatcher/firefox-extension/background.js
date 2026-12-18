@@ -168,7 +168,9 @@ async function pollOnce() {
         await sendNative({
           command: "ack",
           id: result.event.id,
-          lease_token: result.event.lease_token
+          lease_token: result.event.lease_token,
+          outcome: "packet_unavailable",
+          detail: "Bound approval packet missing or invalid"
         });
         lastDelivery = "approval-packet-unavailable";
         publishStatus();
@@ -206,13 +208,16 @@ async function pollOnce() {
       type: "deliver-trigger",
       payload: deliveryPayload
     });
-    if (response && response.sent === true) {
+    if (response && response.sent === true
+      && response.receipt === "chat_message_observed") {
       await sendNative({
         command: "ack",
         id: result.event.id,
-        lease_token: result.event.lease_token
+        lease_token: result.event.lease_token,
+        outcome: "chat_message_observed",
+        detail: "Exact Trigger observed as a user message in the active conversation"
       });
-      lastDelivery = "sent";
+      lastDelivery = "delivered-confirmed";
     } else {
       // Keep the event leased after a failed UI dispatch. Immediate NACK
       // caused the same trigger to be inserted again on every poll cycle.
