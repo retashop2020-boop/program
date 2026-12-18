@@ -89,4 +89,8 @@ class TelegramApprovalNotifier:
             f"/ilan_reject@{self.ilan_bot_username} {approval['request_id']} {approval['payload_hash']}"
         )
         message_id = self._send(prompt, reply_to_message_id=thread_message_id)
-        return {"chat_id": self.chat_id, "message_id": message_id}
+        return {
+            "chat_id": self.chat_id,
+            "message_id": message_id,
+            "header_message_id": header_message_id,
+        }
