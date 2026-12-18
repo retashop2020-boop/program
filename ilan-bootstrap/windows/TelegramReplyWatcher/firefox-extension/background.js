@@ -166,7 +166,7 @@ async function pollOnce() {
       }
       if (!packetResult.ok || !packetResult.packet) {
         // A missing or mismatched approval packet is not a delivery receipt.
-        // Keep the event leased; lease_next can reclaim it after its 60s lease.
+        // Keep the event leased; lease_next can reclaim it after its 180s lease.
         // Never ACK or discard an event whose approval binding failed.
         lastDelivery = "approval-packet-unavailable";
         publishStatus();
@@ -217,7 +217,7 @@ async function pollOnce() {
     } else {
       // Keep the event leased after a failed UI dispatch. Immediate NACK
       // caused the same trigger to be inserted again on every poll cycle.
-      // The lease expires after 60 seconds, allowing a cautious retry.
+      // The 180-second lease allows the bounded assistant-response wait before a cautious retry.
       lastDelivery = (response && response.reason) || "retry-wait-lease-expiry";
     }
     publishStatus();
