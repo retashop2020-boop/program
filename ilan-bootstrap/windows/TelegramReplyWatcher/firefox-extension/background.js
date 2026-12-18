@@ -205,13 +205,13 @@ async function pollOnce() {
       payload: deliveryPayload
     });
     if (response && response.sent === true
-      && response.receipt === "chat_message_observed") {
+      && response.receipt === "assistant_response_observed") {
       await sendNative({
         command: "ack",
         id: result.event.id,
         lease_token: result.event.lease_token,
-        outcome: "chat_message_observed",
-        detail: "Exact Trigger observed as a user message in the active conversation"
+        outcome: "assistant_response_observed",
+        detail: "Assistant response observed after the exact Trigger in the active conversation"
       });
       lastDelivery = "delivered-confirmed";
     } else {
