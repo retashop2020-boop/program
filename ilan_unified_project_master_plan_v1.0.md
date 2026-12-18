@@ -6796,3 +6796,19 @@ PR شمارهٔ ۱۵ پس از پیاده‌سازی، تست خودکار، Rev
 
 **گام بعدی:** Sync کنترل‌شده به WSL، اجرای `node --test windows/TelegramReplyWatcher/firefox-extension/tests/background.test.cjs` و اصلاح هر شکست بر اساس خروجی واقعی؛ سپس اجرای مشترک دو فایل تست Content Script و Background.
 - PR #18 باز و Draft می‌ماند؛ هیچ Merge یا تغییری در main انجام نمی‌شود. Runtime، Worker، Tower intake و Telegram واقعی فعال نمی‌شوند.
+
+### ۱۷.۸۳.۴۵. تأیید محلی harness مستقل Firefox Background ــ ۱۸ دسامبر ۲۰۲۶
+
+پس از Sync Commit مستندکنندهٔ `8b2e3bc` به WSL، تست جدید Background با Node.js اجرا شد.
+
+**نتیجهٔ محلی:**
+- فرمان: `node --test windows/TelegramReplyWatcher/firefox-extension/tests/background.test.cjs`.
+- Node.js: نسخهٔ `v22.24.0` از محیط nvm در WSL.
+- نتیجه: **۳ passed، ۰ failed، ۰ cancelled، ۰ skipped**؛ زمان کل حدود `55.05 ms`.
+- سناریوهای سبز: ACK فقط پس از receipt دقیق `chat_message_observed`؛ عدم ACK و حفظ Lease وقتی receipt معتبر وجود ندارد؛ عدم lease کردن رویداد وقتی tab فعال یک مکالمهٔ معتبر ChatGPT نیست.
+- Workflow Run برای Commit مستندکننده در لحظهٔ بررسی هنوز از GitHub Actions برنگشته است؛ بنابراین CI این harness هنوز تأیید نشده است.
+
+**مرز پذیرش و ادامه:**
+- این تست‌ها Background را با mockهای Native Port، storage، tabs و timerها در VM اجرا می‌کنند؛ Firefox واقعی، Native Host نصب‌شده، Telegram، Runtime و Worker اجرا نشده‌اند.
+- گام بعدی اجرای یک‌جای تست‌های Content Script و Background برای اطمینان از عدم تداخل دو harness است؛ سپس CI را دوباره بررسی می‌کنیم.
+- PR #18 همچنان باز و Draft است؛ هیچ Merge یا تغییری در main انجام نشده است. پوشه‌های untracked `release-staging/` و `release-staging-direct/` در WSL حفظ شده‌اند.
