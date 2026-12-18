@@ -57,7 +57,7 @@ def run_noop_approval_transport_test(
         raise ValueError("NO-OP test timeout must be between 15 and 300 seconds")
 
     approval_queue = approval_queue_factory(approval_database)
-    if approval_queue.pending_approvals():
+    if approval_queue.has_pending_approvals():
         raise RuntimeError("An approval is already pending; refusing to mix requests")
 
     telegram_database = env.get(
