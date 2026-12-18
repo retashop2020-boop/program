@@ -9,6 +9,9 @@ function createHarness(options = {}) {
   const nativeRequests = [];
   const acknowledgements = [];
   const portListeners = new Set();
+  let enabled = options.enabled !== false;
+  let tabQueryCount = 0;
+  let deliveryCalls = 0;
   const event = {
     id: 41,
     lease_token: "lease-41",
@@ -24,7 +27,10 @@ function createHarness(options = {}) {
       nativeRequests.push(message);
       let response = { ok: true };
       if (message.command === "pending_approvals") response = { ok: true, approvals: [] };
-      if (message.command === "lease_next") response = { ok: true, event };
+      if (message.command === "lease_next") {
+        response = { ok: true, event };
+        if (options.afterLease) options.afterLease({ setEnabled: value => { enabled = value; } });
+      }
       if (message.command === "ack" || message.command === "nack") acknowledgements.push(message);
       queueMicrotask(() => [...portListeners].forEach(listener => listener(response)));
     }
@@ -33,7 +39,7 @@ function createHarness(options = {}) {
     storage: {
       local: {
         get: async defaults => defaults.enabled !== undefined
-          ? { enabled: options.enabled !== false }
+          ? { enabled }
           : { bridgeEnabled: false },
         set: async () => {}
       },
@@ -47,8 +53,18 @@ function createHarness(options = {}) {
       onInstalled: { addListener() {} }
     },
     tabs: {
-      query: async () => options.tab === null ? [] : [options.tab || { id: 7, url: "https://chatgpt.com/c/test-conversation" }],
-      sendMessage: async () => options.deliveryResponse || { sent: true, receipt: "chat_message_observed" }
+      query: async () => {
+        tabQueryCount += 1;
+        if (options.tabSequence) {
+          const tab = options.tabSequence[Math.min(tabQueryCount - 1, options.tabSequence.length - 1)];
+          return tab === null ? [] : [tab];
+        }
+        return options.tab === null ? [] : [options.tab || { id: 7, url: "https://chatgpt.com/c/test-conversation" }];
+      },
+      sendMessage: async () => {
+        deliveryCalls += 1;
+        return options.deliveryResponse || { sent: true, receipt: "chat_message_observed" };
+      }
     },
     action: { setBadgeText: async () => {}, setBadgeBackgroundColor: async () => {} }
   };
@@ -61,7 +77,11 @@ function createHarness(options = {}) {
       + "\nglobalThis.__test = { pollOnce };",
     context
   );
-  return { context, nativeRequests, acknowledgements, getRuntimeListener: () => runtimeListener };
+  return {
+    context, nativeRequests, acknowledgements,
+    get deliveryCalls() { return deliveryCalls; },
+    getRuntimeListener: () => runtimeListener
+  };
 }
 
 test("Background ACKs a leased event only after an exact observed-message receipt", async () => {
@@ -84,4 +104,32 @@ test("Background does not lease an event when the active tab is not a ChatGPT co
   await harness.context.__test.pollOnce();
   assert.equal(harness.nativeRequests.some(request => request.command === "lease_next"), false);
   assert.equal(harness.acknowledgements.length, 0);
+});
+
+
+test("Background NACKs a leased event if delivery is disabled before dispatch", async () => {
+  const harness = createHarness({
+    afterLease: ({ setEnabled }) => setEnabled(false)
+  });
+  await harness.context.__test.pollOnce();
+  assert.equal(harness.acknowledgements.length, 1);
+  assert.equal(harness.acknowledgements[0].command, "nack");
+  assert.equal(harness.acknowledgements[0].id, 41);
+  assert.equal(harness.acknowledgements[0].lease_token, "lease-41");
+  assert.equal(harness.deliveryCalls, 0);
+});
+
+test("Background NACKs a leased event if the active ChatGPT tab changes before dispatch", async () => {
+  const harness = createHarness({
+    tabSequence: [
+      { id: 7, url: "https://chatgpt.com/c/first-conversation" },
+      { id: 8, url: "https://chatgpt.com/c/second-conversation" }
+    ]
+  });
+  await harness.context.__test.pollOnce();
+  assert.equal(harness.acknowledgements.length, 1);
+  assert.equal(harness.acknowledgements[0].command, "nack");
+  assert.equal(harness.acknowledgements[0].id, 41);
+  assert.equal(harness.acknowledgements[0].lease_token, "lease-41");
+  assert.equal(harness.deliveryCalls, 0);
 });
