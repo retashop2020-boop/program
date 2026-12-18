@@ -152,7 +152,7 @@ def test_native_host_rejects_ack_without_allowed_outcome_or_valid_lease(tmp_path
     assert host.handle({
         **base,
         "lease_token": "not-the-current-lease",
-        "outcome": "chat_message_observed",
+        "outcome": "assistant_response_observed",
     }) == {"ok": False}
     assert queue.pending_count() == 1
 
