@@ -1010,6 +1010,32 @@ class EventQueue:
         finally:
             db.close()
 
+    def has_pending_approvals(self) -> bool:
+        """Return whether any approval is still active, excluding retained history."""
+        now = time.time()
+        with self._connect() as db:
+            db.execute(
+                """
+                UPDATE approval_requests SET status = 'expired'
+                WHERE status = 'pending' AND expires_at <= ?
+                """,
+                (now,),
+            )
+            db.execute(
+                """
+                UPDATE chatgpt_approval_decisions SET status = 'expired', processed_at = ?
+                WHERE status = 'pending'
+                  AND request_id IN (
+                    SELECT request_id FROM approval_requests WHERE status = 'expired'
+                  )
+                """,
+                (now,),
+            )
+            row = db.execute(
+                "SELECT 1 FROM approval_requests WHERE status = 'pending' LIMIT 1"
+            ).fetchone()
+        return row is not None
+
     def pending_approvals(self, limit: int = 10) -> list[dict[str, Any]]:
         now = time.time()
         with self._connect() as db:
