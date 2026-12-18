@@ -518,7 +518,7 @@ def test_event_ack_requires_explicit_outcome_and_persists_delivery_receipt(tmp_p
     confirmed = host.handle({
         "command": "ack", "id": leased["id"],
         "lease_token": leased["lease_token"],
-        "outcome": "chat_message_observed",
+        "outcome": "assistant_response_observed",
         "detail": "test receipt",
     })
     assert confirmed == {"ok": True}
