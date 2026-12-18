@@ -126,10 +126,8 @@ def run_noop_approval_transport_test(
             notice.get("header_message_id"),
         ):
             raise RuntimeError("Could not bind the Telegram prompt to the NO-OP request")
-        if not approval_queue.enqueue_approval_packet_event(
-            notice["chat_id"], origin_message_id, notice["header_message_id"]
-        ):
-            raise RuntimeError("Could not queue the complete NO-OP approval packet for ChatGPT delivery")
+        # The approval request and ChatGPT packet event were committed atomically
+        # by create_approval_request before the Telegram notifier was called.
     except Exception:
         approval_queue.expire_approval_request(request_id)
         raise
