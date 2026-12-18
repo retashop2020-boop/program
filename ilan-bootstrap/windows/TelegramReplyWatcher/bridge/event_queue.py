@@ -484,6 +484,7 @@ class EventQueue:
         request_id = row["request_id"]
         return {
             "schema_version": 1,
+            "transport_only": row["tool_name"] == "approval_transport_test",
             "request_id": request_id,
             "mission_id": row["mission_id"],
             "tool_name": row["tool_name"],
