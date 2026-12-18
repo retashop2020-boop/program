@@ -6,7 +6,9 @@ const assert = require("node:assert/strict");
 
 function loadContentScript({ composerIdle = false, assistantResponse = true } = {}) {
   let listener;
+  let mutationCallback;
   let now = 0;
+  const runtimeMessages = [];
   const userMessages = [];
   const assistantMessages = [];
   const inputListeners = new Set();
@@ -90,11 +92,17 @@ function loadContentScript({ composerIdle = false, assistantResponse = true } = 
     }
   }
   class MutationObserver {
+    constructor(callback) {
+      mutationCallback = callback;
+    }
     observe() {}
   }
   const browser = {
     storage: { local: { get: async () => ({ enabled: true }) } },
-    runtime: { onMessage: { addListener: fn => { listener = fn; } } }
+    runtime: {
+      onMessage: { addListener: fn => { listener = fn; } },
+      sendMessage: async message => { runtimeMessages.push(message); }
+    }
   };
   runInNewContext(
     readFileSync(join(__dirname, "..", "content.js"), "utf8"),
@@ -103,7 +111,19 @@ function loadContentScript({ composerIdle = false, assistantResponse = true } = 
       MutationObserver, Date: FastDate, setTimeout: (callback) => setTimeout(callback, 0), console
     }
   );
-  return { deliver: message => listener(message), userMessages };
+  return {
+    deliver: message => listener(message),
+    userMessages,
+    runtimeMessages,
+    addAssistantResponse(text) {
+      assistantMessages.push({
+        innerText: text,
+        textContent: text,
+        getAttribute: name => name === "data-message-author-role" ? "assistant" : null
+      });
+      if (mutationCallback) mutationCallback();
+    }
+  };
 }
 
 function triggerMessage() {
@@ -152,4 +172,34 @@ test("retry waits for the response without inserting a duplicate trigger", async
   assert.equal(first.sent, false);
   assert.equal(second.sent, false);
   assert.equal(harness.userMessages.length, 1);
+});
+
+
+
+test("retry observes a late approval marker without inserting another trigger", async () => {
+  const harness = loadContentScript({ composerIdle: true, assistantResponse: false });
+  const first = await harness.deliver({
+    ...triggerMessage(),
+    payload: {
+      ...triggerMessage().payload,
+      approval_packet: { transport_only: false }
+    }
+  });
+  assert.equal(first.sent, false);
+  harness.addAssistantResponse(
+    "[ILAN_APPROVAL_DECISION v1] request_id=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa payload_hash=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb decision=approved"
+  );
+  const retry = await harness.deliver({
+    ...triggerMessage(),
+    payload: {
+      ...triggerMessage().payload,
+      approval_packet: { transport_only: false }
+    }
+  });
+  assert.equal(retry.sent, true);
+  assert.equal(retry.receipt, "assistant_response_observed");
+  assert.equal(harness.userMessages.length, 1);
+  assert.equal(harness.runtimeMessages.filter(message =>
+    message.type === "queue-chatgpt-approval-decision"
+  ).length, 1);
 });
