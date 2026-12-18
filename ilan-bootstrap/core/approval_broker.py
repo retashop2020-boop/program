@@ -56,6 +56,7 @@ class ApprovalBroker:
                 ):
                     raise RuntimeError("Approval notification could not be bound to the pending request")
             except Exception as exc:
+                self.queue.clear_approval_header(request_id)
                 print(f"Telegram approval notification unavailable: {type(exc).__name__}. Firefox approval remains available.")
         deadline = time.monotonic() + self.timeout_seconds
         while True:
