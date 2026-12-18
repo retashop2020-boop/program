@@ -73,9 +73,10 @@ class TelegramApprovalNotifier:
             raise ValueError("Approval origin chat and message IDs must be provided together")
         if origin_chat_id and str(origin_chat_id) != self.chat_id:
             raise ValueError("Approval origin chat does not match the configured Telegram group")
-        thread_message_id = self._send(
+        header_message_id = self._send(
             header, reply_to_message_id=origin_message_id
         )
+        thread_message_id = header_message_id
         for offset in range(0, len(details), 3000):
             part = details[offset:offset + 3000]
             thread_message_id = self._send(
