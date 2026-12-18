@@ -6731,3 +6731,27 @@ PR شمارهٔ ۱۵ پس از پیاده‌سازی، تست خودکار، Rev
 - PR #18 همچنان باز و Draft است؛ هیچ Merge یا تغییری در `main` انجام نشده است.
 - Runtime، Worker و Tower intake در این مرحله فعال نشده‌اند و هیچ پیام واقعی Telegram ارسال نشده است.
 - گام بعدی باید بر اساس تصمیم صریح کاربر انتخاب شود؛ هیچ عملیات زنده یا فعال‌سازی سرویس از این نتایج استنباط نمی‌شود.
+
+
+### ۱۷.۸۳.۴۱. گسترش تست‌های Native Messaging Host و مرزهای رسید تحویل ــ ۱۸ دسامبر ۲۰۲۶
+
+پس از بررسی کد واقعی Background، Native Messaging Host و EventQueue مشخص شد تست پایهٔ Native Host از قبل وجود دارد؛ بنابراین به‌جای ساخت تست تکراری، پوشش مرزهای پروتکل و ACK توسعه یافت.
+
+**قراردادهای بررسی‌شده:**
+- Background با Native Host از طریق Native Port فرمان‌های صف را مبادله می‌کند؛ sendNative درخواست‌ها را ترتیبی می‌کند.
+- جریان تحویل شامل lease_next، ارسال Trigger به Content Script، و سپس ACK با outcome مجاز است.
+- EventQueue فقط outcomeهای chat_message_observed و packet_unavailable را می‌پذیرد و Lease Token جاری را الزام می‌کند.
+- Native Messaging از فریم طول ۴‌بایتی و حداکثر اندازهٔ ۱ MiB استفاده می‌کند.
+- در صورت نبود رسید معتبر از Content Script، Background رویداد را فوراً NACK نمی‌کند و برای انقضای Lease و retry صبر می‌کند.
+
+**تغییر تست ثبت‌شده:**
+- فایل موجود ilan-bootstrap/tests/test_telegram_reply_watcher_native_host.py گسترش یافت؛ تست‌های پایهٔ قبلی حفظ شدند.
+- سه سناریوی جدید اضافه شد: رد ACK با outcome نامعتبر یا Lease Token نادرست، رد فریم بیش‌ازحد بزرگ و payload ناقص، و اجرای serve() با درخواست framed و پاسخ ping.
+- Commit: 1c2c958e4f32f9773be441a6ec5641eafa4f012a.
+- نتیجهٔ CI و اجرای محلی این تغییر در زمان ثبت این یادداشت هنوز تأیید نشده است.
+
+**گام بعدی:**
+- Sync کنترل‌شده به WSL و اجرای تست هدفمند Native Host.
+- سپس ساخت harness مستقل JavaScript برای Background با mockهای browser.runtime.connectNative، Native Port، storage و tabs؛ پوشش مسیر موفق ACK، عدم ACK در صورت نبود رسید، حفظ Lease برای retry، و رد tab/منبع نامعتبر.
+- تست‌ها نباید Firefox واقعی، Telegram، Native Host نصب‌شده، Runtime یا Worker را راه‌اندازی کنند؛ همهٔ وابستگی‌ها در حافظه شبیه‌سازی می‌شوند.
+- PR #18 باز و Draft می‌ماند؛ هیچ Merge یا تغییری در main مجاز یا انجام نشده است.
