@@ -106,6 +106,11 @@ def run_noop_approval_transport_test(
         origin={"chat_id": chat_id, "message_id": origin_message_id, "sender_id": sender_id},
     )
     try:
+        def bind_header(notification_chat_id, header_message_id):
+            return approval_queue.record_approval_header(
+                request_id, notification_chat_id, header_message_id
+            )
+
         notice = notifier({
             "request_id": request_id,
             "mission_id": mission_id,
@@ -114,9 +119,11 @@ def run_noop_approval_transport_test(
             "payload_hash": created["payload_hash"],
             "origin_chat_id": chat_id,
             "origin_message_id": origin_message_id,
+            "on_header_sent": bind_header,
         })
         if not approval_queue.record_approval_notification(
-            request_id, notice["chat_id"], notice["message_id"]
+            request_id, notice["chat_id"], notice["message_id"],
+            notice.get("header_message_id"),
         ):
             raise RuntimeError("Could not bind the Telegram prompt to the NO-OP request")
     except Exception:
