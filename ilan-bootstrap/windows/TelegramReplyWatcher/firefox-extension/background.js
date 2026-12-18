@@ -175,6 +175,31 @@ async function pollOnce() {
       deliveryPayload = { ...deliveryPayload, approval_packet: packetResult.packet };
     }
 
+    // Approval packets are snapshots captured when the request was created.
+    // Refresh their status from the Native Host before exposing them to ChatGPT.
+    if (deliveryPayload.approval_candidate === true) {
+      const packet = deliveryPayload.approval_packet;
+      const statusResult = await sendNative({ command: "pending_approvals" });
+      const currentRequest = statusResult && statusResult.ok === true
+        && Array.isArray(statusResult.approvals)
+        ? statusResult.approvals.find(item => item.request_id === packet?.request_id)
+        : null;
+      if (!currentRequest || currentRequest.payload_hash !== packet?.payload_hash) {
+        // Missing or mismatched live state is not authorization. Keep the event leased.
+        lastDelivery = "approval-status-unavailable";
+        publishStatus();
+        return;
+      }
+      deliveryPayload = {
+        ...deliveryPayload,
+        approval_packet: {
+          ...packet,
+          request_status: currentRequest.status,
+          expires_at: currentRequest.expires_at
+        }
+      };
+    }
+
     // Re-check the toggle and active tab immediately before dispatch.
     if (!(await getEnabled())) {
       await sendNative({
