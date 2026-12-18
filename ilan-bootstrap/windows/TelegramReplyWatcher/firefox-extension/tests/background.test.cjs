@@ -198,5 +198,5 @@ test("Background dispatches the complete packet only after exact origin and head
   await harness.context.__test.pollOnce();
   assert.equal(harness.deliveryCalls, 1);
   assert.equal(harness.deliveredPayloads[0].approval_packet, packet);
-  assert.equal(harness.acknowledgements[0].outcome, "chat_message_observed");
+  assert.equal(harness.acknowledgements[0].outcome, "assistant_response_observed");
 });
