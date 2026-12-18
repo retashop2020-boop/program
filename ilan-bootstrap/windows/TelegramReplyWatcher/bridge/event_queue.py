@@ -393,6 +393,21 @@ class EventQueue:
             "origin_message_id": str(origin.get("message_id")) if origin and origin.get("message_id") else None,
         }
 
+    def record_approval_header(
+        self, request_id: str, chat_id: str, header_message_id: str
+    ) -> bool:
+        with self._connect() as db:
+            cursor = db.execute(
+                """
+                UPDATE approval_requests
+                SET notification_chat_id = ?, notification_header_message_id = ?
+                WHERE request_id = ? AND status = 'pending'
+                  AND origin_chat_id = ? AND notification_header_message_id IS NULL
+                """,
+                (str(chat_id), str(header_message_id), request_id, str(chat_id)),
+            )
+            return cursor.rowcount == 1
+
     def record_approval_notification(
         self, request_id: str, chat_id: str, message_id: str,
         header_message_id: str | None = None,
