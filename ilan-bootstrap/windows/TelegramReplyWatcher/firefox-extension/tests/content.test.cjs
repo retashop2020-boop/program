@@ -4,10 +4,11 @@ const { runInNewContext } = require("node:vm");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 
-function loadContentScript({ composerIdle = false } = {}) {
+function loadContentScript({ composerIdle = false, assistantResponse = true } = {}) {
   let listener;
   let now = 0;
   const userMessages = [];
+  const assistantMessages = [];
   const inputListeners = new Set();
   const editor = {
     isConnected: true,
@@ -35,8 +36,16 @@ function loadContentScript({ composerIdle = false } = {}) {
     click() {
       userMessages.push({
         innerText: editor.innerText,
-        textContent: editor.textContent
+        textContent: editor.textContent,
+        getAttribute: name => name === "data-message-author-role" ? "user" : null
       });
+      if (assistantResponse) {
+        assistantMessages.push({
+          innerText: "Response received",
+          textContent: "Response received",
+          getAttribute: name => name === "data-message-author-role" ? "assistant" : null
+        });
+      }
       editor.innerText = "";
       editor.textContent = "";
       sendButton.disabled = true;
@@ -58,8 +67,12 @@ function loadContentScript({ composerIdle = false } = {}) {
     querySelectorAll(selector) {
       if (selector === "[data-chatgpt-composer]") return [composer];
       if (selector === '[data-message-author-role="user"]') return userMessages;
-      if (selector === '[data-message-author-role="assistant"]') return [];
+      if (selector === '[data-message-author-role="assistant"]') return assistantMessages;
+      if (selector === "[data-message-author-role]") return [...userMessages, ...assistantMessages];
       return [];
+    },
+    querySelector(selector) {
+      return selector === 'button[aria-label="Stop generating"]' ? null : null;
     },
     execCommand(command, _showUI, text) {
       if (command !== "insertText") return false;
@@ -87,10 +100,10 @@ function loadContentScript({ composerIdle = false } = {}) {
     readFileSync(join(__dirname, "..", "content.js"), "utf8"),
     {
       browser, document, location: { pathname: "/c/test-conversation" },
-      MutationObserver, Date: FastDate, setTimeout, console
+      MutationObserver, Date: FastDate, setTimeout: (callback) => setTimeout(callback, 0), console
     }
   );
-  return message => listener(message);
+  return { deliver: message => listener(message), userMessages };
 }
 
 function triggerMessage() {
@@ -106,8 +119,8 @@ function triggerMessage() {
 }
 
 test("delivery returns a bounded error if the ChatGPT composer never becomes idle", async () => {
-  const deliver = loadContentScript();
-  const result = await deliver(triggerMessage());
+  const harness = loadContentScript();
+  const result = await harness.deliver(triggerMessage());
   assert.deepEqual(
     { sent: result.sent, reason: result.reason },
     { sent: false, reason: "generation-wait-timeout" }
@@ -115,10 +128,28 @@ test("delivery returns a bounded error if the ChatGPT composer never becomes idl
 });
 
 test("delivery inserts, sends, and observes the exact trigger in the conversation", async () => {
-  const deliver = loadContentScript({ composerIdle: true });
-  const result = await deliver(triggerMessage());
+  const harness = loadContentScript({ composerIdle: true });
+  const result = await harness.deliver(triggerMessage());
   assert.deepEqual(
     { sent: result.sent, receipt: result.receipt },
-    { sent: true, receipt: "chat_message_observed" }
+    { sent: true, receipt: "assistant_response_observed" }
   );
+});
+
+
+test("delivery keeps the event unacknowledged when ChatGPT has not answered", async () => {
+  const harness = loadContentScript({ composerIdle: true, assistantResponse: false });
+  const result = await harness.deliver(triggerMessage());
+  assert.equal(result.sent, false);
+  assert.equal(result.reason, "assistant-response-pending");
+  assert.equal(harness.userMessages.length, 1);
+});
+
+test("retry waits for the response without inserting a duplicate trigger", async () => {
+  const harness = loadContentScript({ composerIdle: true, assistantResponse: false });
+  const first = await harness.deliver(triggerMessage());
+  const second = await harness.deliver(triggerMessage());
+  assert.equal(first.sent, false);
+  assert.equal(second.sent, false);
+  assert.equal(harness.userMessages.length, 1);
 });
