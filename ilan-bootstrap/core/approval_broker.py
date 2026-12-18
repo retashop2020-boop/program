@@ -3,6 +3,8 @@ from __future__ import annotations
 import time
 import uuid
 
+from core.mission_context import mark_approval_wait_expired
+
 
 class ApprovalBroker:
     """Wait for an explicit, request-bound ChatGPT or user decision."""
@@ -33,6 +35,9 @@ class ApprovalBroker:
             details=details, timeout_seconds=self.timeout_seconds,
             origin=origin,
         )
+        if created.get("origin_chat_id"):
+            if not self.queue.enqueue_approval_request_event(request_id):
+                raise RuntimeError("Approval packet could not be durably queued for ChatGPT")
         if self.notifier is not None:
             try:
                 def bind_header(chat_id, header_message_id):
@@ -57,11 +62,6 @@ class ApprovalBroker:
                     notice.get("header_message_id"),
                 ):
                     raise RuntimeError("Approval notification could not be bound to the pending request")
-                if created.get("origin_chat_id") and not self.queue.enqueue_approval_packet_event(
-                    notice["chat_id"], created["origin_message_id"],
-                    notice["header_message_id"],
-                ):
-                    raise RuntimeError("Bound approval packet could not be queued for ChatGPT delivery")
             except Exception as exc:
                 self.queue.clear_approval_header(request_id)
                 print(f"Telegram approval notification unavailable: {type(exc).__name__}. Firefox approval remains available.")
@@ -76,5 +76,6 @@ class ApprovalBroker:
                 return False
             if time.monotonic() >= deadline:
                 self.queue.expire_approval_request(request_id)
+                mark_approval_wait_expired()
                 return False
             time.sleep(self.poll_interval)
