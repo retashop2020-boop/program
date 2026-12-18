@@ -4,7 +4,9 @@ from urllib.parse import parse_qs
 
 import pytest
 
-from core.mission_context import get_current_telegram_origin, mark_approval_wait_expired
+from core.mission_context import get_current_telegram_origin
+from core.approval_broker import ApprovalBroker
+from windows.TelegramReplyWatcher.bridge.event_queue import EventQueue
 
 from telegram_infrastructure import (
     IlanMessageHandler,
@@ -342,10 +344,18 @@ def test_worker_retains_original_telegram_event_when_approval_expires(tmp_path):
     event, payload = make_event(message_id="approval-timeout", text="run a gated operation")
     queue.enqueue(payload)
 
+    approval_queue = EventQueue(tmp_path / "approvals.sqlite3")
+
     class ExpiringAgent:
         def run(self, _message):
-            mark_approval_wait_expired()
-            return "approval expired"
+            return ApprovalBroker(
+                approval_queue, timeout_seconds=1, poll_interval=0.01
+            ).request(
+                mission_id="mission-worker-timeout",
+                tool_name="apply_patch",
+                details={"path": "sample.py"},
+                origin=get_current_telegram_origin(),
+            )
 
     result = TelegramEventWorker(queue, IlanMessageHandler(ExpiringAgent())).run_once()
     assert result["status"] == "failed"
