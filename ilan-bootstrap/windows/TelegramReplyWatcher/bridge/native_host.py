@@ -162,7 +162,9 @@ class NativeHost:
             packet = self.queue.get_approval_packet_for_event(
                 chat_id, origin_message_id, header_message_id
             )
-            return {"ok": packet is not None, "packet": packet}
+            if packet and packet.get("status") == "pending":
+                return {"ok": False, "pending": True, "packet": None}
+            return {"ok": packet is not None, "pending": False, "packet": packet}
         if command == "process_approval_decisions":
             return {
                 "ok": True,
