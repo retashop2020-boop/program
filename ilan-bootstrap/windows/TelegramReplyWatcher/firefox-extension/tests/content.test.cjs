@@ -182,7 +182,7 @@ test("retry observes a late approval marker without inserting another trigger", 
     ...triggerMessage(),
     payload: {
       ...triggerMessage().payload,
-      approval_packet: { transport_only: false }
+      approval_packet: { transport_only: false, request_status: "pending" }
     }
   });
   assert.equal(first.sent, false);
@@ -193,7 +193,7 @@ test("retry observes a late approval marker without inserting another trigger", 
     ...triggerMessage(),
     payload: {
       ...triggerMessage().payload,
-      approval_packet: { transport_only: false }
+      approval_packet: { transport_only: false, request_status: "pending" }
     }
   });
   assert.equal(retry.sent, true);
