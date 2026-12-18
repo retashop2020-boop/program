@@ -1,3 +1,5 @@
+from urllib.error import HTTPError, URLError
+
 from windows.TelegramReplyWatcher.bridge.event_queue import EventQueue
 from windows.TelegramReplyWatcher.bridge.telegram_poller import TelegramReplyPoller
 
@@ -42,6 +44,7 @@ def test_poller_queues_only_replies_to_target_bot_and_advances_offset(tmp_path):
         "message_id": "501",
         "original_message_id": "400",
         "sender_id": "7001",
+        "approval_candidate": False,
     }
     assert queue.get_update_offset() == 42
 
@@ -127,3 +130,48 @@ def test_user_decision_cancels_unsent_chatgpt_reply_before_poller_flush(tmp_path
     assert sent == []
     assert queue.get_approval_request(request_id)["status"] == "rejected"
     assert queue.get_approval_request(request_id)["decision_source"] == "user"
+
+
+def test_poller_marks_approval_header_without_storing_message_text(tmp_path):
+    queue = EventQueue(tmp_path / "events.db")
+    poller = TelegramReplyPoller("unused", queue, "-100123", 9001)
+    update = {
+        "update_id": 50,
+        "message": {
+            "message_id": 600,
+            "chat": {"id": -100123},
+            "from": {"id": 8001},
+            "reply_to_message": {
+                "message_id": 500,
+                "from": {"id": 9001},
+            },
+            "text": "ILAN APPROVAL REQUEST\nRequest ID: secret-request-data",
+        },
+    }
+
+    assert poller.process_updates([update]) == 51
+    event = queue.lease_next()["payload"]
+    assert event["approval_candidate"] is True
+    assert "text" not in event
+    assert "secret-request-data" not in str(event)
+
+
+def test_poll_error_logging_exposes_status_and_redacts_bot_token(caplog):
+    token = "123456:secret-token"
+    poller = TelegramReplyPoller(token, EventQueue(":memory:"), "-100123", 9001)
+
+    poller._log_api_error(
+        "polling",
+        HTTPError(
+            f"https://api.telegram.org/bot{token}/getUpdates",
+            409, "Conflict", None, None,
+        ),
+    )
+    assert "status=409" in caplog.text
+    assert token not in caplog.text
+    assert "/bot" not in caplog.text
+
+    caplog.clear()
+    poller._log_api_error("polling", URLError(f"connection reset {token}"))
+    assert "network error" in caplog.text
+    assert token not in caplog.text
