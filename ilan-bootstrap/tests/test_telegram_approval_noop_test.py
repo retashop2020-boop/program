@@ -38,6 +38,17 @@ class FakePoller:
         self.queue = kwargs["approval_queue"]
 
     def poll_once(self):
+        queued = self.queue.lease_next()
+        assert queued is not None
+        assert queued["payload"] == {
+            "schema_version": 1,
+            "event": "telegram_reply",
+            "chat_id": CHAT_ID,
+            "message_id": "header-699",
+            "original_message_id": "699",
+            "approval_candidate": True,
+        }
+        assert self.queue.ack(queued["id"], queued["lease_token"])
         request = self.queue.pending_approvals()[0]
         type(self).packet = self.queue.get_approval_packet_for_event(
             CHAT_ID, "699", "header-699"
