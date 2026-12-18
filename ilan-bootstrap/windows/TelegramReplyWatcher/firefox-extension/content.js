@@ -78,9 +78,26 @@ async function waitForGenerationComplete() {
   }
 }
 
+function hasObservedUserMessage(text) {
+  return [...document.querySelectorAll('[data-message-author-role="user"]')]
+    .some(message => (message.innerText || message.textContent || "").trim() === text);
+}
+
+async function waitForUserMessage(text, timeoutMs = 15000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (hasObservedUserMessage(text)) return true;
+    await new Promise(resolve => setTimeout(resolve, 250));
+  }
+  return hasObservedUserMessage(text);
+}
+
 async function insertAndSend(text, trackApprovalDecision = true) {
   // Do not place the next trigger in the composer while ChatGPT is generating
   // the previous response. Wait for Stop to disappear and Send to return.
+  if (hasObservedUserMessage(text)) {
+    return { sent: true, receipt: "chat_message_observed", duplicatePrevented: true };
+  }
   const target = await waitForGenerationComplete();
   assistantMessageBaseline = document.querySelectorAll('[data-message-author-role="assistant"]').length;
   awaitingApprovalDecision = trackApprovalDecision;
@@ -143,7 +160,10 @@ async function insertAndSend(text, trackApprovalDecision = true) {
     const sendButton = isSendReady();
     if (sendButton) {
       sendButton.click();
-      return { sent: true };
+      const observed = await waitForUserMessage(text);
+      return observed
+        ? { sent: true, receipt: "chat_message_observed" }
+        : { sent: false, reason: "chat-message-receipt-timeout" };
     }
     await new Promise(resolve => setTimeout(resolve, 250));
   }
