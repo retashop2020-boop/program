@@ -138,6 +138,47 @@ function triggerMessage() {
   };
 }
 
+test("transport-only triggers include request identity, digest, origin, and binding state", async () => {
+  const firstHarness = loadContentScript({ composerIdle: true });
+  const firstPacket = {
+    schema_version: 1,
+    transport_only: true,
+    request_status: "expired",
+    request_id: "a".repeat(32),
+    payload_hash: "b".repeat(64),
+    expires_at: 12345,
+    origin: { chat_id: "-1004416890064", message_id: "284" },
+    telegram: { chat_id: "-1004416890064", header_message_id: "285", final_prompt_message_id: "287", bindings_pending: false }
+  };
+  const first = await firstHarness.deliver({
+    ...triggerMessage(),
+    payload: { ...triggerMessage().payload, approval_packet: firstPacket }
+  });
+  assert.equal(first.sent, true);
+  const firstText = firstHarness.userMessages[0].innerText;
+  assert.match(firstText, /\\[ILAN_TRANSPORT_PACKET v1\\]/);
+  assert.match(firstText, new RegExp(firstPacket.request_id));
+  assert.match(firstText, new RegExp(firstPacket.payload_hash));
+  assert.match(firstText, /"message_id": "284"/);
+  assert.match(firstText, /"final_prompt_message_id": "287"/);
+  assert.match(firstText, /Do not emit an ILAN_APPROVAL_DECISION marker/);
+  assert.doesNotMatch(firstText, /\\[ILAN_APPROVAL_PACKET v1\\]/);
+
+  const secondHarness = loadContentScript({ composerIdle: true });
+  const secondPacket = { ...firstPacket, request_id: "c".repeat(32), payload_hash: "d".repeat(64) };
+  await secondHarness.deliver({
+    ...triggerMessage(),
+    payload: { ...triggerMessage().payload, approval_packet: secondPacket }
+  });
+  const secondText = secondHarness.userMessages[0].innerText;
+  assert.notEqual(firstText, secondText);
+  assert.match(secondText, new RegExp(secondPacket.request_id));
+  assert.match(secondText, new RegExp(secondPacket.payload_hash));
+  assert.equal(firstHarness.runtimeMessages.some(message =>
+    message.type === "queue-chatgpt-approval-decision"
+  ), false);
+});
+
 test("delivery returns a bounded error if the ChatGPT composer never becomes idle", async () => {
   const harness = loadContentScript();
   const result = await harness.deliver(triggerMessage());
