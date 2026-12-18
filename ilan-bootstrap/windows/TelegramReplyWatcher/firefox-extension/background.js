@@ -154,6 +154,16 @@ async function pollOnce() {
         original_message_id: deliveryPayload.original_message_id,
         message_id: deliveryPayload.message_id
       });
+      if (packetResult.pending === true) {
+        await sendNative({
+          command: "nack",
+          id: result.event.id,
+          lease_token: result.event.lease_token
+        });
+        lastDelivery = "approval-packet-waiting";
+        publishStatus();
+        return;
+      }
       if (!packetResult.ok || !packetResult.packet) {
         await sendNative({
           command: "ack",
@@ -215,7 +225,10 @@ async function pollOnce() {
     publishStatus();
   } finally {
     busy = false;
-    schedulePoll(lastDelivery === "delivery-error" ? 3000 : 800);
+    schedulePoll(
+      lastDelivery === "delivery-error" ? 3000
+        : lastDelivery === "approval-packet-waiting" ? 1500 : 800
+    );
   }
 }
 
