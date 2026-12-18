@@ -76,7 +76,9 @@ def test_telegram_notification_contains_bound_decision_commands():
         igor_bot_username="IgorForChatBot",
         transport=transport,
     )
+    bound_headers = []
     notice = notifier({
+        "on_header_sent": lambda chat_id, message_id: bound_headers.append((chat_id, message_id)) or True,
         "request_id": REQUEST_ID,
         "mission_id": "mission-telegram",
         "tool_name": "apply_patch",
@@ -85,7 +87,10 @@ def test_telegram_notification_contains_bound_decision_commands():
         "origin_chat_id": CHAT_ID,
         "origin_message_id": "899",
     })
-    assert notice == {"chat_id": CHAT_ID, "message_id": "902"}
+    assert notice == {
+        "chat_id": CHAT_ID, "message_id": "902", "header_message_id": "900"
+    }
+    assert bound_headers == [(CHAT_ID, "900")]
     assert captured["messages"][0]["text"][0].startswith("@IgorForChatBot")
     prompt = captured["messages"][-1]["text"][0]
     assert f"/ilan_approve@IlanForChatBot {REQUEST_ID} {PAYLOAD_HASH}" in prompt
@@ -305,3 +310,48 @@ def test_telegram_notifier_defaults_to_the_configured_igor_bot_username():
         transport=lambda *_args: b'{"ok": true, "result": {"message_id": 1}}',
     )
     assert notifier.igor_bot_username == "IgorForChatBot"
+
+
+def test_native_host_returns_complete_approval_packet_only_for_exact_header(tmp_path):
+    queue = EventQueue(tmp_path / "shared.sqlite3")
+    created = queue.create_approval_request(
+        request_id=REQUEST_ID,
+        mission_id="mission-complete-packet",
+        tool_name="apply_patch",
+        details={"path": "sample.py", "changes": [{"line": 1, "text": "safe"}]},
+        timeout_seconds=60,
+        origin={"chat_id": CHAT_ID, "message_id": "899", "sender_id": IGOR_ID},
+    )
+    assert queue.record_approval_header(REQUEST_ID, CHAT_ID, "900")
+    assert queue.record_approval_notification(REQUEST_ID, CHAT_ID, "902", "900")
+
+    host = NativeHost(queue)
+    result = host.handle({
+        "command": "approval_packet_for_event",
+        "chat_id": CHAT_ID,
+        "original_message_id": "899",
+        "message_id": "900",
+    })
+
+    assert result["ok"] is True
+    packet = result["packet"]
+    assert packet["request_id"] == REQUEST_ID
+    assert packet["mission_id"] == "mission-complete-packet"
+    assert packet["tool_name"] == "apply_patch"
+    assert packet["details"]["path"] == "sample.py"
+    assert packet["payload_hash"] == created["payload_hash"]
+    assert packet["origin"] == {"chat_id": CHAT_ID, "message_id": "899"}
+    assert packet["telegram"]["header_message_id"] == "900"
+    assert packet["telegram"]["final_prompt_message_id"] == "902"
+    assert packet["telegram"]["final_prompt_commands"] == [
+        f"/ilan_approve@IlanForChatBot {REQUEST_ID} {created['payload_hash']}",
+        f"/ilan_reject@IlanForChatBot {REQUEST_ID} {created['payload_hash']}",
+    ]
+
+    mismatch = host.handle({
+        "command": "approval_packet_for_event",
+        "chat_id": CHAT_ID,
+        "original_message_id": "899",
+        "message_id": "901",
+    })
+    assert mismatch == {"ok": False, "packet": None}
