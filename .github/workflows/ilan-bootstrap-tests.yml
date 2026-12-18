@@ -49,7 +49,7 @@ jobs:
             "ilan-bootstrap/windows/TelegramReplyWatcher/set_bot_token.ps1",
             "ilan-bootstrap/windows/run_telegram_approval_noop_test.ps1"
           )
-          if (Select-String -Path "ilan-bootstrap/windows/IlanStartup.psm1" -Pattern "\\bretun\\b" -Quiet) {
+          if (Select-String -Path "ilan-bootstrap/windows/IlanStartup.psm1" -Pattern "\bretun\b" -Quiet) {
             throw "Misspelled PowerShell return keyword found in IlanStartup.psm1"
           }
           foreach ($file in $files) {
@@ -71,7 +71,7 @@ jobs:
           $config = Get-IlanConfiguration
           if (-not $config.WslPythonExe -or -not $config.WslBootstrapPath) { throw "WSL runtime paths are missing" }
           if (-not (Select-String -Path "ilan-bootstrap/windows/IlanOrchestrator.ps1" -Pattern "ILAN_APPROVAL_DB" -Quiet)) { throw "Shared Igor approval database is not passed to WSL" }
-          if (-not (Select-String -Path 'ilan-bootstrap/windows/TelegramReplyWatcher/run_bridge.ps1' -Pattern '\\[string\\]\\$ProjectRoot' -Quiet)) { throw 'Watcher bridge ProjectRoot parameter is missing' }
+          if (-not (Select-String -Path 'ilan-bootstrap/windows/TelegramReplyWatcher/run_bridge.ps1' -Pattern '\[string\]\$ProjectRoot' -Quiet)) { throw 'Watcher bridge ProjectRoot parameter is missing' }
           Get-Content -Raw "ilan-bootstrap/windows/TelegramReplyWatcher/firefox-extension/manifest.json" | ConvertFrom-Json | Out-Null
           node --check "ilan-bootstrap/windows/TelegramReplyWatcher/firefox-extension/background.js"
           if ($LASTEXITCODE -ne 0) { throw "Watcher background.js syntax check failed" }
