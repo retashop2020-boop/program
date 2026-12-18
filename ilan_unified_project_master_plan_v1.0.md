@@ -6934,3 +6934,31 @@ PR شمارهٔ ۱۵ پس از پیاده‌سازی، تست خودکار، Rev
 - هنوز آزمون زندهٔ جدیدی انجام نشده است؛ هیچ پیام Telegram ارسال نشده، Firefox/Native Host/Bridge/Runtime/Worker از طرف این اصلاح راه‌اندازی نشده‌اند.
 - PR #18 همچنان باز و Draft است؛ `main` تغییر نکرده و merge انجام نشده است.
 - گام بعدی: Fast-forward شاخهٔ محلی WSL به head جدید PR و اجرای تست‌های هدفمند Python و Node.js؛ سپس بررسی خروجی واقعی و CI، پیش از هر آزمون زنده.
+
+
+### ۱۷.۸۳.۵۱. Fan-out هم‌زمان درخواست تأیید به ChatGPT و Firefox، ACK پس از پاسخ Assistant و حفظ رویداد اصلی ــ ۱۸ دسامبر ۲۰۲۶
+
+بررسی مسیر واقعی نشان داد دو نقص مستقل وجود دارد: بستهٔ تأیید ChatGPT تنها پس از پایان ارسال اعلان Telegram ساخته می‌شد، درحالی‌که Firefox درخواست را مستقیماً از جدول approval می‌دید؛ همچنین Content Script صرفاً با مشاهدهٔ پیام Trigger در نقش user، رسید تحویل می‌داد و Background رویداد را حذف می‌کرد، حتی اگر Assistant هنوز پاسخی نداده بود. در مسیر ورودی Telegram نیز TelegramEventWorker هر نتیجهٔ بازگشتی از agent.run() را ACK می‌کرد؛ بنابراین پایان مهلت Approval می‌توانست به حذف رویداد اصلی منجر شود.
+
+**قرارداد جدید و تغییرات پیاده‌سازی در شاخهٔ PR #18:**
+- ایجاد رکورد approval_requests و رویداد کامل ChatGPT در جدول events اکنون در یک تراکنش SQLite انجام می‌شود. در نتیجه، بستهٔ ChatGPT از همان لحظه‌ای که درخواست برای Firefox قابل مشاهده می‌شود، به‌صورت پایدار در صف مقصد ChatGPT نیز موجود است؛ ارسال Header، جزئیات و Prompt در Telegram مانع یا پیش‌شرط این تحویل نیست.
+- بستهٔ اولیه شامل mission، tool، آرگومان‌های دقیق، digest، expiry و مبدأ Igor است و وضعیت bindings_pending را برای شناسه‌های Telegram ثبت می‌کند. Header و final-prompt ID هنگام ارسال notifier تکمیل می‌شوند.
+- اگر ChatGPT پیش از ثبت final prompt تصمیم بگیرد، تصمیم در جدول مستقل chatgpt_approval_decisions ذخیره می‌شود؛ پس از ثبت Prompt، فقط در صورتی که درخواست همچنان pending و معتبر باشد، تصمیم به Telegram outbox منتقل می‌شود. تصمیم صریح Firefox یا Telegram که زودتر پذیرفته شود، تصمیم زودرس ChatGPT را لغو می‌کند.
+- Echo مربوط به Approval Header در Poller به‌عنوان Trigger دوم ثبت نمی‌شود؛ رویداد authoritative از همان تراکنش ایجاد درخواست وجود دارد و از Trigger تکراری جلوگیری می‌شود.
+- جدول approval_delivery_receipts رسیدهای مستقل برای مقصدهای extension و chatgpt نگه می‌دارد. Firefox پس از render شدن کارت رسید extension_displayed را ثبت می‌کند. ChatGPT فقط پس از مشاهدهٔ پاسخ کامل Assistant رسید assistant_response_observed می‌گیرد.
+- مشاهدهٔ پیام user به‌تنهایی دیگر ACK محسوب نمی‌شود. Content Script پس از ارسال Trigger منتظر پاسخ Assistant می‌ماند؛ اگر پاسخ نرسد، Background رویداد را ACK یا حذف نمی‌کند و پس از انقضای Lease، همان Trigger را بدون درج پیام user تکراری دوباره بررسی می‌کند. Lease صف Watcher به ۱۸۰ ثانیه افزایش یافته و انتظار پاسخ در Content Script محدود به ۱۲۰ ثانیه است.
+- بستهٔ Approval پس از expiry نیز برای ChatGPT قابل مشاهده می‌ماند، اما وضعیت expired همراه آن ارسال می‌شود و تصمیم/اجرا همچنان ممنوع است. Firefox درخواست‌های expired را به‌صورت read-only نگه می‌دارد و دکمهٔ Approve/Reject برای آن‌ها فعال نیست.
+- در مسیر ورودی Telegram، پایان مهلت Approval در context همان مأموریت علامت‌گذاری می‌شود. IlanMessageHandler پس از بازگشت AgentLoop در این وضعیت نتیجه را به Worker به‌عنوان رویداد قابل ACK تحویل نمی‌دهد؛ Worker آن را interrupted می‌کند و رکورد telegram_events را حفظ می‌کند تا بررسی و requeue صریح انجام شود. نبود پاسخ به معنی حذف یا اجرای عملیات نیست.
+
+**آزمون‌های رگرسیون افزوده/به‌روزشده:**
+- Fan-out اتمیک و تحویل بسته به ChatGPT پیش از تکمیل notifier؛ ثبت تصمیم ChatGPT قبل از binding نهایی و انتقال آن پس از ثبت Prompt؛ لغو تصمیم pending در صورت برنده‌شدن تصمیم صریح کاربر.
+- رسیدهای مستقل Firefox و ChatGPT و idempotency ثبت رسید؛ حفظ بسته و وضعیت expiry برای بررسی ChatGPT؛ جلوگیری از Trigger تکراری ناشی از Echo هدر Telegram.
+- Content Script: ACK فقط پس از پاسخ Assistant؛ عدم ACK در نبود پاسخ؛ retry بدون درج Trigger تکراری.
+- Telegram Worker: حفظ رویداد اصلی در وضعیت interrupted پس از انقضای Approval بدون تصمیم.
+- CI به‌روزرسانی شد تا هر دو مجموعهٔ تست Firefox Content Script و Background را اجرا کند.
+
+**مرز اعتبارسنجی و پذیرش:**
+- تغییرات روی شاخهٔ docs/approval-cycle-chatgpt-alignment و PR #18 اعمال شده‌اند؛ PR همچنان Draft و باز است و main تغییر نکرده است.
+- در زمان ثبت این بخش، اجرای تست محلی WSL و نتیجهٔ CI برای head نهایی هنوز تأیید نشده‌اند؛ تا مشاهدهٔ خروجی واقعی، هیچ نتیجهٔ سبز ادعا نمی‌شود.
+- هیچ Runtime، Worker عملیاتی، Tower intake، Firefox واقعی یا Poller زنده‌ای از طرف این تغییرات راه‌اندازی نشده و هیچ پیام Telegram ارسال نشده است.
+- آزمون زنده فقط پس از همگام‌سازی محلی، اجرای تست‌ها و تأیید صریح جداگانه انجام می‌شود.
