@@ -606,3 +606,32 @@ def test_extension_and_chatgpt_delivery_receipts_are_independent(tmp_path):
         ("extension", "extension_displayed"),
         ("chatgpt", "assistant_response_observed"),
     }
+
+
+
+def test_extension_decision_cancels_chatgpt_decision_waiting_for_telegram_binding(tmp_path):
+    queue = EventQueue(tmp_path / "shared.sqlite3")
+    created = queue.create_approval_request(
+        request_id=REQUEST_ID,
+        mission_id="mission-user-wins-before-binding",
+        tool_name="apply_patch",
+        details={"path": "sample.py"},
+        timeout_seconds=60,
+        origin={"chat_id": CHAT_ID, "message_id": "origin-user-wins"},
+    )
+    assert queue.enqueue_approval_request_event(REQUEST_ID)
+    assert queue.queue_chatgpt_approval_reply(
+        REQUEST_ID, created["payload_hash"], "approved"
+    )
+    assert queue.decide_approval(REQUEST_ID, created["payload_hash"], "rejected")
+    assert not queue.record_approval_notification(
+        REQUEST_ID, CHAT_ID, "prompt-too-late", "header-too-late"
+    )
+    assert queue.pending_telegram_outbox() == []
+    with queue._connect() as db:
+        decision = db.execute(
+            "SELECT status FROM chatgpt_approval_decisions WHERE request_id = ?",
+            (REQUEST_ID,),
+        ).fetchone()
+    assert decision["status"] == "cancelled"
+    assert queue.get_approval_request(REQUEST_ID)["status"] == "rejected"
