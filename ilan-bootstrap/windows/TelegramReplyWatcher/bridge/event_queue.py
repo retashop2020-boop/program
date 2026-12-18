@@ -927,14 +927,6 @@ class EventQueue:
                             """,
                             (now, item["request_id"]),
                         )
-                        db.execute(
-                            """
-                            UPDATE chatgpt_approval_decisions
-                            SET status = 'cancelled', processed_at = ?
-                            WHERE request_id = ? AND status = 'pending'
-                            """,
-                            (now, item["request_id"]),
-                        )
                 elif request is not None and request["status"] == "pending" and request["expires_at"] <= now:
                     db.execute(
                         "UPDATE approval_requests SET status = 'expired' WHERE request_id = ? AND status = 'pending'",
@@ -1163,6 +1155,14 @@ class EventQueue:
                     (request_id,),
                 )
                 status = "expired"
+                db.execute(
+                    """
+                    UPDATE chatgpt_approval_decisions
+                    SET status = 'expired', processed_at = ?
+                    WHERE request_id = ? AND status = 'pending'
+                    """,
+                    (time.time(), request_id),
+                )
             return {
                 "request_id": row["request_id"],
                 "mission_id": row["mission_id"],
