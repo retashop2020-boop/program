@@ -271,7 +271,6 @@ class EventQueue:
             for event in events:
                 chat_id = str(event["chat_id"])
                 message_id = str(event["message_id"])
-                original_message_id = str(event.get("original_message_id") or "")
                 # Approval headers already have an authoritative packet event
                 # created atomically with the approval request. Never enqueue a
                 # second trigger from the later Telegram echo.
@@ -1238,6 +1237,7 @@ class EventQueue:
 
     def expire_approval_request(self, request_id: str) -> bool:
         with self._connect() as db:
+            now = time.time()
             cursor = db.execute(
                 """
                 UPDATE approval_requests SET status = 'expired'
@@ -1245,6 +1245,15 @@ class EventQueue:
                 """,
                 (request_id,),
             )
+            if cursor.rowcount == 1:
+                db.execute(
+                    """
+                    UPDATE chatgpt_approval_decisions
+                    SET status = 'expired', processed_at = ?
+                    WHERE request_id = ? AND status = 'pending'
+                    """,
+                    (now, request_id),
+                )
             return cursor.rowcount == 1
 
     def pending_count(self) -> int:
