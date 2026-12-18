@@ -48,7 +48,9 @@ class FakePoller:
             "original_message_id": "699",
             "approval_candidate": True,
         }
-        assert self.queue.ack(queued["id"], queued["lease_token"])
+        # This fake poller inspects the packet but does not deliver it to ChatGPT.
+        # Leave the event leased; only the browser content script can issue a
+        # chat_message_observed receipt.
         request = self.queue.pending_approvals()[0]
         type(self).packet = self.queue.get_approval_packet_for_event(
             CHAT_ID, "699", "header-699"
