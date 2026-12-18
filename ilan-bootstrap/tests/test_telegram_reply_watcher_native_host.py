@@ -27,6 +27,8 @@ def test_native_host_leases_and_acknowledges_queue_event(tmp_path):
         "command": "ack",
         "id": leased["id"],
         "lease_token": leased["lease_token"],
+        "outcome": "chat_message_observed",
+        "detail": "unit-test receipt",
     }) == {"ok": True}
     assert queue.pending_count() == 0
 
