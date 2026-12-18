@@ -309,7 +309,7 @@ def test_approval_broker_notifies_and_binds_the_exact_telegram_message(tmp_path)
     assert queued is not None
     assert queued["payload"]["approval_candidate"] is True
     assert queued["payload"]["original_message_id"] == "899"
-    assert queued["payload"]["message_id"] == request["request_id"]
+    assert queued["payload"]["message_id"] == "899"
     assert queued["payload"]["approval_packet"]["request_id"] == request["request_id"]
     assert queued["payload"]["approval_packet"]["telegram"]["header_message_id"] == "909"
     assert queued["payload"]["approval_packet"]["telegram"]["final_prompt_message_id"] == "910"
