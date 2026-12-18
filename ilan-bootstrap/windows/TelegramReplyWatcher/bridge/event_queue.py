@@ -272,17 +272,10 @@ class EventQueue:
                 chat_id = str(event["chat_id"])
                 message_id = str(event["message_id"])
                 original_message_id = str(event.get("original_message_id") or "")
-                approval_header = db.execute(
-                    """
-                    SELECT 1 FROM approval_requests
-                    WHERE notification_chat_id = ?
-                      AND notification_header_message_id = ?
-                      AND origin_message_id = ?
-                    LIMIT 1
-                    """,
-                    (chat_id, message_id, original_message_id),
-                ).fetchone()
-                if approval_header is not None:
+                # Approval headers already have an authoritative packet event
+                # created atomically with the approval request. Never enqueue a
+                # second trigger from the later Telegram echo.
+                if event.get("approval_candidate") is True:
                     continue
                 db.execute(
                     """
@@ -337,7 +330,7 @@ class EventQueue:
             )
             return cursor.rowcount == 1
 
-    def lease_next(self, lease_seconds: int = 60):
+    def lease_next(self, lease_seconds: int = 180):
         db = self._connect()
         try:
             db.execute("BEGIN IMMEDIATE")
@@ -925,6 +918,14 @@ class EventQueue:
                             WHERE outbox_key LIKE ? AND status = 'pending'
                             """,
                             (f"chatgpt-approval:{item['request_id']}:%",),
+                        )
+                        db.execute(
+                            """
+                            UPDATE chatgpt_approval_decisions
+                            SET status = 'cancelled', processed_at = ?
+                            WHERE request_id = ? AND status = 'pending'
+                            """,
+                            (now, item["request_id"]),
                         )
                         db.execute(
                             """
