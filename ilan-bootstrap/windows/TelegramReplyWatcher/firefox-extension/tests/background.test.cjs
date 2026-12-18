@@ -218,7 +218,11 @@ test("Background dispatches the complete packet only after exact origin and head
   });
   await harness.context.__test.pollOnce();
   assert.equal(harness.deliveryCalls, 1);
-  assert.deepEqual(harness.deliveredPayloads[0].approval_packet, {\n    ...packet,\n    request_status: "pending",\n    expires_at: 9999999999\n  });
+  assert.deepEqual(harness.deliveredPayloads[0].approval_packet, {
+    ...packet,
+    request_status: "pending",
+    expires_at: 9999999999
+  });
   assert.equal(harness.acknowledgements[0].outcome, "assistant_response_observed");
 });
 
@@ -243,7 +247,11 @@ test("Background delivers an atomically queued approval packet without waiting f
   });
   await harness.context.__test.pollOnce();
   assert.equal(harness.deliveryCalls, 1);
-  assert.deepEqual(harness.deliveredPayloads[0].approval_packet, {\n    ...packet,\n    request_status: "pending",\n    expires_at: 9999999999\n  });
+  assert.deepEqual(harness.deliveredPayloads[0].approval_packet, {
+    ...packet,
+    request_status: "pending",
+    expires_at: 9999999999
+  });
   assert.equal(harness.nativeRequests.some(request =>
     request.command === "approval_packet_for_event"
   ), false);
