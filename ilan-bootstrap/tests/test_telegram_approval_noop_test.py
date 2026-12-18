@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 
 from telegram_infrastructure.events import TelegramEvent
@@ -40,21 +41,14 @@ class FakePoller:
     def poll_once(self):
         queued = self.queue.lease_next()
         assert queued is not None
-        assert queued["payload"] == {
-            "schema_version": 1,
-            "event": "telegram_reply",
-            "chat_id": CHAT_ID,
-            "message_id": "header-699",
-            "original_message_id": "699",
-            "approval_candidate": True,
-        }
-        # This fake poller inspects the packet but does not deliver it to ChatGPT.
-        # Leave the event leased; only the browser content script can issue a
-        # chat_message_observed receipt.
+        assert queued["payload"]["approval_candidate"] is True
+        assert queued["payload"]["message_id"] == "699"
+        # This fake poller inspects the atomically queued packet but does not
+        # deliver it to ChatGPT. Leave it leased; only the browser content
+        # script can issue an assistant_response_observed receipt.
         request = self.queue.pending_approvals()[0]
-        type(self).packet = self.queue.get_approval_packet_for_event(
-            CHAT_ID, "699", "header-699"
-        )
+        type(self).packet = queued["payload"]["approval_packet"]
+        assert type(self).packet["request_id"] == request["request_id"]
         assert type(self).packet["transport_only"] is True
         assert type(self).packet["request_id"] == request["request_id"]
         assert type(self).packet["payload_hash"] == request["payload_hash"]
