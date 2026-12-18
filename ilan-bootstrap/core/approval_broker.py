@@ -72,7 +72,10 @@ class ApprovalBroker:
                 raise RuntimeError('Approval request disappeared')
             if request['status'] == 'approved':
                 return True
-            if request['status'] in {'rejected', 'expired'}:
+            if request['status'] == 'expired':
+                mark_approval_wait_expired()
+                return False
+            if request['status'] == 'rejected':
                 return False
             if time.monotonic() >= deadline:
                 self.queue.expire_approval_request(request_id)
