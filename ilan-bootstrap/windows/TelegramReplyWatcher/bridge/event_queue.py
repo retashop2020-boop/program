@@ -43,6 +43,14 @@ class EventQueue:
                 ON events(status, lease_until, id)
             """)
             db.execute("""
+                CREATE TABLE IF NOT EXISTS delivery_receipts (
+                    event_key TEXT PRIMARY KEY,
+                    outcome TEXT NOT NULL,
+                    detail TEXT,
+                    created_at REAL NOT NULL
+                )
+            """)
+            db.execute("""
                 CREATE TABLE IF NOT EXISTS watcher_state (
                     key TEXT PRIMARY KEY,
                     value TEXT NOT NULL
@@ -329,16 +337,43 @@ class EventQueue:
         finally:
             db.close()
 
-    def ack(self, event_id: int, lease_token: str) -> bool:
-        with self._connect() as db:
-            cursor = db.execute(
+    def ack(
+        self, event_id: int, lease_token: str,
+        outcome: str = "delivered", detail: str | None = None,
+    ) -> bool:
+        if outcome not in {"chat_message_observed", "packet_unavailable"}:
+            return False
+        db = self._connect()
+        try:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute(
                 """
-                DELETE FROM events
+                SELECT event_key FROM events
                 WHERE id = ? AND status = 'leased' AND lease_token = ?
                 """,
                 (event_id, lease_token),
+            ).fetchone()
+            if row is None:
+                db.commit()
+                return False
+            db.execute(
+                """
+                INSERT INTO delivery_receipts(event_key, outcome, detail, created_at)
+                VALUES (?, ?, ?, ?)
+                """,
+                (row["event_key"], outcome, str(detail or "")[:500], time.time()),
             )
-            return cursor.rowcount == 1
+            db.execute(
+                "DELETE FROM events WHERE id = ? AND status = 'leased' AND lease_token = ?",
+                (event_id, lease_token),
+            )
+            db.commit()
+            return True
+        except Exception:
+            db.rollback()
+            raise
+        finally:
+            db.close()
 
     def nack(self, event_id: int, lease_token: str) -> bool:
         with self._connect() as db:
