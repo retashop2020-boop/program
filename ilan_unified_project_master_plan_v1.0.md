@@ -6766,3 +6766,20 @@ PR شمارهٔ ۱۵ پس از پیاده‌سازی، تست خودکار، Rev
 - برای Commit اصلاحی هنوز Workflow Run قابل مشاهده‌ای از GitHub Actions برنگشته است؛ بنابراین CI موفق اعلام نمی‌شود.
 - اجرای محلی نیز هنوز انجام نشده و به Sync کاربر در WSL و اجرای تست هدفمند نیاز دارد.
 - هیچ Firefox واقعی، Telegram، Native Host نصب‌شده، Runtime یا Worker اجرا نشده؛ PR #18 همچنان Draft است و main دست‌نخورده می‌ماند.
+
+### ۱۷.۸۳.۴۳. تأیید محلی و CI تست‌های Native Messaging Host ــ ۱۸ دسامبر ۲۰۲۶
+
+پس از Sync شاخه به WSL، مجموعهٔ هدفمند تست Native Host اجرا شد و همهٔ تست‌ها موفق بودند.
+
+**شواهد اعتبارسنجی:**
+- اجرای محلی: `.venv/bin/python -m pytest -q tests/test_telegram_reply_watcher_native_host.py` از مسیر `/home/zardakh/ilan-lab/ilan-bootstrap`.
+- نتیجهٔ محلی: **۹ passed in 0.76s**.
+- GitHub Actions برای Commit اصلاح import یعنی `112fbe6f9fedc19a0ba344f8fdfa8e7a4cf9ae52`: Workflow Run #715، شناسهٔ `50340109200`، وضعیت `completed` و نتیجهٔ `success`.
+- این نتیجه پس از اصلاح import تابع `serve` ثبت شده و سه تست افزوده‌شدهٔ ACK/Lease، فریم‌های oversized/truncated و serve framed ping را نیز در مجموعهٔ هدفمند محلی پوشش می‌دهد.
+
+**مرز پذیرش:**
+- Native Host و EventQueue در سطح تست مستقل پایتون و CI تأیید شده‌اند؛ این به‌معنای آزمون Firefox واقعی، Telegram واقعی، Native Host نصب‌شده یا پاسخ Assistant نیست.
+- Runtime، Worker و Tower intake فعال نشده‌اند و هیچ پیام بیرونی ارسال نشده است.
+- PR #18 همچنان باز و Draft است؛ Merge و تغییر main انجام نشده است.
+
+**گام بعدی پیشنهادی:** ساخت harness مستقل برای Background JavaScript با mock کردن Native Port، storage و tabs؛ تمرکز بر ACK فقط پس از receipt معتبر، نگه‌داشتن Lease در نبود receipt و رد منبع/tab نامعتبر.
