@@ -467,6 +467,8 @@ class EventQueue:
         if len(rows) != 1:
             return None
         row = rows[0]
+        if not row["notification_message_id"]:
+            return {"status": "pending"}
         details = json.loads(row["details"])
         bound_payload = json.dumps(
             {
