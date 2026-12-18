@@ -1,6 +1,7 @@
 const COMPOSER = '[data-chatgpt-composer]';
 const EDITOR = '[contenteditable="true"]';
 const SEND_BUTTON = 'button[aria-label="Send"]';
+const GENERATION_WAIT_TIMEOUT_MS = 20000;
 let awaitingApprovalDecision = false;
 let assistantMessageBaseline = 0;
 
@@ -62,8 +63,9 @@ function makeTrigger(payload) {
   return fields.join("\n");
 }
 
-async function waitForGenerationComplete() {
-  while (true) {
+async function waitForGenerationComplete(timeoutMs = GENERATION_WAIT_TIMEOUT_MS) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
     const target = getVisibleComposer();
     if (target) {
       const voiceButton = [...target.composer.querySelectorAll("button")].find(button =>
@@ -76,6 +78,7 @@ async function waitForGenerationComplete() {
     }
     await new Promise(resolve => setTimeout(resolve, 1000));
   }
+  return null;
 }
 
 function hasObservedUserMessage(text) {
@@ -99,6 +102,7 @@ async function insertAndSend(text, trackApprovalDecision = true) {
     return { sent: true, receipt: "chat_message_observed", duplicatePrevented: true };
   }
   const target = await waitForGenerationComplete();
+  if (!target) return { sent: false, reason: "generation-wait-timeout" };
   assistantMessageBaseline = document.querySelectorAll('[data-message-author-role="assistant"]').length;
   awaitingApprovalDecision = trackApprovalDecision;
 
