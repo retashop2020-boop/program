@@ -131,6 +131,9 @@ def test_extension_only_relays_a_strict_completed_chatgpt_approval_marker():
     assert 'type: "queue-chatgpt-approval-decision"' in source
     assert 'sender.url.startsWith(CHATGPT_ORIGIN)' in background
     assert 'command: "queue_chatgpt_approval_decision"' in background
+    assert 'command: "record_approval_delivery_receipt"' in background
+    assert 'outcome: "assistant_response_observed"' in background
+    assert 'type: "record-extension-display"' in background
 
 
 def test_native_host_rejects_ack_without_allowed_outcome_or_valid_lease(tmp_path):
