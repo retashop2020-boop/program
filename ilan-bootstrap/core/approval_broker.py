@@ -45,7 +45,8 @@ class ApprovalBroker:
                     "origin_message_id": created.get("origin_message_id"),
                 })
                 if not self.queue.record_approval_notification(
-                    request_id, notice["chat_id"], notice["message_id"]
+                    request_id, notice["chat_id"], notice["message_id"],
+                    notice.get("header_message_id"),
                 ):
                     raise RuntimeError("Approval notification could not be bound to the pending request")
             except Exception as exc:
