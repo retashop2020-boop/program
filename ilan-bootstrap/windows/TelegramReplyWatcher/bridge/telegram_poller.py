@@ -5,6 +5,7 @@ import logging
 import os
 import time
 from pathlib import Path
+from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
@@ -54,6 +55,21 @@ class TelegramReplyPoller:
         self.target_bot_id = int(target_bot_id)
         self.poll_timeout = poll_timeout
 
+    def _log_api_error(self, operation: str, exc: Exception) -> None:
+        if isinstance(exc, HTTPError):
+            LOG.error(
+                "Telegram %s HTTP error (status=%s, reason=%s); retrying",
+                operation, exc.code, str(exc.reason)[:160],
+            )
+        elif isinstance(exc, URLError):
+            reason = str(exc.reason).replace(self.token, "[redacted]")[:160]
+            LOG.error(
+                "Telegram %s network error (%s: %s); retrying",
+                operation, type(exc.reason).__name__, reason,
+            )
+        else:
+            LOG.error("Telegram %s failed (%s); retrying", operation, type(exc).__name__)
+
     def _get_updates(self, offset: int) -> list[dict]:
         query = urlencode({
             "offset": offset,
@@ -99,7 +115,7 @@ class TelegramReplyPoller:
                 if self.queue.mark_telegram_outbox_sent(item["outbox_key"], message_id):
                     sent += 1
             except Exception as exc:
-                LOG.error("Telegram approval reply delivery failed (%s)", type(exc).__name__)
+                self._log_api_error("approval reply delivery", exc)
         return sent
 
     def process_updates(self, updates: list[dict]) -> int:
@@ -123,6 +139,7 @@ class TelegramReplyPoller:
                 "message_id": str(message["message_id"]),
                 "original_message_id": str(parent["message_id"]),
                 "sender_id": str(sender["id"]) if sender.get("id") else None,
+                "approval_candidate": "ILAN APPROVAL REQUEST" in str(message.get("text") or ""),
             })
 
         return self.queue.commit_poll_batch(updates, events)
@@ -137,7 +154,7 @@ class TelegramReplyPoller:
                 self.poll_once()
                 self.flush_outbox()
             except Exception as exc:
-                LOG.error("Telegram polling failed (%s); retrying", type(exc).__name__)
+                self._log_api_error("polling", exc)
                 time.sleep(retry_delay)
 
 
