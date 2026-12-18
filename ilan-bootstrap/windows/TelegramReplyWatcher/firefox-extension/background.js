@@ -113,6 +113,7 @@ async function activeChatTab() {
 }
 
 async function pollOnce() {
+  let deliveryStage = "preflight";
   pollTimer = null;
   if (!nativePort) {
     connectNative();
@@ -138,6 +139,7 @@ async function pollOnce() {
       return;
     }
 
+    deliveryStage = "lease";
     const result = await sendNative({ command: "lease_next" });
     if (!result.ok || !result.event) {
       lastDelivery = "idle";
@@ -148,6 +150,7 @@ async function pollOnce() {
 
     let deliveryPayload = result.event.payload;
     if (deliveryPayload.approval_candidate === true && !deliveryPayload.approval_packet) {
+      deliveryStage = "approval-packet-lookup";
       const packetResult = await sendNative({
         command: "approval_packet_for_event",
         chat_id: deliveryPayload.chat_id,
@@ -179,6 +182,7 @@ async function pollOnce() {
     // Refresh their status from the Native Host before exposing them to ChatGPT.
     if (deliveryPayload.approval_candidate === true) {
       const packet = deliveryPayload.approval_packet;
+      deliveryStage = "approval-status-lookup";
       const statusResult = packet?.request_id
         ? await sendNative({
           command: "approval_request_status",
@@ -229,12 +233,14 @@ async function pollOnce() {
       return;
     }
 
+    deliveryStage = "content-script-dispatch";
     const response = await browser.tabs.sendMessage(tab.id, {
       type: "deliver-trigger",
       payload: deliveryPayload
     });
     if (response && response.sent === true
       && response.receipt === "assistant_response_observed") {
+      deliveryStage = "queue-ack";
       const ackResult = await sendNative({
         command: "ack",
         id: result.event.id,
@@ -257,7 +263,7 @@ async function pollOnce() {
     }
     publishStatus();
   } catch (_) {
-    lastDelivery = "delivery-error";
+    lastDelivery = `delivery-error:${deliveryStage}`;
     publishStatus();
   } finally {
     busy = false;
