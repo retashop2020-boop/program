@@ -6755,3 +6755,14 @@ PR شمارهٔ ۱۵ پس از پیاده‌سازی، تست خودکار، Rev
 - سپس ساخت harness مستقل JavaScript برای Background با mockهای browser.runtime.connectNative، Native Port، storage و tabs؛ پوشش مسیر موفق ACK، عدم ACK در صورت نبود رسید، حفظ Lease برای retry، و رد tab/منبع نامعتبر.
 - تست‌ها نباید Firefox واقعی، Telegram، Native Host نصب‌شده، Runtime یا Worker را راه‌اندازی کنند؛ همهٔ وابستگی‌ها در حافظه شبیه‌سازی می‌شوند.
 - PR #18 باز و Draft می‌ماند؛ هیچ Merge یا تغییری در main مجاز یا انجام نشده است.
+
+### ۱۷.۸۳.۴۲. اصلاح import تست Native Host و آماده‌سازی اجرای محلی ــ ۱۸ دسامبر ۲۰۲۶
+
+بازبینی مستقیم فایل native_host.py نشان داد تابع serve(input_stream, output_stream, queue) وجود دارد و پیام EOF ناقص با EOFError("Incomplete native messaging frame") گزارش می‌شود؛ اما تست تازهٔ serve() در Commit قبلی، نام serve را import نکرده بود. این نقص پیش از اجرای محلی شناسایی و اصلاح شد.
+
+- import تابع serve به فایل ilan-bootstrap/tests/test_telegram_reply_watcher_native_host.py اضافه شد.
+- Commit اصلاحی: 112fbe6f9fedc19a0ba344f8fdfa8e7a4cf9ae52.
+- بررسی منبع، تطابق امضای serve و متن خطای فریم ناقص با assertion تست را تأیید کرد.
+- برای Commit اصلاحی هنوز Workflow Run قابل مشاهده‌ای از GitHub Actions برنگشته است؛ بنابراین CI موفق اعلام نمی‌شود.
+- اجرای محلی نیز هنوز انجام نشده و به Sync کاربر در WSL و اجرای تست هدفمند نیاز دارد.
+- هیچ Firefox واقعی، Telegram، Native Host نصب‌شده، Runtime یا Worker اجرا نشده؛ PR #18 همچنان Draft است و main دست‌نخورده می‌ماند.
