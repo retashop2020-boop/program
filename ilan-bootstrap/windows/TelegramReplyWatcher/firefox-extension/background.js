@@ -156,11 +156,11 @@ async function pollOnce() {
       });
       if (!packetResult.ok || !packetResult.packet) {
         await sendNative({
-          command: "nack",
+          command: "ack",
           id: result.event.id,
           lease_token: result.event.lease_token
         });
-        lastDelivery = "approval-packet-waiting";
+        lastDelivery = "approval-packet-unavailable";
         publishStatus();
         return;
       }
@@ -215,10 +215,7 @@ async function pollOnce() {
     publishStatus();
   } finally {
     busy = false;
-    schedulePoll(
-      lastDelivery === "delivery-error" ? 3000
-        : lastDelivery === "approval-packet-waiting" ? 1500 : 800
-    );
+    schedulePoll(lastDelivery === "delivery-error" ? 3000 : 800);
   }
 }
 
