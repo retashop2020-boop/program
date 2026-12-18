@@ -8,7 +8,10 @@ This is the Windows/Firefox side channel for Tower reply events and explicit Igo
 - SQLite commits matching events and Telegram's next update offset atomically, deduplicates by chat/message ID, and leases events until the extension confirms delivery.
 - The Native Messaging Host exposes the durable queue to the Firefox extension.
 - The extension sends the compact `[ILAN_TELEGRAM_REPLY_EVENT v1]` marker to the active ChatGPT conversation. It does not send Telegram messages on Ilan's behalf.
-- The watcher captures any group message that is a reply to the configured Igor bot message, including an Ilan Bot approval notice. It stores only chat/message IDs and sender ID; ChatGPT must use its authorized Telegram-reading integration to inspect the actual message before deciding.
+- The watcher captures any group message that is a reply to the configured Igor bot message, including an Ilan Bot approval header. The generic event queue stores only chat/message IDs, sender ID, and an approval-candidate flag; it never stores Telegram message text.
+- For an approval candidate, the Native Host resolves the complete packet from the shared SQLite approval record using the exact group ID, Igor origin message ID, and Ilan header message ID. The packet includes mission, tool, exact details/arguments, SHA-256 digest, expiry, origin binding, header message ID, final prompt message ID, and the explicit command shapes.
+- The notifier binds the header message ID immediately after sending it, then binds the final prompt ID after all detail chunks and the final prompt are sent. The extension waits for the complete packet; incomplete packets are retried, while unmatched candidates are acknowledged without being delivered as approvals.
+- The Native Host recomputes the canonical payload digest before returning the packet. Generic Telegram replies remain metadata-only and cannot produce an approval-decision marker. ChatGPT receives the complete packet in one trigger and can cross-check the bound Telegram header/final-prompt IDs with its authorized Telegram reader.
 
 ## Igor approval path
 
@@ -39,6 +42,16 @@ For a new installation:
 5. Open **Igor approvals** whenever the extension badge indicates a pending request.
 
 For an existing working installation, rerun `install_native_host.ps1` to refresh the copied Native Host code. If `-PythonPath` is omitted, the installer reuses the interpreter recorded in the existing config. This refreshes the host script, config, manifest, and registry entry but does not touch the DPAPI bot-token file or SQLite database. Do not delete or recreate either local data file. Reload the existing temporary Firefox add-on from the same `firefox-extension/manifest.json` path so the updated popup and background scripts are loaded; do not create a second profile or new extension identity.
+
+
+
+## Complete approval packet delivery and Poller diagnostics
+
+- The approval packet is fetched only through the existing Native Messaging Host path; no parallel extension transport or separate message-body queue is introduced.
+- A packet is returned only when the pending request matches the exact origin chat/message, the Ilan header message ID, the final prompt message ID, and the recomputed SHA-256 digest. The packet is request data, never authorization.
+- If the header arrives before the notifier has finished posting the details and final prompt, the event remains retryable until the final prompt is bound. If notification fails, the incomplete header binding is cleared so it cannot become an approval packet.
+- Poller logs distinguish HTTP status failures from network URLError failures and include a short sanitized reason. The bot token and request URL are not logged.
+- After syncing this branch, refresh the installed Native Host and reload the existing temporary Firefox add-on before the controlled acceptance test. Preserve the existing DPAPI token and SQLite database.
 
 ## Limits and verification
 
