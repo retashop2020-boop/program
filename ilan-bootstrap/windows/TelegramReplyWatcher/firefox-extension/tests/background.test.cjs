@@ -40,6 +40,9 @@ function createHarness(options = {}) {
         } : { ok: false });
       }
       if (message.command === "ack" && options.ackResponse) response = options.ackResponse;
+      if (message.command === "ack_approval_not_pending") {
+        response = options.terminalAckResponse || { ok: true };
+      }
       if (message.command === "lease_next") {
         response = { ok: true, event };
         if (options.afterLease) options.afterLease({ setEnabled: value => { enabled = value; } });
@@ -47,7 +50,9 @@ function createHarness(options = {}) {
       if (message.command === "approval_packet_for_event") {
         response = options.packetResponse || { ok: true, pending: false, packet: { request_id: "a".repeat(32) } };
       }
-      if (message.command === "ack" || message.command === "nack") acknowledgements.push(message);
+      if (["ack", "nack", "ack_approval_not_pending"].includes(message.command)) {
+        acknowledgements.push(message);
+      }
       queueMicrotask(() => [...portListeners].forEach(listener => listener(response)));
     }
   };
@@ -289,10 +294,16 @@ test("Background refreshes a stale embedded approval packet to its live expired 
     }
   });
   await harness.context.__test.pollOnce();
-  assert.equal(harness.deliveryCalls, 1);
-  assert.equal(harness.deliveredPayloads[0].approval_packet.request_status, "expired");
-  assert.equal(harness.deliveredPayloads[0].approval_packet.expires_at, 1797623979.2020245);
-  assert.equal(harness.acknowledgements[0].outcome, "assistant_response_observed");
+  assert.equal(harness.deliveryCalls, 0);
+  assert.equal(harness.deliveredPayloads.length, 0);
+  assert.equal(harness.acknowledgements.length, 1);
+  assert.equal(harness.acknowledgements[0].command, "ack_approval_not_pending");
+  assert.equal(harness.acknowledgements[0].request_id, packet.request_id);
+  assert.equal(harness.acknowledgements[0].payload_hash, packet.payload_hash);
+  assert.equal(
+    harness.statusUpdates.at(-1).lastDelivery,
+    "approval-not-pending-not-dispatched"
+  );
 });
 
 test("Background keeps an approval event leased when its live status cannot be verified", async () => {
