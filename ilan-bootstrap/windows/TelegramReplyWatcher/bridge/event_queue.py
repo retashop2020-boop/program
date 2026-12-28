@@ -459,6 +459,88 @@ class EventQueue:
         finally:
             db.close()
 
+    def ack_approval_not_pending(
+        self, event_id: int, lease_token: str,
+        request_id: str, payload_hash: str, detail: str | None = None,
+    ) -> bool:
+        """Retire an approval event only after proving its request is no longer actionable."""
+        db = self._connect()
+        try:
+            db.execute("BEGIN IMMEDIATE")
+            event = db.execute(
+                """
+                SELECT event_key, payload FROM events
+                WHERE id = ? AND status = 'leased' AND lease_token = ?
+                """,
+                (event_id, lease_token),
+            ).fetchone()
+            if event is None:
+                db.commit()
+                return False
+            payload = json.loads(event["payload"])
+            packet = payload.get("approval_packet")
+            if (
+                not isinstance(packet, dict)
+                or packet.get("request_id") != request_id
+                or packet.get("payload_hash") != payload_hash
+            ):
+                db.commit()
+                return False
+            request = db.execute(
+                """
+                SELECT payload_hash, status, expires_at
+                FROM approval_requests WHERE request_id = ?
+                """,
+                (request_id,),
+            ).fetchone()
+            if request is None or request["payload_hash"] != payload_hash:
+                db.commit()
+                return False
+            now = time.time()
+            status = request["status"]
+            if status == "pending" and request["expires_at"] <= now:
+                db.execute(
+                    """
+                    UPDATE approval_requests SET status = 'expired'
+                    WHERE request_id = ? AND status = 'pending' AND expires_at <= ?
+                    """,
+                    (request_id, now),
+                )
+                db.execute(
+                    """
+                    UPDATE chatgpt_approval_decisions
+                    SET status = 'expired', processed_at = ?
+                    WHERE request_id = ? AND status = 'pending'
+                    """,
+                    (now, request_id),
+                )
+                status = "expired"
+            if status == "pending":
+                db.commit()
+                return False
+            db.execute(
+                """
+                INSERT INTO delivery_receipts(event_key, outcome, detail, created_at)
+                VALUES (?, 'approval_not_pending_not_dispatched', ?, ?)
+                """,
+                (
+                    event["event_key"],
+                    str(detail or f"Approval request status: {status}")[:500],
+                    now,
+                ),
+            )
+            db.execute(
+                "DELETE FROM events WHERE id = ? AND status = 'leased' AND lease_token = ?",
+                (event_id, lease_token),
+            )
+            db.commit()
+            return True
+        except Exception:
+            db.rollback()
+            raise
+        finally:
+            db.close()
+
     def nack(self, event_id: int, lease_token: str) -> bool:
         with self._connect() as db:
             cursor = db.execute(
