@@ -198,6 +198,23 @@ async function pollOnce() {
         publishStatus();
         return;
       }
+      if (currentRequest.status !== "pending"
+        || Number(currentRequest.expires_at) <= Date.now() / 1000) {
+        deliveryStage = "approval-terminal-ack";
+        const retired = await sendNative({
+          command: "ack_approval_not_pending",
+          id: result.event.id,
+          lease_token: result.event.lease_token,
+          request_id: packet.request_id,
+          payload_hash: packet.payload_hash,
+          detail: `Approval request is ${currentRequest.status}; not dispatched to ChatGPT`
+        });
+        lastDelivery = retired && retired.ok === true
+          ? "approval-not-pending-not-dispatched"
+          : "approval-terminal-ack-rejected";
+        publishStatus();
+        return;
+      }
       deliveryPayload = {
         ...deliveryPayload,
         approval_packet: {
@@ -272,7 +289,8 @@ async function pollOnce() {
         : lastDelivery === "approval-packet-waiting" ? 1500
           : lastDelivery === "approval-packet-unavailable"
           || lastDelivery === "assistant-response-pending"
-          || lastDelivery === "ack-rejected" ? 61000 : 800
+          || lastDelivery === "ack-rejected"
+          || lastDelivery === "approval-terminal-ack-rejected" ? 61000 : 800
     );
   }
 }
