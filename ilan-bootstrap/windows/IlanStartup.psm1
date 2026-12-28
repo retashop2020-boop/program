@@ -38,11 +38,11 @@ function Initialize-IlanTokenEnvironment {
 
         $entries = @()
         if ($env:WSLENV) {
-            $entries = @($env:WSLENV -split ';')
+            $entries = @($env:WSLENV -split ':')
         }
 
         if ($entries -notcontains 'ILAN_RELAY_TOKEN/u') {
-            $env:WSLENV = (@($entries | Where-Object { $_ }) + 'ILAN_RELAY_TOKEN/u') -join ';'
+            $env:WSLENV = (@($entries | Where-Object { $_ }) + 'ILAN_RELAY_TOKEN/u') -join ':'
         }
 
         return $true
@@ -71,10 +71,10 @@ function Initialize-IlanTelegramTokenEnvironment {
     $env:ILAN_TELEGRAM_BOT_TOKEN = $token
     $entries = @()
     if ($env:WSLENV) {
-        $entries = @($env:WSLENV -split ';')
+        $entries = @($env:WSLENV -split ':')
     }
     if ($entries -notcontains 'ILAN_TELEGRAM_BOT_TOKEN/u') {
-        $env:WSLENV = (@($entries | Where-Object { $_ }) + 'ILAN_TELEGRAM_BOT_TOKEN/u') -join ';'
+        $env:WSLENV = (@($entries | Where-Object { $_ }) + 'ILAN_TELEGRAM_BOT_TOKEN/u') -join ':'
     }
 
     return $true
