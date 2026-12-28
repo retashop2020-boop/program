@@ -228,6 +228,18 @@ class NativeHost:
         if command == "lease_next":
             event = self.queue.lease_next()
             return {"ok": True, "event": event}
+        if command == "ack_approval_not_pending":
+            try:
+                event_id = int(request["id"])
+                lease_token = str(request["lease_token"])
+                request_id = str(request["request_id"])
+                payload_hash = str(request["payload_hash"])
+                detail = str(request.get("detail", ""))[:500]
+            except (KeyError, TypeError, ValueError):
+                return {"ok": False, "error": "invalid non-pending approval acknowledgement"}
+            return {"ok": self.queue.ack_approval_not_pending(
+                event_id, lease_token, request_id, payload_hash, detail=detail
+            )}
         if command in {"ack", "nack"}:
             try:
                 event_id = int(request["id"])
