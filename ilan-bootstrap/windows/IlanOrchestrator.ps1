@@ -51,44 +51,7 @@ try {
     $wslEnvEntries = @()
     if ($env:WSLENV) {
         $wslEnvEntries = @($env:WSLENV -split ':' | Where-Object {
-            $_ -and $_ -notmatch '^ILAN_APPROVAL_DB(/.*)?    $stage = "Ilan runtime"
-    $mainPath = "$($config.WslBootstrapPath.TrimEnd('/'))/main.py"
-    Write-Host "Starting Ilan in WSL..."
-    & wsl.exe -d $config.WslDistribution --exec $config.WslPythonExe $mainPath
-    $exitCode = $LASTEXITCODE
-    if ($exitCode -ne 0) {
-        throw "Ilan exited with code $exitCode."
-    }
-}
-catch {
-    $exitCode = 1
-    Add-Content -LiteralPath $logFile -Value ("[{0}] FAILED | Stage={1} | Error={2}" -f (Get-Date -Format o), $stage, $_.Exception.Message)
-    Write-Error $_
-}
-finally {
-    if ($stopRelayOnExit -and $relayProcessId -gt 0) {
-        try {
-            $stop = Stop-IlanRelay -ExpectedProcessId $relayProcessId
-            if ($stop.Status -notin @("STOPPED", "ALREADY_EXITED", "EXPECTED_PROCESS_NOT_RUNNING")) {
-                $exitCode = 1
-                Add-Content -LiteralPath $logFile -Value ("[{0}] RELAY_STOP_WARNING | PID={1} | Status={2}" -f (Get-Date -Format o), $relayProcessId, $stop.Status)
-                Write-Warning "Relay shutdown needs attention: $($stop.Status)"
-            }
-        }
-        catch {
-            $exitCode = 1
-            Add-Content -LiteralPath $logFile -Value ("[{0}] RELAY_STOP_FAILED | PID={1} | Error={2}" -f (Get-Date -Format o), $relayProcessId, $_.Exception.Message)
-        }
-    }
-
-    $env:WSLENV = $originalWslEnv
-    if ($null -eq $originalRelayToken) { Remove-Item Env:ILAN_RELAY_TOKEN -ErrorAction SilentlyContinue } else { $env:ILAN_RELAY_TOKEN = $originalRelayToken }
-    if ($null -eq $originalTelegramToken) { Remove-Item Env:ILAN_TELEGRAM_BOT_TOKEN -ErrorAction SilentlyContinue } else { $env:ILAN_TELEGRAM_BOT_TOKEN = $originalTelegramToken }
-    if ($null -eq $originalApprovalDb) { Remove-Item Env:ILAN_APPROVAL_DB -ErrorAction SilentlyContinue } else { $env:ILAN_APPROVAL_DB = $originalApprovalDb }
-}
-
-exit $exitCode
-
+            $_ -and $_ -notmatch '^ILAN_APPROVAL_DB(/.*)?$'
         })
     }
     $env:WSLENV = (@($wslEnvEntries | Select-Object -Unique) -join ':')

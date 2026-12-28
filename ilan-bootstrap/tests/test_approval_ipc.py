@@ -47,7 +47,7 @@ def _decision(request, decision, message_id):
         "decision": decision,
         "sender_id": "9226165876",
         "chat_id": "-1004416890064",
-        "reply_to_message_id": "prompt-12",
+        "reply_to_message_id": "prompt-22",
         "message_id": message_id,
         "decision_source": "chatgpt_via_igor_bot",
     }
