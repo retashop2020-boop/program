@@ -1,13 +1,34 @@
 # نقشهٔ راه یکپارچهٔ پروژهٔ Igor–Ilan
 
-**نسخه:** 3.70  
-**تاریخ:** ۱۸ دسامبر ۲۰۲۶  
+**نسخه:** 3.71  
+**تاریخ:** ۲۸ دسامبر ۲۰۲۶  
 **وضعیت:** مرجع یکپارچهٔ پروژه؛ ترکیب نقشهٔ اجرایی میزکار ایلان و یادداشت اکتشافی هسته و حافظهٔ Igor  
 **مالک پروژه و تصمیم‌گیر نهایی:** کاربر  
 **مسئول طراحی و نظارت فنی:** ایگور (ChatGPT)  
 **عامل اجرایی:** ایلان (عامل محلی مبتنی بر GPT-OSS)
 
 > این سند جایگزین نسخه‌های پراکندهٔ نقشهٔ راه میزکار ایلان به‌عنوان نقطهٔ شروع گفتگوهای بعدی است. بخش هسته و حافظهٔ Igor عمداً در وضعیت اکتشافی نگه داشته شده و نباید با تصمیم‌های اجرایی MVP ایلان اشتباه گرفته شود.
+
+---
+
+## آخرین وضعیت اجرایی ــ همگام‌سازی شواهد ۲۸ دسامبر ۲۰۲۶
+
+### آخرین وضعیت اجرایی ــ محافظت از صف Approval منقضی و آزمون زندهٔ NO-OP ــ ۲۸ دسامبر ۲۰۲۶
+
+- **PR شمارهٔ ۱۸:** [Implement ChatGPT-led threaded Telegram approval cycle](https://github.com/retashop2020-boop/program/pull/18) همچنان باز و Draft است؛ `merged=false`، شاخهٔ `docs/approval-cycle-chatgpt-alignment` و Head نهایی `24f91eb3d2707ce3b7b420804a2a2b4655424a7b`. هیچ تغییری در `main` برای کد اجرایی یا ادغام PR انجام نشده است.
+- **تغییر دفاعی نهایی در PR #18:** پیش از Dispatch بستهٔ Approval، Firefox Background وضعیت زندهٔ درخواست و Digest را بررسی می‌کند. اگر درخواست دیگر `pending` نباشد یا منقضی شده باشد، بسته به ChatGPT ارسال نمی‌شود و Background از Native Host می‌خواهد رویداد leased را فقط پس از تطبیق Event ID، Lease Token، Request ID و Payload Hash به‌صورت اتمیک بازنشسته کند.
+- **ثبت اتمیک نتیجه:** `event_queue.py` فقط برای درخواست terminal و تطبیق کامل شناسه‌ها رسید `approval_not_pending_not_dispatched` ثبت می‌کند و رویداد صف را در همان تراکنش حذف می‌کند. درخواست pending و معتبر یا بستهٔ دارای Hash ناهماهنگ بازنشسته نمی‌شود. Native Host فرمان متناظر را ارائه می‌کند.
+- **تست‌های خودکار:** WSL Python: **426 passed in 10.85s**؛ Firefox Node.js: **20 passed**؛ GitHub Actions برای Head نهایی PR #18 موفق بود، از جمله pytest و Windows PowerShell syntax. این شواهد فقط تست خودکار را پوشش می‌دهند و جای آزمون زنده را نمی‌گیرند.
+- **نصب محلی:** پس از اجرای تست‌ها، Installer نسخهٔ به‌روز Native Host با موفقیت اجرا شد؛ Launcher و Manifest در مسیر محلی `%LOCALAPPDATA%\Ilan\TelegramReplyWatcher\native-host\` نصب شدند و از Python ویندوز `Python314` استفاده می‌کنند. Firefox Extension Reload شد و پنل `Native host: connected` و `ChatGPT conversation: active` را گزارش کرد.
+- **آزمون محدود زنده:** با تأیید صریح کاربر، Trigger Delivery فقط برای بررسی دو رویداد موجود فعال شد. هر دو رویداد از صف خارج شدند؛ سپس کاربر Trigger را خاموش کرد. وضعیت نهایی پنل: Tower intake=`running`، Native host=`connected`، Queued events=`0`، Trigger delivery=`disabled`، ChatGPT conversation=`active`، Delivery=`idle`.
+- **شواهد SQLite فقط‌خواندنی:** برای هر دو Event Key یعنی `approval:99a4bf22f52448e196c828266b44f4bd` و `approval:b714f4a7d52646bea6033b50116c62ec`، رسید `approval_not_pending_not_dispatched` با توضیح «درخواست منقضی است؛ به ChatGPT ارسال نشد» ثبت شد. رویدادهای متناظر دیگر در جدول `events` وجود نداشتند.
+- **عدم صدور تصمیم:** هر دو درخواست در `approval_requests` وضعیت `expired` و `decision_source=NULL` داشتند. جدول‌های `approval_decisions` و `chatgpt_approval_decisions` برای این بررسی خالی بودند. بنابراین در این آزمایش هیچ Approve یا Reject صادر نشد و هیچ ابزار یا فرمان عملیاتی اجرا نشد.
+- **مرز عملیاتی فعلی:** Trigger Delivery خاموش و Delivery idle است؛ Tower intake طبق وضعیت گزارش‌شده روشن مانده است. این آزمون فقط رفتار دو درخواست منقضی را ثابت می‌کند؛ مسیر یک درخواست Pending واقعی، تصمیم Approve، و پذیرش کامل end-to-end هنوز جداگانه اثبات نشده‌اند.
+- **گام بعدی:** وضعیت فعلی حفظ شود. PR #18 Draft و ادغام‌نشده بماند. پیش از هر آزمون با درخواست Pending واقعی، دامنه و مجوز جداگانه تعریف شود؛ هیچ Runtime/Worker یا ابزار عملیاتی بدون تأیید صریح کاربر فعال نشود.
+
+> این وضعیت جاری، یادداشت‌های قدیمی‌تر PR #18 دربارهٔ نیاز به اجرای تست محلی، نصب Native Host و آزمون دو رویداد منقضی را به‌روزرسانی می‌کند. موفقیت آزمون منقضی‌ها به معنی تأیید کل چرخهٔ Approval یا مجوز فعال‌سازی گسترده نیست.
+
+---
 
 ---
 
@@ -6962,3 +6983,41 @@ PR شمارهٔ ۱۵ پس از پیاده‌سازی، تست خودکار، Rev
 - اعتبارسنجی GitHub Actions برای head نهایی این مرحله با موفقیت پایان یافت: اجرای کامل pytest برابر ۴۲۲ تست موفق، اجرای Node.js برای Firefox Content Script و Background برابر ۱۴ تست موفق، و job بررسی syntax اسکریپت‌های Windows PowerShell نیز موفق بود (run شمارهٔ 50362614450، commit برابر 93e31e7abcc100fa2f1883de0c2c4aec44d13449). تست‌های محلی WSL هنوز باید پس از fast-forward شاخه اجرا شوند.
 - هیچ Runtime، Worker عملیاتی، Tower intake، Firefox واقعی یا Poller زنده‌ای از طرف این تغییرات راه‌اندازی نشده و هیچ پیام Telegram ارسال نشده است.
 - آزمون زنده فقط پس از همگام‌سازی محلی، اجرای تست‌ها و تأیید صریح جداگانه انجام می‌شود.
+
+
+### ۱۷.۸۳.۵۲. جلوگیری از Dispatch درخواست‌های Approval منقضی و پذیرش زندهٔ بازنشست‌سازی امن ــ ۲۸ دسامبر ۲۰۲۶
+
+این بخش نتیجهٔ تکمیل اصلاح دفاعی روی شاخهٔ PR #18 و آزمایش محدود دو رویداد Approval منقضی را ثبت می‌کند. PR همچنان Draft و باز است؛ این تغییرات هنوز وارد `main` نشده‌اند.
+
+**تغییرات کد در شاخهٔ PR #18:**
+- `bridge/event_queue.py` متد `ack_approval_not_pending(...)` را اضافه می‌کند. این متد با `BEGIN IMMEDIATE`، Event ID و Lease Token را بررسی می‌کند، بستهٔ رویداد را می‌خواند و تطبیق Request ID و Payload Hash را با رکورد Approval کنترل می‌کند.
+- اگر درخواست هنوز pending و معتبر باشد، رویداد بازنشسته نمی‌شود. اگر درخواست pending ولی منقضی باشد، وضعیت expiry و تصمیم‌های pending مرتبط به‌صورت تراکنشی نهایی می‌شوند. برای هر وضعیت terminal، رسید `approval_not_pending_not_dispatched` ثبت و رویداد leased در همان تراکنش حذف می‌شود.
+- `bridge/native_host.py` فرمان Native Messaging متناظر را اضافه می‌کند.
+- `firefox-extension/background.js` پیش از Dispatch وضعیت زندهٔ درخواست و expiry را بررسی می‌کند؛ درخواست terminal یا منقضی به ChatGPT ارسال نمی‌شود و فقط مسیر بازنشست‌سازی امن فراخوانی می‌شود. در صورت رد ACK، retry با تأخیر انجام می‌شود.
+- تست‌های Python برای بازنشست‌سازی درخواست منقضی، عدم بازنشست‌سازی درخواست pending و رد Hash ناهماهنگ اضافه شدند. تست Background نیز تأیید می‌کند بستهٔ منقضی Dispatch نمی‌شود و Native Host با شناسه‌ها و Hash درست فراخوانی می‌شود.
+
+**Review و CI:**
+- PR: https://github.com/retashop2020-boop/program/pull/18
+- Head: `24f91eb3d2707ce3b7b420804a2a2b4655424a7b`.
+- PR در زمان ثبت این سند `open`، `draft=true` و `merged=false` است.
+- GitHub Actions Run `52269070074` با نتیجهٔ موفق پایان یافت؛ Jobهای pytest و Windows PowerShell syntax موفق بودند و تست‌های Firefox نیز در pipeline اجرا شدند.
+
+**تست محلی و نصب:**
+- پس از Fast-forward شاخهٔ محلی `docs/approval-cycle-chatgpt-alignment` به Head بالا، مجموعهٔ Python در WSL با نتیجهٔ **`426 passed in 10.85s`** اجرا شد.
+- مجموعهٔ Firefox Node.js با نتیجهٔ **`20 passed`** اجرا شد.
+- Native Host به‌روزشده با `install_native_host.ps1` نصب شد؛ خروجی نصب مسیر Manifest، Launcher و Python 3.14 ویندوز را تأیید کرد.
+- پس از Reload افزونه در Firefox، وضعیت Native Host برابر `connected` و مکالمهٔ ChatGPT برابر `active` گزارش شد.
+
+**آزمون زندهٔ محدود و شواهد پایگاه داده:**
+- کاربر فعال‌سازی موقت Trigger Delivery را فقط برای دو رویداد موجود و بدون صدور تصمیم یا اجرای ابزار تأیید کرد. هر دو رویداد از صف خارج شدند؛ پس از آن کاربر Trigger را خاموش کرد.
+- بررسی SQLite با اتصال `mode=ro` نشان داد هر دو Event Key زیر رسید `approval_not_pending_not_dispatched` دریافت کرده‌اند:
+  - `approval:99a4bf22f52448e196c828266b44f4bd`
+  - `approval:b714f4a7d52646bea6033b50116c62ec`
+- جزئیات هر دو رسید تصریح می‌کند درخواست Approval منقضی بوده و به ChatGPT Dispatch نشده است؛ Event IDهای ۲۶ و ۲۷ نیز دیگر در جدول `events` وجود نداشتند.
+- هر دو رکورد `approval_requests` همچنان `status=expired` و `decision_source=NULL` داشتند. `approval_decisions` و `chatgpt_approval_decisions` هر دو خالی بودند.
+- هیچ Approve/Reject، پیام تصمیم، Tool Call یا فرمان عملیاتی در این آزمایش انجام نشد.
+
+**مرز پذیرش و ادامه:**
+- این آزمون شواهد زندهٔ بازنشست‌سازی امن دو درخواست منقضی را فراهم می‌کند؛ ثابت نمی‌کند مسیر یک درخواست Pending واقعی یا تصمیم Approve/Reject در این نسخه end-to-end پذیرفته شده است.
+- وضعیت نهایی پنل: Tower intake=`running`، Native Host=`connected`، Queue=`0`، Trigger Delivery=`disabled`، ChatGPT conversation=`active`، Delivery=`idle`.
+- PR #18 Draft و ادغام‌نشده باقی می‌ماند؛ `main` از نظر کد اجرایی تغییر نکرده است. فعال‌سازی Trigger، Runtime یا Worker برای آزمایش‌های بعدی نیازمند تأیید صریح و جداگانهٔ کاربر است.
