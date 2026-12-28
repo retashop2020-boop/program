@@ -77,7 +77,7 @@ def test_noop_transport_test_sends_fixed_request_and_waits_for_explicit_igor_rep
     telegram_db = tmp_path / "telegram.sqlite3"
     env = {
         "ILAN_TELEGRAM_BOT_TOKEN": TOKEN,
-        "ILAN_APPROVAL_DB": str(approval_db),
+        "ILAN_RELAY_TOKEN": "relay-test-token",
         "ILAN_TELEGRAM_QUEUE_DB": str(telegram_db),
         "ILAN_TELEGRAM_ALLOWED_CHAT_ID": CHAT_ID,
         "ILAN_TELEGRAM_ALLOWED_SENDER_ID": SENDER_ID,
@@ -93,6 +93,7 @@ def test_noop_transport_test_sends_fixed_request_and_waits_for_explicit_igor_rep
 
     result = run_noop_approval_transport_test(
         environ=env,
+            approval_queue_factory=lambda: EventQueue(approval_db),
         notifier_factory=notifier_factory,
         poller_factory=FakePoller,
         emit=lambda _message: None,
@@ -137,7 +138,7 @@ def test_noop_transport_test_ignores_expired_approval_history(tmp_path):
 
     env = {
         "ILAN_TELEGRAM_BOT_TOKEN": TOKEN,
-        "ILAN_APPROVAL_DB": str(approval_db),
+        "ILAN_RELAY_TOKEN": "relay-test-token",
         "ILAN_TELEGRAM_QUEUE_DB": str(telegram_db),
         "ILAN_TELEGRAM_ALLOWED_CHAT_ID": CHAT_ID,
         "ILAN_TELEGRAM_ALLOWED_SENDER_ID": SENDER_ID,
@@ -146,6 +147,7 @@ def test_noop_transport_test_ignores_expired_approval_history(tmp_path):
     }
     result = run_noop_approval_transport_test(
         environ=env,
+            approval_queue_factory=lambda: EventQueue(approval_db),
         notifier_factory=FakeNotifier,
         poller_factory=FakePoller,
         emit=lambda _message: None,
@@ -168,13 +170,14 @@ def test_noop_transport_test_refuses_to_mix_with_an_existing_pending_approval(tm
     )
     env = {
         "ILAN_TELEGRAM_BOT_TOKEN": TOKEN,
-        "ILAN_APPROVAL_DB": str(approval_db),
+        "ILAN_RELAY_TOKEN": "relay-test-token",
         "ILAN_TELEGRAM_ORIGIN_MESSAGE_ID": "699",
     }
 
     try:
         run_noop_approval_transport_test(
             environ=env,
+            approval_queue_factory=lambda: EventQueue(approval_db),
             notifier_factory=FakeNotifier,
             poller_factory=FakePoller,
             emit=lambda _message: None,
@@ -185,7 +188,7 @@ def test_noop_transport_test_refuses_to_mix_with_an_existing_pending_approval(tm
         raise AssertionError("The NO-OP test must not mix with another approval")
 
 
-def test_noop_transport_test_requires_credentials_and_shared_database():
+def test_noop_transport_test_requires_telegram_and_relay_credentials():
     try:
         run_noop_approval_transport_test(environ={})
     except RuntimeError as exc:
@@ -205,7 +208,10 @@ def test_noop_powershell_wrapper_preserves_token_and_uses_wslenv_colons():
     assert "$env:WSLENV -split ':'" in source
     assert ") -join ':'" in source
     assert "'ILAN_TELEGRAM_BOT_TOKEN/u'" in source
-    assert "'ILAN_APPROVAL_DB/u'" in source
+    assert "'ILAN_APPROVAL_DB/u'" not in source
+    assert "wslpath" not in source
+    assert "Initialize-IlanTokenEnvironment" in source
+    assert "'ILAN_RELAY_TOKEN/u'" in source
     assert "'ILAN_TELEGRAM_NOOP_TIMEOUT_SECONDS/u'" in source
     assert "'ILAN_TELEGRAM_ORIGIN_MESSAGE_ID/u'" in source
     assert "$OriginMessageId" in source
@@ -214,7 +220,7 @@ def test_noop_powershell_wrapper_preserves_token_and_uses_wslenv_colons():
 def test_noop_transport_test_requires_igor_origin_message_id(tmp_path):
     env = {
         "ILAN_TELEGRAM_BOT_TOKEN": TOKEN,
-        "ILAN_APPROVAL_DB": str(tmp_path / "approval.sqlite3"),
+        "ILAN_RELAY_TOKEN": "relay-test-token",
     }
     try:
         run_noop_approval_transport_test(environ=env)

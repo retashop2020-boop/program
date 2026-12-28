@@ -9,6 +9,7 @@ from agent.loop import AgentLoop
 from core.docker_executor import DockerTestExecutor
 from core.authorization import AuthorizationManager
 from core.approval_broker import ApprovalBroker
+from core.approval_ipc import ApprovalQueueClient
 from core.telegram_approval_notifier import TelegramApprovalNotifier
 from core.mission_context import get_current_mission_id, get_current_telegram_origin
 from core.file_tools import FileTools
@@ -26,7 +27,6 @@ from tools.registry import ToolRegistry
 from tools.run_tests import register_run_tests
 from tools.apply_patch import register_apply_patch
 from telegram_infrastructure import TelegramRuntime
-from windows.TelegramReplyWatcher.bridge.event_queue import EventQueue
 
 
 _CONSOLE_LOCK = threading.RLock()
@@ -81,13 +81,12 @@ def main():
     workspace = WorkspaceBoundary(workspace_path)
     telegram_runtime = None
     mission_lock = threading.Lock()
-    approval_database = os.environ.get("ILAN_APPROVAL_DB")
     approval_broker = None
     approval_queue = None
 
     try:
-        if approval_database:
-            approval_queue = EventQueue(approval_database)
+        if os.environ.get("ILAN_RELAY_TOKEN"):
+            approval_queue = ApprovalQueueClient.from_environment()
             approval_notifier = None
             telegram_token = os.environ.get("ILAN_TELEGRAM_BOT_TOKEN", "")
             telegram_chat_id = os.environ.get(
@@ -210,7 +209,7 @@ def main():
             for item in tool_registry.definitions()
         ]
         print(f"Available tools: {', '.join(available_tools)}")
-        print(f"Igor approvals: {'shared queue configured; ChatGPT primary, Firefox fallback' if approval_broker else 'unavailable (gated tools fail closed)'}")
+        print(f"Igor approvals: {'Windows Relay approval IPC configured; ChatGPT primary, Firefox fallback' if approval_broker else 'unavailable (gated tools fail closed)'}")
 
         print("Type 'exit' to stop.\n")
 

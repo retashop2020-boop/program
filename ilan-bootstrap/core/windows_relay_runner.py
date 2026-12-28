@@ -7,12 +7,20 @@ from ctypes import wintypes
 from core.relay_lifecycle import RelayLifecycle, RelayLifecycleConfig
 from core.relay_server import RelayHTTPServer
 from core.relay_session import RelaySessionManager
+from windows.TelegramReplyWatcher.bridge.event_queue import EventQueue
+from windows.TelegramReplyWatcher.bridge.native_host import default_database_path
 
 BIND_HOST = "172.24.32.1"
 PORT = 18765
 
 def build_server(*, config, session_manager, on_shutdown_requested):
-    return RelayHTTPServer((config.bind_host, config.port), session_manager, on_shutdown_requested=on_shutdown_requested)
+    approval_queue = EventQueue(default_database_path())
+    return RelayHTTPServer(
+        (config.bind_host, config.port),
+        session_manager,
+        on_shutdown_requested=on_shutdown_requested,
+        approval_queue=approval_queue,
+    )
 
 def build_session_manager(config):
     return RelaySessionManager(suspect_after_seconds=config.suspect_after_seconds, recoverable_after_seconds=config.recoverable_after_seconds, lease_timeout_seconds=config.lease_timeout_seconds)

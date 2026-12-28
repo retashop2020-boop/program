@@ -29,9 +29,16 @@ This is the Windows/Firefox side channel for Tower reply events and explicit Igo
 
 Telegram Bot-to-Bot Communication Mode must be enabled in BotFather for both participating bots. The Igor bot must be able to receive group messages from other bots (for example, by being a group administrator); its reply must explicitly address Ilan's bot. The approval panel remains independent of the reply-trigger delivery toggle. Approval decisions are never inferred from free-form chat or model text.
 
+## Windows-owned approval database and WSL IPC
+
+- The Windows Relay opens the existing Native Host database path via `default_database_path()`; Native Host and the Windows Reply Poller continue to use that same local Windows file.
+- WSL consumers use `core.approval_ipc.ApprovalQueueClient` and the authenticated `/__relay/approval/<operation>` endpoint. The Relay exposes only an explicit allowlist of approval queue methods, validates argument shapes, bounds JSON payloads, and returns sanitized errors.
+- The WSL runtime does not import `EventQueue`, does not call `sqlite3.connect` for approvals, and does not receive `ILAN_APPROVAL_DB` through `WSLENV`. The Relay token is the only approval-database capability passed to WSL.
+- The independent WSL `TelegramEventQueue` remains local and retains its own WAL-backed database. It stores inbound Telegram events, not approval records.
+
 ## Setup
 
-The supported Windows launcher, `windows/IlanOrchestrator.ps1`, creates the shared database directory, converts its Windows path with `wslpath`, and passes `ILAN_APPROVAL_DB` into WSL through `WSLENV`. The Native Messaging Host uses the corresponding `%LOCALAPPDATA%\Ilan\TelegramReplyWatcher\events.sqlite3` path.
+The supported Windows launcher, `windows/IlanOrchestrator.ps1`, starts the authenticated Windows Relay and passes only its relay token into WSL through `WSLENV`. The Relay, Native Messaging Host, and Windows Telegram Reply Poller use the same `%LOCALAPPDATA%\\Ilan\\TelegramReplyWatcher\\events.sqlite3` database. The approval database path is never passed into WSL.
 
 For a new installation:
 
@@ -58,7 +65,7 @@ For an existing working installation, rerun `install_native_host.ps1` to refresh
 ## Limits and verification
 
 - Approval requests expire after five minutes by default. No response means no execution; the expired request remains visible as read-only history, and the original inbound Telegram event is retained for explicit review rather than deleted.
-- The approval database is local to the Windows user profile and shared with WSL through DrvFS. It contains approval details, including patch previews, but no Telegram message text or bot token.
+- The approval database is local to the Windows user profile and is opened only by Windows processes (Relay, Native Messaging Host, and Windows Reply Poller). WSL uses a bounded, authenticated Relay IPC adapter and never opens or mounts the approval SQLite file. The separate inbound `TelegramEventQueue` remains local to WSL; the two databases are not merged. Approval records can contain exact tool details, including patch previews, but never contain the bot token.
 - The extension does not grant authorization by itself; it relays a strict ChatGPT decision marker through a digest-bound Native Host outbox, and separately transports the user's explicit decision. The ChatGPT marker path requires the active ChatGPT conversation and both Tower intake and Trigger delivery to be enabled.
 - Automated tests cover the queue, request binding, native-host protocol, and extension source syntax. They do not prove that the target Firefox profile, Native Messaging registration, or live end-to-end approval flow is installed and working; that still requires a controlled local acceptance test.
 

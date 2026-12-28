@@ -5,6 +5,7 @@ import time
 import uuid
 from pathlib import Path
 
+from core.approval_ipc import ApprovalQueueClient
 from core.telegram_approval_notifier import TelegramApprovalNotifier
 from telegram_infrastructure import (
     TelegramBotPoller,
@@ -12,7 +13,6 @@ from telegram_infrastructure import (
     TelegramUpdateAdapter,
 )
 from telegram_infrastructure.approval_commands import TelegramApprovalCommandParser
-from windows.TelegramReplyWatcher.bridge.event_queue import EventQueue
 
 
 TEST_TOOL_NAME = "approval_transport_test"
@@ -23,14 +23,14 @@ TEST_DETAILS = {
     "project_files_changed": False,
     "operational_commands_executed": False,
     "runtime_started": False,
-    "persistent_effects": "approval and inbound-event records in SQLite queues only",
+    "persistent_effects": "approval records through authenticated Windows Relay IPC; inbound Telegram events in the local WSL queue",
 }
 
 
 def run_noop_approval_transport_test(
     *,
     environ=None,
-    approval_queue_factory=EventQueue,
+    approval_queue_factory=None,
     telegram_queue_factory=TelegramEventQueue,
     notifier_factory=TelegramApprovalNotifier,
     poller_factory=TelegramBotPoller,
@@ -41,9 +41,9 @@ def run_noop_approval_transport_test(
     """Send one fixed NO-OP approval request and poll Telegram without a Worker."""
     env = os.environ if environ is None else environ
     token = env.get("ILAN_TELEGRAM_BOT_TOKEN", "")
-    approval_database = env.get("ILAN_APPROVAL_DB", "")
-    if not token or not approval_database:
-        raise RuntimeError("Telegram token and shared approval database are required")
+    relay_token = env.get("ILAN_RELAY_TOKEN", "")
+    if not token or not relay_token:
+        raise RuntimeError("Telegram token and authenticated Relay IPC credentials are required")
 
     chat_id = env.get("ILAN_TELEGRAM_ALLOWED_CHAT_ID", "-1004416890064")
     sender_id = env.get("ILAN_TELEGRAM_ALLOWED_SENDER_ID", "9226165876")
@@ -56,7 +56,10 @@ def run_noop_approval_transport_test(
     if not 15 <= timeout_seconds <= 300:
         raise ValueError("NO-OP test timeout must be between 15 and 300 seconds")
 
-    approval_queue = approval_queue_factory(approval_database)
+    approval_queue = (
+        approval_queue_factory() if approval_queue_factory is not None
+        else ApprovalQueueClient.from_environment()
+    )
     if approval_queue.has_pending_approvals():
         raise RuntimeError("An approval is already pending; refusing to mix requests")
 
