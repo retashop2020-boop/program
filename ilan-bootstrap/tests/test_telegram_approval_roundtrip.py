@@ -499,6 +499,71 @@ def test_expired_noop_packet_remains_transport_inspectable_but_real_packet_fails
     assert real["packet"]["tool_name"] == "apply_patch"
 
 
+def test_expired_approval_event_can_be_retired_without_dispatch(tmp_path):
+    queue = EventQueue(tmp_path / "expired-approval.sqlite3")
+    request_id = "f" * 32
+    created = queue.create_approval_request(
+        request_id=request_id,
+        mission_id="mission-expired-no-dispatch",
+        tool_name="approval_transport_test",
+        details={"operation": "NO-OP"},
+        timeout_seconds=60,
+        origin={"chat_id": CHAT_ID, "message_id": "origin-expired"},
+    )
+    assert queue.enqueue_approval_request_event(request_id)
+    event = queue.lease_next()
+    assert event is not None
+    with queue._connect() as db:
+        db.execute(
+            "UPDATE approval_requests SET status = 'expired', expires_at = 0 WHERE request_id = ?",
+            (request_id,),
+        )
+
+    assert queue.ack_approval_not_pending(
+        event["id"], event["lease_token"], request_id, created["payload_hash"],
+        detail="expired request not dispatched",
+    )
+    assert queue.pending_count() == 0
+    with queue._connect() as db:
+        receipt = db.execute(
+            "SELECT outcome, detail FROM delivery_receipts"
+        ).fetchone()
+    assert tuple(receipt) == (
+        "approval_not_pending_not_dispatched", "expired request not dispatched"
+    )
+    with queue._connect() as db:
+        assert db.execute(
+            "SELECT COUNT(*) FROM approval_delivery_receipts WHERE request_id = ?",
+            (request_id,),
+        ).fetchone()[0] == 0
+
+
+def test_non_pending_ack_cannot_retire_a_live_or_mismatched_approval(tmp_path):
+    queue = EventQueue(tmp_path / "pending-approval.sqlite3")
+    request_id = "a" * 32
+    created = queue.create_approval_request(
+        request_id=request_id,
+        mission_id="mission-still-pending",
+        tool_name="apply_patch",
+        details={"path": "sample.py"},
+        timeout_seconds=60,
+        origin={"chat_id": CHAT_ID, "message_id": "origin-pending"},
+    )
+    assert queue.enqueue_approval_request_event(request_id)
+    event = queue.lease_next()
+    assert event is not None
+
+    assert not queue.ack_approval_not_pending(
+        event["id"], event["lease_token"], request_id, "0" * 64
+    )
+    assert not queue.ack_approval_not_pending(
+        event["id"], event["lease_token"], request_id, created["payload_hash"]
+    )
+    assert queue.pending_count() == 1
+    with queue._connect() as db:
+        assert db.execute("SELECT COUNT(*) FROM delivery_receipts").fetchone()[0] == 0
+
+
 def test_event_ack_requires_explicit_outcome_and_persists_delivery_receipt(tmp_path):
     queue = EventQueue(tmp_path / "delivery.sqlite3")
     assert queue.enqueue(CHAT_ID, "950", {
