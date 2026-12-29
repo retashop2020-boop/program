@@ -150,7 +150,7 @@ def test_expired_approval_is_not_dispatched_and_packet_identity_is_required(
     queue = EventQueue(tmp_path / "events.sqlite3")
     request = queue.create_approval_request(
         request_id="d" * 32, mission_id="expiry-boundary",
-        tool_name="approval_transport_test", details={"transport_only": True},
+        tool_name="apply_patch", details={"path": "protected.py"},
         timeout_seconds=10, origin={"chat_id": CHAT_ID, "message_id": "504"},
     )
     leased = queue.lease_next()
