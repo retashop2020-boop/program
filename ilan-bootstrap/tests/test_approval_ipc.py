@@ -167,6 +167,12 @@ def test_approval_rpc_rejects_invalid_arguments_before_touching_sqlite(approval_
     with pytest.raises(HTTPError) as error:
         urlopen(request, timeout=2)
     assert error.value.code == 400
+    payload = json.loads(error.value.read())
+    assert payload == {
+        "error": "INVALID_APPROVAL_RPC_ARGUMENTS",
+        "operation": "create_approval_request",
+        "reason": "INVALID_ARGUMENT_FIELDS",
+    }
     assert client.has_pending_approvals() is False
 
 
