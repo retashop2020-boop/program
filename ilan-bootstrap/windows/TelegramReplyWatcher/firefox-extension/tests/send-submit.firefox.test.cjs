@@ -54,7 +54,7 @@ test("Firefox trusted Send click submits the form and produces an observable mes
     assert.equal(result.events.every(event => event.trusted), true);
     assert.equal(result.message, "controlled Firefox test message");
     assert.equal(result.composerText, "");
-  }, false);
+  });
 });
 
 test("Firefox Submit without an accepted message cannot produce a receipt", async () => {
@@ -67,5 +67,5 @@ test("Firefox Submit without an accepted message cannot produce a receipt", asyn
     assert.deepEqual(result.events.map(event => event.type), ["click", "submit"]);
     assert.equal(result.events.every(event => event.trusted), true);
     assert.equal(result.receiptCount, 0);
-  });
+  }, false);
 });
