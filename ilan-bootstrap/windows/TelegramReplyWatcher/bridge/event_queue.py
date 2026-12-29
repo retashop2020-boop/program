@@ -914,6 +914,30 @@ class EventQueue:
             ).fetchone()
             return cursor.rowcount == 1 or receipt is not None
 
+    def get_approval_delivery_receipt(
+        self, request_id: str, destination: str = "chatgpt"
+    ) -> dict[str, Any] | None:
+        if destination not in {"chatgpt", "extension"}:
+            return None
+        with self._connect() as db:
+            row = db.execute(
+                """
+                SELECT outcome, detail, created_at
+                FROM approval_delivery_receipts
+                WHERE request_id = ? AND destination = ?
+                """,
+                (request_id, destination),
+            ).fetchone()
+            if row is None:
+                return None
+            return {
+                "request_id": request_id,
+                "destination": destination,
+                "outcome": row["outcome"],
+                "detail": row["detail"],
+                "created_at": row["created_at"],
+            }
+
     def enqueue_approval_packet_event(
         self, chat_id: str, origin_message_id: str, header_message_id: str
     ) -> bool:
