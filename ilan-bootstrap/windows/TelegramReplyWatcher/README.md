@@ -5,13 +5,13 @@ This is the Windows/Firefox side channel for Tower reply events and explicit Igo
 ## Existing reply-trigger path
 
 - The Windows bridge polls the configured Tower group and stores only matching reply-event metadata; message text is not copied into the trigger queue.
-- SQLite commits matching events and Telegram's next update offset atomically, deduplicates by chat/message ID, and leases events until ChatGPT has completed an assistant response to the exact trigger.
+- SQLite commits matching events and Telegram's next update offset atomically, deduplicates by chat/message ID, and leases events until the exact user-side trigger message is visible in the active ChatGPT conversation.
 - The Native Messaging Host exposes the durable queue to the Firefox extension.
 - The extension sends the compact `[ILAN_TELEGRAM_REPLY_EVENT v1]` marker to the active ChatGPT conversation. It does not send Telegram messages on Ilan's behalf.
 - The watcher captures replies to the configured Igor bot and stores only matching reply metadata; approval-header echoes are filtered so they cannot create a duplicate trigger.
 - When an approval request is created, the request record and its complete ChatGPT packet event are committed together in the shared SQLite database. This happens before the Telegram notifier starts sending the approval header/details/prompt, so ChatGPT delivery and the Firefox approval panel are independent routes from the outset.
 - The packet includes mission, tool, exact details/arguments, SHA-256 digest, expiry, Igor origin, and the current Telegram binding state. Header and final-prompt IDs are added as the notifier sends them. If ChatGPT decides before the final prompt exists, the request-bound decision is held durably and converted to a Telegram reply only after the final prompt is bound.
-- Generic Telegram replies remain metadata-only and cannot produce an approval-decision marker. The Firefox panel records its own display receipt; ChatGPT records a separate receipt only after an assistant response is observed. One route's receipt or failure does not acknowledge the other route.
+- Generic Telegram replies remain metadata-only and cannot produce an approval-decision marker. The Firefox panel records its own display receipt; ChatGPT records a separate durable receipt as soon as the exact user-side trigger message is observed; assistant generation is not part of queue acknowledgement. One route's receipt or failure does not acknowledge the other route.
 
 ## Igor approval path
 
@@ -57,8 +57,8 @@ For an existing working installation, rerun `install_native_host.ps1` to refresh
 - The approval packet is fetched only through the existing Native Messaging Host path; no parallel extension transport or separate message-body queue is introduced.
 - The packet event is created atomically with the approval request and includes the exact origin plus an explicit `bindings_pending` state. The payload is request data, never authorization; the digest binds mission, tool, and exact details.
 - Telegram header/final-prompt bindings are filled in as the notifier sends them. ChatGPT decisions received before the final prompt ID exists are held in a separate durable pending-decision record and are materialized into the Telegram outbox only after the prompt is bound.
-- The Firefox popup records an `extension_displayed` receipt. The queue records an `assistant_response_observed` receipt for ChatGPT only after the assistant has completed a response following the exact trigger. Merely inserting the user-side trigger message is not sufficient to ACK the event.
-- If ChatGPT has not responded, the trigger remains in the queue and is retried after its lease expires without inserting a duplicate user message. The lease is long enough for the bounded assistant-response wait.
+- The Firefox popup records an `extension_displayed` receipt. The queue records a `chatgpt_message_observed` receipt once the exact user-side trigger is visible in the active conversation. This retires the queue event immediately; the assistant response is deliberately not a delivery prerequisite.
+- If ChatGPT has displayed the user-side trigger but has not yet answered, the event is already retired from the delivery queue and is never resent merely because generation is slow or incomplete. If the user-side message cannot be observed, the lease-based retry remains available.
 - Poller logs distinguish HTTP status failures from network URLError failures and include a short sanitized reason. The bot token and request URL are not logged.
 - After syncing this branch, refresh the installed Native Host and reload the existing temporary Firefox add-on before the controlled acceptance test. Preserve the existing DPAPI token and SQLite database.
 
