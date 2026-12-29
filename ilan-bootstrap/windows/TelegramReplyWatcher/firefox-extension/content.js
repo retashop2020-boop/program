@@ -140,8 +140,13 @@ async function insertAndSend(text, trackApprovalDecision = true) {
   // Do not place the next trigger in the composer while ChatGPT is generating
   // the previous response. Wait for Stop to disappear and Send to return.
   if (hasObservedUserMessage(text)) {
-    assistantMessageBaseline = document.querySelectorAll('[data-message-author-role="assistant"]').length;
+    const assistantMessages = document.querySelectorAll('[data-message-author-role="assistant"]');
+    const responseAlreadyExists = hasAssistantResponseAfterUserMessage(text);
+    assistantMessageBaseline = responseAlreadyExists
+      ? Math.max(0, assistantMessages.length - 1)
+      : assistantMessages.length;
     awaitingApprovalDecision = trackApprovalDecision;
+    if (responseAlreadyExists) inspectApprovalDecision();
     return { sent: true, receipt: "chatgpt_message_observed", duplicatePrevented: true };
   }
   const target = await waitForGenerationComplete();
