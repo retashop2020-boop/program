@@ -83,6 +83,34 @@ def test_event_retries_after_lease_expiry_and_ack_requires_observed_response(
     assert receipts(queue)[0]["outcome"] == "assistant_response_observed"
 
 
+def test_chatgpt_message_observed_retires_event_without_waiting_for_assistant(
+    tmp_path, monkeypatch
+):
+    clock = FakeClock()
+    monkeypatch.setattr(event_queue_module.time, "time", clock.time)
+    queue = EventQueue(tmp_path / "events.sqlite3")
+    assert queue.enqueue(CHAT_ID, "506", {"event": "telegram_reply"})
+    leased = queue.lease_next(lease_seconds=180)
+    assert queue.ack(
+        leased["id"], leased["lease_token"], "chatgpt_message_observed",
+        detail="user message visible in ChatGPT",
+    ) is True
+    assert event_count(queue) == 0
+    assert receipts(queue)[0]["outcome"] == "chatgpt_message_observed"
+    clock.advance(600)
+    assert queue.lease_next(lease_seconds=180) is None
+
+
+def test_message_observed_ack_requires_current_lease_token(tmp_path):
+    queue = EventQueue(tmp_path / "events.sqlite3")
+    assert queue.enqueue(CHAT_ID, "507", {"event": "telegram_reply"})
+    leased = queue.lease_next(lease_seconds=180)
+    assert queue.ack(
+        leased["id"], "not-the-current-token", "chatgpt_message_observed"
+    ) is False
+    assert event_count(queue) == 1
+
+
 def test_extension_receipt_does_not_ack_independent_chatgpt_event(tmp_path, monkeypatch):
     clock = FakeClock()
     monkeypatch.setattr(event_queue_module.time, "time", clock.time)
