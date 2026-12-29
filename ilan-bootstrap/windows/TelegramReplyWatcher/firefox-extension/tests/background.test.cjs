@@ -36,7 +36,8 @@ function createHarness(options = {}) {
           request_id: packet.request_id,
           payload_hash: packet.payload_hash,
           status: packet.request_status || "pending",
-          expires_at: packet.expires_at || 9999999999
+          expires_at: packet.expires_at || 9999999999,
+          delivery_expires_at: packet.delivery_expires_at
         } : { ok: false });
       }
       if (message.command === "ack" && options.ackResponse) response = options.ackResponse;
@@ -336,7 +337,8 @@ test("Background dispatches transport-only packets after the approval decision T
     payload_hash: "a".repeat(64),
     request_status: "pending",
     transport_only: true,
-    expires_at: 1
+    expires_at: 1,
+    delivery_expires_at: 9999999999
   };
   const harness = createHarness({
     eventPayload: {
@@ -351,7 +353,8 @@ test("Background dispatches transport-only packets after the approval decision T
       request_id: packet.request_id,
       payload_hash: packet.payload_hash,
       status: "pending",
-      expires_at: 1
+      expires_at: 1,
+      delivery_expires_at: 9999999999
     }
   });
   await harness.context.__test.pollOnce();
