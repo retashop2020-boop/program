@@ -33,9 +33,23 @@ def test_poller_queues_only_replies_to_target_bot_and_advances_offset(tmp_path):
                 },
             },
         },
+        {
+            "update_id": 42,
+            "message": {
+                "message_id": 503,
+                "chat": {"id": -100123},
+                # A message authored by the target bot is not sufficient:
+                # the replied-to parent must be authored by the target bot.
+                "from": {"id": 9001},
+                "reply_to_message": {
+                    "message_id": 402,
+                    "from": {"id": 8000},
+                },
+            },
+        },
     ]
 
-    assert poller.process_updates(updates) == 42
+    assert poller.process_updates(updates) == 43
     event = queue.lease_next()
     assert event["payload"] == {
         "schema_version": 1,
