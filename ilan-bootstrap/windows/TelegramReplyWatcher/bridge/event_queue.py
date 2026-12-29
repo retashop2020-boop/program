@@ -413,7 +413,7 @@ class EventQueue:
         self, event_id: int, lease_token: str,
         outcome: str | None = None, detail: str | None = None,
     ) -> bool:
-        if outcome != "assistant_response_observed":
+        if outcome not in {"chatgpt_message_observed", "assistant_response_observed"}:
             return False
         db = self._connect()
         try:
