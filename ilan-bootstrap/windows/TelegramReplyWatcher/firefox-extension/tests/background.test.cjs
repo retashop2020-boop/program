@@ -329,3 +329,45 @@ test("Background keeps an approval event leased when its live status cannot be v
   assert.equal(harness.statusUpdates.at(-1).lastDelivery, "approval-status-unavailable");
   assert.equal(harness.statusUpdates.at(-1).lastDeliveryStage, "approval-status-lookup");
 });
+
+test("Background dispatches transport-only packets after the approval decision TTL", async () => {
+  const packet = {
+    request_id: "f".repeat(32),
+    payload_hash: "a".repeat(64),
+    request_status: "pending",
+    transport_only: true,
+    expires_at: 1
+  };
+  const harness = createHarness({
+    eventPayload: {
+      chat_id: "-1004416890064",
+      message_id: "origin-transport-expired",
+      original_message_id: "origin-transport-expired",
+      approval_candidate: true,
+      approval_packet: packet
+    },
+    approvalStatus: {
+      ok: true,
+      request_id: packet.request_id,
+      payload_hash: packet.payload_hash,
+      status: "pending",
+      expires_at: 1
+    }
+  });
+  await harness.context.__test.pollOnce();
+  assert.equal(harness.deliveryCalls, 1);
+  assert.equal(harness.acknowledgements[0].command, "ack");
+  assert.equal(harness.acknowledgements[0].outcome, "chatgpt_message_observed");
+});
+
+test("Background persists delivery-stage outcomes without affecting successful delivery", async () => {
+  const harness = createHarness();
+  await harness.context.__test.pollOnce();
+  const stageCalls = harness.nativeRequests.filter(request =>
+    request.command === "record_delivery_stage"
+  );
+  assert.ok(stageCalls.some(request => request.stage === "lease" && request.outcome === "succeeded"));
+  assert.ok(stageCalls.some(request => request.stage === "content-script-dispatch" && request.outcome === "started"));
+  assert.ok(stageCalls.some(request => request.stage === "queue-ack" && request.outcome === "succeeded"));
+});
+
