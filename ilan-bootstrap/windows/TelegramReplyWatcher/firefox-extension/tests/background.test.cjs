@@ -86,7 +86,7 @@ function createHarness(options = {}) {
         if (options.dispatchError) throw new Error("simulated content dispatch failure");
         deliveryCalls += 1;
         deliveredPayloads.push(message.payload);
-        return options.deliveryResponse || { sent: true, receipt: "assistant_response_observed" };
+        return options.deliveryResponse || { sent: true, receipt: "chatgpt_message_observed" };
       }
     },
     action: { setBadgeText: async () => {}, setBadgeBackgroundColor: async () => {} }
@@ -107,12 +107,12 @@ function createHarness(options = {}) {
   };
 }
 
-test("Background ACKs a leased event only after an assistant response receipt", async () => {
+test("Background ACKs a leased event when the ChatGPT user message is observed", async () => {
   const harness = createHarness();
   await harness.context.__test.pollOnce();
   assert.equal(harness.acknowledgements.length, 1);
   assert.equal(harness.acknowledgements[0].command, "ack");
-  assert.equal(harness.acknowledgements[0].outcome, "assistant_response_observed");
+  assert.equal(harness.acknowledgements[0].outcome, "chatgpt_message_observed");
   assert.equal(harness.acknowledgements[0].lease_token, "lease-41");
 });
 
@@ -235,7 +235,7 @@ test("Background dispatches the complete packet only after exact origin and head
     JSON.parse(JSON.stringify(harness.deliveredPayloads[0].approval_packet)),
     { ...packet, request_status: "pending", expires_at: 9999999999 }
   );
-  assert.equal(harness.acknowledgements[0].outcome, "assistant_response_observed");
+  assert.equal(harness.acknowledgements[0].outcome, "chatgpt_message_observed");
 });
 
 
@@ -266,7 +266,7 @@ test("Background delivers an atomically queued approval packet without waiting f
   assert.equal(harness.nativeRequests.some(request =>
     request.command === "approval_packet_for_event"
   ), false);
-  assert.equal(harness.acknowledgements[0].outcome, "assistant_response_observed");
+  assert.equal(harness.acknowledgements[0].outcome, "chatgpt_message_observed");
 });
 
 
