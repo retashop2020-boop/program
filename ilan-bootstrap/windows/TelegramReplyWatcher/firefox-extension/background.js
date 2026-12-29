@@ -295,7 +295,7 @@ async function pollOnce() {
       && response.receipt === "chatgpt_message_observed") {
       deliveryStage = "queue-ack";
       lastDeliveryStage = deliveryStage;
-      await persistDeliveryStage(deliveryStage, "succeeded", "Exact ChatGPT user message observed; acknowledging queue event", result.event, deliveryPayload);
+      await persistDeliveryStage(deliveryStage, "started", "Exact ChatGPT user message observed; queue ACK in progress", result.event, deliveryPayload);
       const ackResult = await sendNative({
         command: "ack",
         id: result.event.id,
