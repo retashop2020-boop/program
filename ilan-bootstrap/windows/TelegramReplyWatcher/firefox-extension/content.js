@@ -7,16 +7,33 @@ let awaitingApprovalDecision = false;
 let assistantMessageBaseline = 0;
 const processedApprovalDecisions = new Set();
 
-function getVisibleComposer() {
-  for (const composer of document.querySelectorAll(COMPOSER)) {
-    const editor = [...composer.querySelectorAll(EDITOR)].find(element => {
-      const rect = element.getBoundingClientRect();
-      return element.isConnected && element.getClientRects().length > 0
-        && rect.width > 0 && rect.height > 0;
-    });
-    if (editor) return { composer, editor };
+function isUsableEditor(composer, editor) {
+  const rect = editor.getBoundingClientRect();
+  if (!editor.isConnected || editor.getClientRects().length === 0
+    || rect.width <= 1 || rect.height <= 1) return false;
+
+  // Check the editor and its ancestors up to the composer. This also catches
+  // hidden/transparent wrapper layers that can still contain a measurable node.
+  for (let element = editor; element; element = element.parentElement) {
+    const style = getComputedStyle(element);
+    if (style.display === "none" || style.visibility === "hidden"
+      || style.visibility === "collapse" || Number(style.opacity) <= 0) {
+      return false;
+    }
+    if (element === composer) break;
   }
-  return null;
+  return true;
+}
+
+function getVisibleComposer() {
+  const candidates = [];
+  for (const composer of document.querySelectorAll(COMPOSER)) {
+    for (const editor of composer.querySelectorAll(EDITOR)) {
+      if (isUsableEditor(composer, editor)) candidates.push({ composer, editor });
+    }
+  }
+  // Never guess between two similarly visible composer layers.
+  return candidates.length === 1 ? candidates[0] : null;
 }
 
 function isConversationReady() {

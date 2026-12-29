@@ -4,7 +4,7 @@ const { runInNewContext } = require("node:vm");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 
-function loadContentScript({ composerIdle = false, assistantResponse = true, execCommandResult = true } = {}) {
+function loadContentScript({ composerIdle = false, assistantResponse = true, execCommandResult = true, editorRect = { width: 400, height: 40 }, editorStyle = { display: "block", visibility: "visible", opacity: "1" }, extraComposers = [] } = {}) {
   let listener;
   let mutationCallback;
   let now = 0;
@@ -18,8 +18,9 @@ function loadContentScript({ composerIdle = false, assistantResponse = true, exe
     innerText: "",
     textContent: "",
     contains: node => node === editor,
-    getBoundingClientRect: () => ({ width: 400, height: 40 }),
-    getClientRects: () => [{}],
+    getBoundingClientRect: () => editorRect,
+    getClientRects: () => editorStyle.display === "none" ? [] : [{}],
+    computedStyle: editorStyle,
     focus() {
       document.activeElement = editor;
     },
@@ -70,6 +71,7 @@ function loadContentScript({ composerIdle = false, assistantResponse = true, exe
     }
   };
   const composer = {
+    computedStyle: { display: "block", visibility: "visible", opacity: "1" },
     querySelectorAll(selector) {
       if (selector === '[contenteditable="true"]') return [editor];
       if (selector === "button") return [voiceButton, sendButton];
@@ -79,11 +81,38 @@ function loadContentScript({ composerIdle = false, assistantResponse = true, exe
       return selector === 'button[aria-label="Send"]' ? sendButton : null;
     }
   };
+  editor.parentElement = composer;
+  const additionalComposerNodes = extraComposers.map(config => {
+    const candidateEditor = {
+      isConnected: true,
+      isContentEditable: true,
+      innerText: "",
+      textContent: "",
+      getBoundingClientRect: () => ({ width: config.width ?? 400, height: config.height ?? 40 }),
+      getClientRects: () => config.display === "none" ? [] : [{}],
+      computedStyle: {
+        display: config.display ?? "block",
+        visibility: config.visibility ?? "visible",
+        opacity: String(config.opacity ?? 1)
+      }
+    };
+    const candidateComposer = {
+      computedStyle: {
+        display: config.composerDisplay ?? "block",
+        visibility: config.composerVisibility ?? "visible",
+        opacity: String(config.composerOpacity ?? 1)
+      },
+      querySelectorAll: selector => selector === '[contenteditable="true"]' ? [candidateEditor] : []
+    };
+    candidateEditor.parentElement = candidateComposer;
+    return candidateComposer;
+  });
+  const composers = [composer, ...additionalComposerNodes];
   const document = {
     activeElement: null,
     documentElement: {},
     querySelectorAll(selector) {
-      if (selector === "[data-chatgpt-composer]") return [composer];
+      if (selector === "[data-chatgpt-composer]") return composers;
       if (selector === '[data-message-author-role="user"]') return userMessages;
       if (selector === '[data-message-author-role="assistant"]') return assistantMessages;
       if (selector === "[data-message-author-role]") return [...userMessages, ...assistantMessages];
@@ -131,7 +160,7 @@ function loadContentScript({ composerIdle = false, assistantResponse = true, exe
   runInNewContext(
     readFileSync(join(__dirname, "..", "content.js"), "utf8"),
     {
-      browser, document, location: { pathname: "/c/test-conversation" },
+      browser, document, getComputedStyle: element => element.computedStyle || { display: "block", visibility: "visible", opacity: "1" }, location: { pathname: "/c/test-conversation" },
       navigator: { userActivation: { isActive: false, hasBeenActive: true } },
       MutationObserver, Date: FastDate, setTimeout: (callback) => setTimeout(callback, 0), console
     }
@@ -312,4 +341,47 @@ test("insertText rejection reports focus, selection, activation, and insertion d
   const result = await harness.deliver(triggerMessage());
   assert.equal(result.sent, false);
   assert.match(result.reason, /insert-command-rejected:focus=1;selection=inside;activation=inactive;pageFocus=1;editable=1;input=0;textMatch=0;textLength=0/);
+});
+
+
+test("composer selection rejects zero-sized and subpixel editor layers", async () => {
+  for (const rect of [{ width: 0, height: 40 }, { width: 0.5, height: 40 }, { width: 400, height: 0.5 }]) {
+    const harness = loadContentScript({ composerIdle: true, editorRect: rect });
+    const result = await harness.deliver(triggerMessage());
+    assert.equal(result.sent, false);
+    assert.equal(result.reason, "conversation-or-composer-not-ready");
+  }
+});
+
+test("composer selection rejects hidden and transparent editor layers", async () => {
+  for (const style of [
+    { display: "none", visibility: "visible", opacity: "1" },
+    { display: "block", visibility: "hidden", opacity: "1" },
+    { display: "block", visibility: "visible", opacity: "0" }
+  ]) {
+    const harness = loadContentScript({ composerIdle: true, editorStyle: style });
+    const result = await harness.deliver(triggerMessage());
+    assert.equal(result.sent, false);
+    assert.equal(result.reason, "conversation-or-composer-not-ready");
+  }
+});
+
+test("composer selection rejects ambiguous multiple visible editor layers", async () => {
+  const harness = loadContentScript({
+    composerIdle: true,
+    extraComposers: [{ width: 400, height: 40 }]
+  });
+  const result = await harness.deliver(triggerMessage());
+  assert.equal(result.sent, false);
+  assert.equal(result.reason, "conversation-or-composer-not-ready");
+});
+
+test("composer selection ignores a tiny duplicate and selects the sole usable editor", async () => {
+  const harness = loadContentScript({
+    composerIdle: true,
+    extraComposers: [{ width: 0.5, height: 0.5 }]
+  });
+  const result = await harness.deliver(triggerMessage());
+  assert.equal(result.sent, true);
+  assert.equal(result.receipt, "chatgpt_message_observed");
 });
