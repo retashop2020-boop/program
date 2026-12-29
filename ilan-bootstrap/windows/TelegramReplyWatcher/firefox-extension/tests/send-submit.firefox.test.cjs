@@ -2,11 +2,12 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { firefox } = require("playwright");
 
-async function withFirefox(run) {
+async function withFirefox(run, acceptSubmit = true) {
   const browser = await firefox.launch({ headless: true });
   try {
     const page = await browser.newPage();
     await page.setContent(`
+      <!doctype html><html data-accept-submit="${acceptSubmit}"><body>
       <form id="composer">
         <div id="editor" contenteditable="true">controlled Firefox test message</div>
         <button id="send" type="submit" aria-label="Send">Send</button>
@@ -32,10 +33,8 @@ async function withFirefox(run) {
           editor.textContent = "";
         });
       </script>
+      </body></html>
     `);
-    await page.evaluate(accept => {
-      document.documentElement.dataset.acceptSubmit = String(accept);
-    }, true);
     await run(page);
   } finally {
     await browser.close();
@@ -55,14 +54,11 @@ test("Firefox trusted Send click submits the form and produces an observable mes
     assert.equal(result.events.every(event => event.trusted), true);
     assert.equal(result.message, "controlled Firefox test message");
     assert.equal(result.composerText, "");
-  });
+  }, false);
 });
 
 test("Firefox Submit without an accepted message cannot produce a receipt", async () => {
   await withFirefox(async page => {
-    await page.evaluate(() => {
-      document.documentElement.dataset.acceptSubmit = "false";
-    });
     await page.getByRole("button", { name: "Send" }).click();
     const result = await page.evaluate(() => ({
       events: window.events,
