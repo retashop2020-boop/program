@@ -4,6 +4,7 @@ let nativePort = null;
 let pollTimer = null;
 let busy = false;
 let lastDelivery = "idle";
+let lastDeliveryStage = "idle";
 let bridgeRunning = false;
 let nativeCommandChain = Promise.resolve();
 
@@ -35,6 +36,7 @@ function publishStatus(extra = {}) {
     enabled: undefined,
     nativeConnected: !!nativePort,
     lastDelivery,
+    lastDeliveryStage,
     ...extra
   }).catch(() => {});
 }
@@ -134,6 +136,7 @@ async function pollOnce() {
     const tab = await activeChatTab();
     if (!tab) {
       lastDelivery = "waiting-for-chat";
+      lastDeliveryStage = "active-chat-tab";
       publishStatus();
       schedulePoll(1500);
       return;
@@ -143,6 +146,7 @@ async function pollOnce() {
     const result = await sendNative({ command: "lease_next" });
     if (!result.ok || !result.event) {
       lastDelivery = "idle";
+      lastDeliveryStage = "lease";
       publishStatus();
       schedulePoll(1200);
       return;
@@ -164,6 +168,7 @@ async function pollOnce() {
           lease_token: result.event.lease_token
         });
         lastDelivery = "approval-packet-waiting";
+        lastDeliveryStage = deliveryStage;
         publishStatus();
         return;
       }
@@ -172,6 +177,7 @@ async function pollOnce() {
         // Keep the event leased; lease_next can reclaim it after its 180s lease.
         // Never ACK or discard an event whose approval binding failed.
         lastDelivery = "approval-packet-unavailable";
+        lastDeliveryStage = deliveryStage;
         publishStatus();
         return;
       }
@@ -195,6 +201,7 @@ async function pollOnce() {
       if (!currentRequest || currentRequest.payload_hash !== packet?.payload_hash) {
         // Missing or mismatched live state is not authorization. Keep the event leased.
         lastDelivery = "approval-status-unavailable";
+        lastDeliveryStage = deliveryStage;
         publishStatus();
         return;
       }
@@ -212,6 +219,7 @@ async function pollOnce() {
         lastDelivery = retired && retired.ok === true
           ? "approval-not-pending-not-dispatched"
           : "approval-terminal-ack-rejected";
+        lastDeliveryStage = deliveryStage;
         publishStatus();
         return;
       }
@@ -258,6 +266,7 @@ async function pollOnce() {
     if (response && response.sent === true
       && response.receipt === "chatgpt_message_observed") {
       deliveryStage = "queue-ack";
+      lastDeliveryStage = deliveryStage;
       const ackResult = await sendNative({
         command: "ack",
         id: result.event.id,
@@ -277,15 +286,17 @@ async function pollOnce() {
       // caused the same trigger to be inserted again on every poll cycle.
       // The 180-second lease allows the bounded assistant-response wait before a cautious retry.
       lastDelivery = (response && response.reason) || "retry-wait-lease-expiry";
+      lastDeliveryStage = deliveryStage;
     }
     publishStatus();
   } catch (_) {
     lastDelivery = `delivery-error:${deliveryStage}`;
+    lastDeliveryStage = deliveryStage;
     publishStatus();
   } finally {
     busy = false;
     schedulePoll(
-      lastDelivery === "delivery-error" ? 3000
+      lastDelivery.startsWith("delivery-error:") ? 3000
         : lastDelivery === "approval-packet-waiting" ? 1500
           : lastDelivery === "approval-packet-unavailable"
           || lastDelivery === "ack-rejected"
@@ -322,7 +333,8 @@ browser.runtime.onMessage.addListener(async (message, sender) => {
       queued,
       approvals,
       approvalAvailable,
-      lastDelivery
+      lastDelivery,
+      lastDeliveryStage
     };
   }
   if (message && message.type === "record-extension-display") {
