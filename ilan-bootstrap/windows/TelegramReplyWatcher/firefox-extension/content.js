@@ -140,17 +140,9 @@ async function insertAndSend(text, trackApprovalDecision = true) {
   // Do not place the next trigger in the composer while ChatGPT is generating
   // the previous response. Wait for Stop to disappear and Send to return.
   if (hasObservedUserMessage(text)) {
-    const assistantMessages = document.querySelectorAll('[data-message-author-role="assistant"]');
-    const responseAlreadyExists = hasAssistantResponseAfterUserMessage(text);
-    assistantMessageBaseline = responseAlreadyExists
-      ? Math.max(0, assistantMessages.length - 1)
-      : assistantMessages.length;
+    assistantMessageBaseline = document.querySelectorAll('[data-message-author-role="assistant"]').length;
     awaitingApprovalDecision = trackApprovalDecision;
-    const answered = await waitForAssistantResponse(text);
-    if (answered) inspectApprovalDecision();
-    return answered
-      ? { sent: true, receipt: "assistant_response_observed", duplicatePrevented: true }
-      : { sent: false, reason: "assistant-response-pending", duplicatePrevented: true };
+    return { sent: true, receipt: "chatgpt_message_observed", duplicatePrevented: true };
   }
   const target = await waitForGenerationComplete();
   if (!target) return { sent: false, reason: "generation-wait-timeout" };
@@ -217,10 +209,7 @@ async function insertAndSend(text, trackApprovalDecision = true) {
       sendButton.click();
       const observed = await waitForUserMessage(text);
       if (!observed) return { sent: false, reason: "chat-message-receipt-timeout" };
-      const answered = await waitForAssistantResponse(text);
-      return answered
-        ? { sent: true, receipt: "assistant_response_observed" }
-        : { sent: false, reason: "assistant-response-pending" };
+      return { sent: true, receipt: "chatgpt_message_observed" };
     }
     await new Promise(resolve => setTimeout(resolve, 250));
   }
