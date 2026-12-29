@@ -82,6 +82,7 @@ def test_transport_only_request_is_not_expired_by_decision_ttl(tmp_path):
         details={"operation": "NO-OP"},
         timeout_seconds=1,
         origin={"chat_id": "-100123", "message_id": "303"},
+        delivery_timeout_seconds=600,
     )
     with queue._connect() as db:
         db.execute(
@@ -153,4 +154,25 @@ def test_delivery_stage_diagnostics_are_durable_and_validated(tmp_path):
     assert history[0]["stage"] == "content-script-dispatch"
     assert history[0]["outcome"] == "failed"
     assert history[0]["detail"] == "editor was unavailable"
+
+def test_transport_only_request_expires_at_its_delivery_deadline(tmp_path):
+    queue = EventQueue(tmp_path / "events.db")
+    created = queue.create_approval_request(
+        request_id="g" * 32,
+        mission_id="transport-deadline",
+        tool_name="approval_transport_test",
+        details={"operation": "NO-OP"},
+        timeout_seconds=600,
+        origin={"chat_id": "-100123", "message_id": "307"},
+        delivery_timeout_seconds=1,
+    )
+    with queue._connect() as db:
+        db.execute(
+            "UPDATE approval_requests SET delivery_expires_at = 0 WHERE request_id = ?",
+            (created["request_id"],),
+        )
+    event = queue.lease_next()
+    assert event is not None
+    assert event["payload"]["approval_packet"]["request_status"] == "expired"
+    assert queue.get_approval_request(created["request_id"])["status"] == "expired"
 
