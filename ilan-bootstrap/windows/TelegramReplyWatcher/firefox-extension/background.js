@@ -132,6 +132,8 @@ async function activeChatTab() {
 
 async function pollOnce() {
   let deliveryStage = "preflight";
+  let deliveryEvent = null;
+  let deliveryPayloadForDiagnostics = null;
   pollTimer = null;
   if (!nativePort) {
     connectNative();
@@ -169,7 +171,9 @@ async function pollOnce() {
       return;
     }
 
+    deliveryEvent = result.event;
     let deliveryPayload = result.event.payload;
+    deliveryPayloadForDiagnostics = deliveryPayload;
     await persistDeliveryStage("lease", "succeeded", "Event leased", result.event, deliveryPayload);
     if (deliveryPayload.approval_candidate === true && !deliveryPayload.approval_packet) {
       deliveryStage = "approval-packet-lookup";
@@ -200,6 +204,7 @@ async function pollOnce() {
         return;
       }
       deliveryPayload = { ...deliveryPayload, approval_packet: packetResult.packet };
+      deliveryPayloadForDiagnostics = deliveryPayload;
     }
 
     // Approval packets are snapshots captured when the request was created.
@@ -252,6 +257,7 @@ async function pollOnce() {
           expires_at: currentRequest.expires_at
         }
       };
+      deliveryPayloadForDiagnostics = deliveryPayload;
     }
 
     // Re-check the toggle and active tab immediately before dispatch.
@@ -316,7 +322,11 @@ async function pollOnce() {
     }
     publishStatus();
   } catch (error) {
-    await persistDeliveryStage(deliveryStage, "failed", error && error.message ? error.message : "Unexpected delivery-stage error");
+    await persistDeliveryStage(
+      deliveryStage, "failed",
+      error && error.message ? error.message : "Unexpected delivery-stage error",
+      deliveryEvent, deliveryPayloadForDiagnostics
+    );
     lastDelivery = `delivery-error:${deliveryStage}`;
     lastDeliveryStage = deliveryStage;
     publishStatus();
