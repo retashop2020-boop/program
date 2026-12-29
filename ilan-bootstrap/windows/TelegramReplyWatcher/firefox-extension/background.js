@@ -83,6 +83,22 @@ function sendNative(message) {
   return result;
 }
 
+async function persistDeliveryStage(stage, outcome, detail, event, payload) {
+  try {
+    const packet = payload && payload.approval_packet;
+    await sendNative({
+      command: "record_delivery_stage",
+      stage,
+      outcome,
+      detail: String(detail || "").slice(0, 500),
+      request_id: packet && packet.request_id,
+      event_key: event && event.event_key
+    });
+  } catch (_) {
+    // Diagnostics must never block or change the delivery/authorization path.
+  }
+}
+
 async function updateApprovalBadge() {
   if (!nativePort) return;
   try {
@@ -145,6 +161,7 @@ async function pollOnce() {
     deliveryStage = "lease";
     const result = await sendNative({ command: "lease_next" });
     if (!result.ok || !result.event) {
+      await persistDeliveryStage("lease", "idle", result.ok ? "No queued event available" : "Native lease request failed");
       lastDelivery = "idle";
       lastDeliveryStage = "lease";
       publishStatus();
@@ -153,6 +170,7 @@ async function pollOnce() {
     }
 
     let deliveryPayload = result.event.payload;
+    await persistDeliveryStage("lease", "succeeded", "Event leased", result.event, deliveryPayload);
     if (deliveryPayload.approval_candidate === true && !deliveryPayload.approval_packet) {
       deliveryStage = "approval-packet-lookup";
       const packetResult = await sendNative({
@@ -189,6 +207,7 @@ async function pollOnce() {
     if (deliveryPayload.approval_candidate === true) {
       const packet = deliveryPayload.approval_packet;
       deliveryStage = "approval-status-lookup";
+      await persistDeliveryStage(deliveryStage, "started", "Looking up current approval status", result.event, deliveryPayload);
       const statusResult = packet?.request_id
         ? await sendNative({
           command: "approval_request_status",
@@ -199,14 +218,16 @@ async function pollOnce() {
         ? statusResult
         : null;
       if (!currentRequest || currentRequest.payload_hash !== packet?.payload_hash) {
+        await persistDeliveryStage(deliveryStage, "failed", "Approval status missing or payload hash mismatch", result.event, deliveryPayload);
         // Missing or mismatched live state is not authorization. Keep the event leased.
         lastDelivery = "approval-status-unavailable";
         lastDeliveryStage = deliveryStage;
         publishStatus();
         return;
       }
+      await persistDeliveryStage(deliveryStage, "succeeded", "Approval status and payload hash verified", result.event, deliveryPayload);
       if (currentRequest.status !== "pending"
-        || Number(currentRequest.expires_at) <= Date.now() / 1000) {
+        || (!packet?.transport_only && Number(currentRequest.expires_at) <= Date.now() / 1000)) {
         deliveryStage = "approval-terminal-ack";
         const retired = await sendNative({
           command: "ack_approval_not_pending",
@@ -259,6 +280,7 @@ async function pollOnce() {
     }
 
     deliveryStage = "content-script-dispatch";
+    await persistDeliveryStage(deliveryStage, "started", "Dispatching bound Telegram event to ChatGPT content script", result.event, deliveryPayload);
     const response = await browser.tabs.sendMessage(tab.id, {
       type: "deliver-trigger",
       payload: deliveryPayload
@@ -267,6 +289,7 @@ async function pollOnce() {
       && response.receipt === "chatgpt_message_observed") {
       deliveryStage = "queue-ack";
       lastDeliveryStage = deliveryStage;
+      await persistDeliveryStage(deliveryStage, "succeeded", "Exact ChatGPT user message observed; acknowledging queue event", result.event, deliveryPayload);
       const ackResult = await sendNative({
         command: "ack",
         id: result.event.id,
@@ -275,13 +298,16 @@ async function pollOnce() {
         detail: "Exact Trigger user message observed in the active ChatGPT conversation"
       });
       if (ackResult && ackResult.ok === true) {
+        await persistDeliveryStage(deliveryStage, "succeeded", "Queue ACK persisted", result.event, deliveryPayload);
         lastDelivery = "delivered-confirmed";
       } else {
+        await persistDeliveryStage(deliveryStage, "failed", "Native Host rejected queue ACK", result.event, deliveryPayload);
         // The ChatGPT user message is visible, but the durable queue ACK was rejected.
         // Keep the event leased; never report delivery as confirmed without queue deletion.
         lastDelivery = "ack-rejected";
       }
     } else {
+      await persistDeliveryStage(deliveryStage, "failed", (response && response.reason) || "Content script did not confirm message observation", result.event, deliveryPayload);
       // Keep the event leased after a failed UI dispatch. Immediate NACK
       // caused the same trigger to be inserted again on every poll cycle.
       // The 180-second lease allows the bounded assistant-response wait before a cautious retry.
@@ -289,7 +315,8 @@ async function pollOnce() {
       lastDeliveryStage = deliveryStage;
     }
     publishStatus();
-  } catch (_) {
+  } catch (error) {
+    await persistDeliveryStage(deliveryStage, "failed", error && error.message ? error.message : "Unexpected delivery-stage error");
     lastDelivery = `delivery-error:${deliveryStage}`;
     lastDeliveryStage = deliveryStage;
     publishStatus();
