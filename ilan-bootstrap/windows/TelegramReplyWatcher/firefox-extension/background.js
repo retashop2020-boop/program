@@ -163,7 +163,9 @@ async function pollOnce() {
     deliveryStage = "lease";
     const result = await sendNative({ command: "lease_next" });
     if (!result.ok || !result.event) {
-      await persistDeliveryStage("lease", "idle", result.ok ? "No queued event available" : "Native lease request failed");
+      if (!result.ok) {
+        await persistDeliveryStage("lease", "failed", "Native Host lease request failed");
+      }
       lastDelivery = "idle";
       lastDeliveryStage = "lease";
       publishStatus();
