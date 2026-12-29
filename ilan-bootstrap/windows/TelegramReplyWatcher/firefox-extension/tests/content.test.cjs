@@ -349,7 +349,7 @@ test("composer selection rejects zero-sized and subpixel editor layers", async (
     const harness = loadContentScript({ composerIdle: true, editorRect: rect });
     const result = await harness.deliver(triggerMessage());
     assert.equal(result.sent, false);
-    assert.equal(result.reason, "conversation-or-composer-not-ready");
+    assert.equal(result.reason, "conversation-or-composer-not-ready:no-usable-composer");
   }
 });
 
@@ -362,7 +362,7 @@ test("composer selection rejects hidden and transparent editor layers", async ()
     const harness = loadContentScript({ composerIdle: true, editorStyle: style });
     const result = await harness.deliver(triggerMessage());
     assert.equal(result.sent, false);
-    assert.equal(result.reason, "conversation-or-composer-not-ready");
+    assert.equal(result.reason, "conversation-or-composer-not-ready:no-usable-composer");
   }
 });
 
@@ -373,7 +373,7 @@ test("composer selection rejects ambiguous multiple visible editor layers", asyn
   });
   const result = await harness.deliver(triggerMessage());
   assert.equal(result.sent, false);
-  assert.equal(result.reason, "conversation-or-composer-not-ready");
+  assert.equal(result.reason, "conversation-or-composer-not-ready:ambiguous-composer-candidates");
 });
 
 test("composer selection ignores a tiny duplicate and selects the sole usable editor", async () => {

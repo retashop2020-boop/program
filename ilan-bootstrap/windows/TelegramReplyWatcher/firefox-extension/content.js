@@ -6,6 +6,7 @@ const ASSISTANT_RESPONSE_WAIT_TIMEOUT_MS = 120000;
 let awaitingApprovalDecision = false;
 let assistantMessageBaseline = 0;
 const processedApprovalDecisions = new Set();
+let composerSelectionFailure = null;
 
 function isUsableEditor(composer, editor) {
   const rect = editor.getBoundingClientRect();
@@ -33,12 +34,22 @@ function getVisibleComposer() {
     }
   }
   // Never guess between two similarly visible composer layers.
-  return candidates.length === 1 ? candidates[0] : null;
+  if (candidates.length === 1) {
+    composerSelectionFailure = null;
+    return candidates[0];
+  }
+  composerSelectionFailure = candidates.length > 1
+    ? "ambiguous-composer-candidates"
+    : "no-usable-composer";
+  return null;
 }
 
 function isConversationReady() {
-  return new RegExp("/c/[A-Za-z0-9_-]+").test(location.pathname)
-    && !!getVisibleComposer();
+  if (!new RegExp("/c/[A-Za-z0-9_-]+").test(location.pathname)) {
+    composerSelectionFailure = "not-in-conversation";
+    return false;
+  }
+  return !!getVisibleComposer();
 }
 
 function makeTrigger(payload) {
@@ -314,7 +325,12 @@ browser.runtime.onMessage.addListener(async message => {
   if (!message || message.type !== "deliver-trigger") return undefined;
   const state = await browser.storage.local.get({ enabled: false });
   if (!state.enabled) return { sent: false, reason: "disabled" };
-  if (!isConversationReady()) return { sent: false, reason: "conversation-or-composer-not-ready" };
+  if (!isConversationReady()) {
+    return {
+      sent: false,
+      reason: "conversation-or-composer-not-ready:" + (composerSelectionFailure || "unknown")
+    };
+  }
 
   const packet = message.payload?.approval_packet;
   const transportOnly = packet?.transport_only === true;
