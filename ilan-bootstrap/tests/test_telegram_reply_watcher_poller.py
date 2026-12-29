@@ -60,7 +60,7 @@ def test_poller_queues_only_replies_to_target_bot_and_advances_offset(tmp_path):
         "sender_id": "7001",
         "approval_candidate": False,
     }
-    assert queue.get_update_offset() == 42
+    assert queue.get_update_offset() == 43
 
 
 def test_poll_batch_commits_events_and_offset_as_one_unit(tmp_path):
