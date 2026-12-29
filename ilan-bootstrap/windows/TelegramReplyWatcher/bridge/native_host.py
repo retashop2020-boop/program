@@ -166,6 +166,7 @@ class NativeHost:
                 "payload_hash": approval["payload_hash"],
                 "status": approval["status"],
                 "expires_at": approval["expires_at"],
+                "delivery_expires_at": approval["delivery_expires_at"],
             }
         if command == "record_delivery_stage":
             stage = str(request.get("stage", ""))
