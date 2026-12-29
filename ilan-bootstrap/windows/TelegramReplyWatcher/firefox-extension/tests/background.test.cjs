@@ -136,6 +136,7 @@ test("Background reports the failing delivery stage when content dispatch throws
   await harness.context.__test.pollOnce();
   assert.equal(harness.acknowledgements.length, 0);
   assert.equal(harness.statusUpdates.at(-1).lastDelivery, "delivery-error:content-script-dispatch");
+  assert.equal(harness.statusUpdates.at(-1).lastDeliveryStage, "content-script-dispatch");
 });
 
 test("Background does not lease an event when the active tab is not a ChatGPT conversation", async () => {
@@ -326,4 +327,5 @@ test("Background keeps an approval event leased when its live status cannot be v
   assert.equal(harness.deliveryCalls, 0);
   assert.equal(harness.acknowledgements.length, 0);
   assert.equal(harness.statusUpdates.at(-1).lastDelivery, "approval-status-unavailable");
+  assert.equal(harness.statusUpdates.at(-1).lastDeliveryStage, "approval-status-lookup");
 });
