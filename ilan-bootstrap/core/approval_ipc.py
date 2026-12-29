@@ -15,7 +15,7 @@ DEFAULT_TIMEOUT_SECONDS = 5.0
 _RPC_SCHEMAS = {
     "create_approval_request": (
         {"request_id", "mission_id", "tool_name", "details", "timeout_seconds"},
-        {"origin"},
+        {"origin", "delivery_timeout_seconds"},
     ),
     "record_approval_header": (
         {"request_id", "chat_id", "header_message_id"},
@@ -86,6 +86,13 @@ def validate_rpc_arguments(operation: str, arguments: dict) -> None:
         timeout = arguments.get("timeout_seconds")
         if isinstance(timeout, bool) or not isinstance(timeout, int) or not 1 <= timeout <= 86400:
             raise ValueError("INVALID_TIMEOUT_SECONDS")
+        delivery_timeout = arguments.get("delivery_timeout_seconds")
+        if delivery_timeout is not None and (
+            isinstance(delivery_timeout, bool)
+            or not isinstance(delivery_timeout, int)
+            or not 1 <= delivery_timeout <= 86400
+        ):
+            raise ValueError("INVALID_DELIVERY_TIMEOUT_SECONDS")
         origin = arguments.get("origin")
         if origin is not None:
             if not isinstance(origin, dict) or set(origin) - {"chat_id", "message_id", "sender_id"}:
