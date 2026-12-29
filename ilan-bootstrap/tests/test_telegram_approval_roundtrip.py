@@ -290,6 +290,8 @@ def test_approval_broker_notifies_and_binds_the_exact_telegram_message(tmp_path)
             break
         time.sleep(0.01)
     assert request is not None
+    while not notices and time.monotonic() < deadline:
+        time.sleep(0.01)
     assert notices and notices[0]["request_id"] == request["request_id"]
     packet = None
     while time.monotonic() < deadline:
