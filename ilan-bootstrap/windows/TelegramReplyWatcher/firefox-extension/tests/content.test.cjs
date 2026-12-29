@@ -298,3 +298,18 @@ test("expired approval packets cannot produce a ChatGPT approval decision", asyn
     item.type === "queue-chatgpt-approval-decision"
   ).length, 0);
 });
+
+test("delivery establishes a collapsed caret inside the Composer before insertText", async () => {
+  const harness = loadContentScript({ composerIdle: true });
+  const result = await harness.deliver(triggerMessage());
+  assert.equal(result.sent, true);
+  assert.equal(harness.selection.anchorNode !== null, true);
+  assert.equal(harness.selection.isCollapsed, true);
+});
+
+test("insertText rejection reports focus, selection, activation, and insertion diagnostics", async () => {
+  const harness = loadContentScript({ composerIdle: true, execCommandResult: false });
+  const result = await harness.deliver(triggerMessage());
+  assert.equal(result.sent, false);
+  assert.match(result.reason, /insert-command-rejected:focus=1;selection=inside;activation=inactive;pageFocus=1;editable=1;input=0;textMatch=0;textLength=0/);
+});
