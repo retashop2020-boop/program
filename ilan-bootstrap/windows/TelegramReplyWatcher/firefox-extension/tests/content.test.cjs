@@ -193,16 +193,16 @@ test("delivery inserts, sends, and observes the exact trigger in the conversatio
   const result = await harness.deliver(triggerMessage());
   assert.deepEqual(
     { sent: result.sent, receipt: result.receipt },
-    { sent: true, receipt: "assistant_response_observed" }
+    { sent: true, receipt: "chatgpt_message_observed" }
   );
 });
 
 
-test("delivery keeps the event unacknowledged when ChatGPT has not answered", async () => {
+test("delivery receipt does not wait for an assistant response", async () => {
   const harness = loadContentScript({ composerIdle: true, assistantResponse: false });
   const result = await harness.deliver(triggerMessage());
-  assert.equal(result.sent, false);
-  assert.equal(result.reason, "assistant-response-pending");
+  assert.equal(result.sent, true);
+  assert.equal(result.receipt, "chatgpt_message_observed");
   assert.equal(harness.userMessages.length, 1);
 });
 
@@ -210,8 +210,9 @@ test("retry waits for the response without inserting a duplicate trigger", async
   const harness = loadContentScript({ composerIdle: true, assistantResponse: false });
   const first = await harness.deliver(triggerMessage());
   const second = await harness.deliver(triggerMessage());
-  assert.equal(first.sent, false);
-  assert.equal(second.sent, false);
+  assert.equal(first.sent, true);
+  assert.equal(second.sent, true);
+  assert.equal(second.receipt, "chatgpt_message_observed");
   assert.equal(harness.userMessages.length, 1);
 });
 
@@ -226,7 +227,7 @@ test("retry observes a late approval marker without inserting another trigger", 
       approval_packet: { transport_only: false, request_status: "pending" }
     }
   });
-  assert.equal(first.sent, false);
+  assert.equal(first.sent, true);
   harness.addAssistantResponse(
     "[ILAN_APPROVAL_DECISION v1] request_id=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa payload_hash=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb decision=approved"
   );
@@ -238,7 +239,7 @@ test("retry observes a late approval marker without inserting another trigger", 
     }
   });
   assert.equal(retry.sent, true);
-  assert.equal(retry.receipt, "assistant_response_observed");
+  assert.equal(retry.receipt, "chatgpt_message_observed");
   assert.equal(harness.userMessages.length, 1);
   assert.equal(harness.runtimeMessages.filter(message =>
     message.type === "queue-chatgpt-approval-decision"
