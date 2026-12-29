@@ -183,6 +183,34 @@ async function insertAndSend(text, trackApprovalDecision = true) {
       return { sent: false, reason: "composer-focus-failed" };
     }
 
+    // Firefox can retain a stale Selection after programmatic focus changes.
+    // Explicitly place the caret inside the empty editor before execCommand.
+    const selection = document.getSelection();
+    if (!selection) {
+      return { sent: false, reason: "composer-selection-unavailable" };
+    }
+    try {
+      const range = document.createRange();
+      range.selectNodeContents(editor);
+      range.collapse(false);
+      selection.removeAllRanges();
+      selection.addRange(range);
+    } catch (_) {
+      return { sent: false, reason: "composer-selection-placement-failed" };
+    }
+    const selectionInsideEditor = !!selection.anchorNode
+      && (selection.anchorNode === editor || editor.contains(selection.anchorNode));
+    if (!selectionInsideEditor) {
+      return { sent: false, reason: "composer-selection-outside-editor" };
+    }
+
+    const activationState = typeof navigator !== "undefined" && navigator.userActivation
+      ? (navigator.userActivation.isActive ? "active" : "inactive")
+      : "unknown";
+    const pageHasFocus = typeof document.hasFocus === "function"
+      ? document.hasFocus()
+      : null;
+
     let inputEventSeen = false;
     const observeInput = () => {
       inputEventSeen = true;
@@ -198,7 +226,14 @@ async function insertAndSend(text, trackApprovalDecision = true) {
     currentText = readText();
     editor.removeEventListener("input", observeInput);
 
-    if (!commandResult) return { sent: false, reason: "insert-command-rejected" };
+    if (!commandResult) {
+      const focusState = document.activeElement === editor ? "1" : "0";
+      const pageFocusState = pageHasFocus === null ? "unknown" : pageHasFocus ? "1" : "0";
+      return {
+        sent: false,
+        reason: `insert-command-rejected:focus=${focusState};selection=inside;activation=${activationState};pageFocus=${pageFocusState};editable=${editor.isContentEditable ? "1" : "0"};input=${inputEventSeen ? "1" : "0"};textMatch=${currentText === text ? "1" : "0"};textLength=${currentText.length}`
+      };
+    }
     if (currentText !== text) return { sent: false, reason: "inserted-text-mismatch" };
     if (!inputEventSeen) return { sent: false, reason: "input-event-not-observed" };
   }
