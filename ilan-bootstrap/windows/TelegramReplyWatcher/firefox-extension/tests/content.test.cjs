@@ -4,7 +4,7 @@ const { runInNewContext } = require("node:vm");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 
-function loadContentScript({ composerIdle = false, assistantResponse = true } = {}) {
+function loadContentScript({ composerIdle = false, assistantResponse = true, execCommandResult = true } = {}) {
   let listener;
   let mutationCallback;
   let now = 0;
@@ -14,8 +14,10 @@ function loadContentScript({ composerIdle = false, assistantResponse = true } = 
   const inputListeners = new Set();
   const editor = {
     isConnected: true,
+    isContentEditable: true,
     innerText: "",
     textContent: "",
+    contains: node => node === editor,
     getBoundingClientRect: () => ({ width: 400, height: 40 }),
     getClientRects: () => [{}],
     focus() {
@@ -53,6 +55,20 @@ function loadContentScript({ composerIdle = false, assistantResponse = true } = 
       sendButton.disabled = true;
     }
   };
+  const selection = {
+    anchorNode: { outsideEditor: true },
+    isCollapsed: true,
+    rangeCount: 1,
+    removeAllRanges() {
+      this.anchorNode = null;
+      this.rangeCount = 0;
+    },
+    addRange(range) {
+      this.anchorNode = range.node;
+      this.isCollapsed = range.collapsed;
+      this.rangeCount = 1;
+    }
+  };
   const composer = {
     querySelectorAll(selector) {
       if (selector === '[contenteditable="true"]') return [editor];
@@ -76,8 +92,16 @@ function loadContentScript({ composerIdle = false, assistantResponse = true } = 
     querySelector(selector) {
       return selector === 'button[aria-label="Stop generating"]' ? null : null;
     },
+    getSelection: () => selection,
+    createRange: () => ({
+      node: null,
+      collapsed: false,
+      selectNodeContents(node) { this.node = node; },
+      collapse() { this.collapsed = true; }
+    }),
+    hasFocus: () => true,
     execCommand(command, _showUI, text) {
-      if (command !== "insertText") return false;
+      if (command !== "insertText" || !execCommandResult || selection.anchorNode !== editor) return false;
       editor.innerText = text;
       editor.textContent = text;
       for (const callback of inputListeners) callback();
@@ -108,6 +132,7 @@ function loadContentScript({ composerIdle = false, assistantResponse = true } = 
     readFileSync(join(__dirname, "..", "content.js"), "utf8"),
     {
       browser, document, location: { pathname: "/c/test-conversation" },
+      navigator: { userActivation: { isActive: false, hasBeenActive: true } },
       MutationObserver, Date: FastDate, setTimeout: (callback) => setTimeout(callback, 0), console
     }
   );
@@ -115,6 +140,7 @@ function loadContentScript({ composerIdle = false, assistantResponse = true } = 
     deliver: message => listener(message),
     userMessages,
     runtimeMessages,
+    selection,
     addAssistantResponse(text) {
       assistantMessages.push({
         innerText: text,
