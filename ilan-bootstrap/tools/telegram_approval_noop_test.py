@@ -70,6 +70,7 @@ def run_noop_approval_transport_test(
         details=TEST_DETAILS,
         timeout_seconds=timeout_seconds,
         origin={"chat_id": chat_id, "message_id": origin_message_id, "sender_id": sender_id},
+        delivery_timeout_seconds=timeout_seconds,
     )
     try:
         def bind_header(notification_chat_id, header_message_id):
