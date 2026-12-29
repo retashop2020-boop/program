@@ -256,19 +256,19 @@ async function pollOnce() {
       payload: deliveryPayload
     });
     if (response && response.sent === true
-      && response.receipt === "assistant_response_observed") {
+      && response.receipt === "chatgpt_message_observed") {
       deliveryStage = "queue-ack";
       const ackResult = await sendNative({
         command: "ack",
         id: result.event.id,
         lease_token: result.event.lease_token,
-        outcome: "assistant_response_observed",
-        detail: "Assistant response observed after the exact Trigger in the active conversation"
+        outcome: "chatgpt_message_observed",
+        detail: "Exact Trigger user message observed in the active ChatGPT conversation"
       });
       if (ackResult && ackResult.ok === true) {
         lastDelivery = "delivered-confirmed";
       } else {
-        // The assistant response is visible, but the durable queue ACK was rejected.
+        // The ChatGPT user message is visible, but the durable queue ACK was rejected.
         // Keep the event leased; never report delivery as confirmed without queue deletion.
         lastDelivery = "ack-rejected";
       }
@@ -288,7 +288,6 @@ async function pollOnce() {
       lastDelivery === "delivery-error" ? 3000
         : lastDelivery === "approval-packet-waiting" ? 1500
           : lastDelivery === "approval-packet-unavailable"
-          || lastDelivery === "assistant-response-pending"
           || lastDelivery === "ack-rejected"
           || lastDelivery === "approval-terminal-ack-rejected" ? 61000 : 800
     );
