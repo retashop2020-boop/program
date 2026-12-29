@@ -61,6 +61,21 @@ class EventQueue:
                 )
             """)
             db.execute("""
+                CREATE TABLE IF NOT EXISTS delivery_stage_log (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    request_id TEXT,
+                    event_key TEXT,
+                    stage TEXT NOT NULL,
+                    outcome TEXT NOT NULL,
+                    detail TEXT,
+                    created_at REAL NOT NULL
+                )
+            """)
+            db.execute("""
+                CREATE INDEX IF NOT EXISTS idx_delivery_stage_request
+                ON delivery_stage_log(request_id, id)
+            """)
+            db.execute("""
                 CREATE TABLE IF NOT EXISTS watcher_state (
                     key TEXT PRIMARY KEY,
                     value TEXT NOT NULL
@@ -353,14 +368,18 @@ class EventQueue:
             if isinstance(packet, dict) and packet.get("request_id"):
                 request = db.execute(
                     """
-                    SELECT status, expires_at, notification_chat_id,
+                    SELECT status, expires_at, tool_name, notification_chat_id,
                            notification_header_message_id, notification_message_id
                     FROM approval_requests WHERE request_id = ?
                     """,
                     (packet["request_id"],),
                 ).fetchone()
                 if request is not None:
-                    if request["status"] == "pending" and request["expires_at"] <= now:
+                    if (
+                        request["status"] == "pending"
+                        and request["tool_name"] != "approval_transport_test"
+                        and request["expires_at"] <= now
+                    ):
                         db.execute(
                             "UPDATE approval_requests SET status = 'expired' WHERE request_id = ? AND status = 'pending'",
                             (packet["request_id"],),
@@ -488,7 +507,7 @@ class EventQueue:
                 return False
             request = db.execute(
                 """
-                SELECT payload_hash, status, expires_at
+                SELECT payload_hash, status, expires_at, tool_name
                 FROM approval_requests WHERE request_id = ?
                 """,
                 (request_id,),
@@ -498,7 +517,11 @@ class EventQueue:
                 return False
             now = time.time()
             status = request["status"]
-            if status == "pending" and request["expires_at"] <= now:
+            if (
+                status == "pending"
+                and request["tool_name"] != "approval_transport_test"
+                and request["expires_at"] <= now
+            ):
                 db.execute(
                     """
                     UPDATE approval_requests SET status = 'expired'
@@ -938,6 +961,46 @@ class EventQueue:
                 "created_at": row["created_at"],
             }
 
+    def record_delivery_stage(
+        self, stage: str, outcome: str, detail: str = "",
+        *, request_id: str | None = None, event_key: str | None = None,
+    ) -> bool:
+        allowed_stages = {
+            "lease", "approval-status-lookup", "content-script-dispatch", "queue-ack"
+        }
+        allowed_outcomes = {"started", "succeeded", "failed", "idle", "skipped"}
+        if stage not in allowed_stages or outcome not in allowed_outcomes:
+            return False
+        with self._connect() as db:
+            db.execute(
+                """
+                INSERT INTO delivery_stage_log
+                (request_id, event_key, stage, outcome, detail, created_at)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    str(request_id) if request_id else None,
+                    str(event_key) if event_key else None,
+                    stage, outcome, str(detail or "")[:500], time.time(),
+                ),
+            )
+        return True
+
+    def get_delivery_stage_history(
+        self, request_id: str, limit: int = 50
+    ) -> list[dict[str, Any]]:
+        with self._connect() as db:
+            rows = db.execute(
+                """
+                SELECT stage, outcome, detail, created_at
+                FROM delivery_stage_log
+                WHERE request_id = ?
+                ORDER BY id DESC LIMIT ?
+                """,
+                (request_id, max(1, min(int(limit), 200))),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
     def enqueue_approval_packet_event(
         self, chat_id: str, origin_message_id: str, header_message_id: str
     ) -> bool:
@@ -1124,6 +1187,7 @@ class EventQueue:
                 """
                 UPDATE approval_requests SET status = 'expired'
                 WHERE status = 'pending' AND expires_at <= ?
+                  AND tool_name != 'approval_transport_test'
                 """,
                 (now,),
             )
@@ -1149,6 +1213,7 @@ class EventQueue:
                 """
                 UPDATE approval_requests SET status = 'expired'
                 WHERE status = 'pending' AND expires_at <= ?
+                  AND tool_name != 'approval_transport_test'
                 """,
                 (now,),
             )
@@ -1262,7 +1327,7 @@ class EventQueue:
 
             row = db.execute(
                 """
-                SELECT payload_hash, status, expires_at
+                SELECT payload_hash, status, expires_at, tool_name
                 FROM approval_requests WHERE request_id = ?
                 """,
                 (request_id,),
@@ -1338,7 +1403,11 @@ class EventQueue:
             if row is None:
                 return None
             status = row["status"]
-            if status == "pending" and row["expires_at"] <= time.time():
+            if (
+                status == "pending"
+                and row["tool_name"] != "approval_transport_test"
+                and row["expires_at"] <= time.time()
+            ):
                 db.execute(
                     "UPDATE approval_requests SET status = 'expired' WHERE request_id = ? AND status = 'pending'",
                     (request_id,),
