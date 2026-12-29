@@ -290,8 +290,13 @@ class RelayHTTPServer(ThreadingHTTPServer):
                 arguments = payload["arguments"]
                 try:
                     validate_rpc_arguments(operation, arguments)
-                except (TypeError, ValueError):
-                    self._json(400, {"error": "INVALID_APPROVAL_RPC_ARGUMENTS"})
+                except (TypeError, ValueError) as exc:
+                    # Validator errors are fixed reason codes; never echo argument values.
+                    self._json(400, {
+                        "error": "INVALID_APPROVAL_RPC_ARGUMENTS",
+                        "operation": operation,
+                        "reason": str(exc),
+                    })
                     return
                 try:
                     result = getattr(server.approval_queue, operation)(**arguments)
