@@ -626,8 +626,14 @@ class EventQueue:
             now + (delivery_timeout_seconds if delivery_timeout_seconds is not None else timeout_seconds)
             if tool_name == "approval_transport_test" else None
         )
-        if delivery_timeout_seconds is not None and delivery_timeout_seconds <= 0:
-            raise ValueError("Delivery timeout must be positive")
+        if delivery_timeout_seconds is not None and (
+            isinstance(delivery_timeout_seconds, bool)
+            or not isinstance(delivery_timeout_seconds, int)
+            or delivery_timeout_seconds <= 0
+        ):
+            raise ValueError("Delivery timeout must be a positive integer")
+        if delivery_timeout_seconds is not None and tool_name != "approval_transport_test":
+            raise ValueError("Delivery timeout is only valid for transport-only requests")
         origin_chat_id = str(origin.get("chat_id")) if origin and origin.get("chat_id") else None
         origin_message_id = str(origin.get("message_id")) if origin and origin.get("message_id") else None
         with self._connect() as db:
@@ -1094,7 +1100,12 @@ class EventQueue:
                     )
                 )
             ):
-                if request is not None and request["status"] == "pending" and request["expires_at"] <= now:
+                if (
+                    request is not None
+                    and request["tool_name"] != "approval_transport_test"
+                    and request["status"] == "pending"
+                    and request["expires_at"] <= now
+                ):
                     db.execute(
                         "UPDATE approval_requests SET status = 'expired' WHERE request_id = ? AND status = 'pending'",
                         (str(decision["request_id"]),),
@@ -1190,7 +1201,12 @@ class EventQueue:
                             """,
                             (now, item["request_id"]),
                         )
-                elif request is not None and request["status"] == "pending" and request["expires_at"] <= now:
+                elif (
+                    request is not None
+                    and request["tool_name"] != "approval_transport_test"
+                    and request["status"] == "pending"
+                    and request["expires_at"] <= now
+                ):
                     db.execute(
                         "UPDATE approval_requests SET status = 'expired' WHERE request_id = ? AND status = 'pending'",
                         (item["request_id"],),
