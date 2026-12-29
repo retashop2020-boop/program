@@ -125,7 +125,7 @@ async function refresh() {
   bridgeToggle.textContent = status.bridgeEnabled ? "Stop Bridge" : "Start Bridge";
   watcherState.textContent = `Trigger delivery: ${status.enabled ? "enabled" : "disabled"}`;
   chat.textContent = `ChatGPT conversation: ${ready ? "active" : "not ready"}`;
-  delivery.textContent = `Delivery: ${status.lastDelivery || "idle"}`;
+  delivery.textContent = `Delivery: ${status.lastDelivery || "idle"}${status.lastDeliveryStage && status.lastDeliveryStage !== "idle" ? ` · stage: ${status.lastDeliveryStage}` : ""}`;
   watcherToggle.textContent = status.enabled ? "Disable Trigger delivery" : "Enable Trigger delivery";
   renderApprovals(status.approvals || [], status.nativeConnected === true, status.approvalAvailable === true);
   const displayedIds = (status.approvals || []).map(request => request.request_id);
