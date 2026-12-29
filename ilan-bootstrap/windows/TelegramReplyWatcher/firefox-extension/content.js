@@ -5,6 +5,7 @@ const GENERATION_WAIT_TIMEOUT_MS = 20000;
 const ASSISTANT_RESPONSE_WAIT_TIMEOUT_MS = 120000;
 let awaitingApprovalDecision = false;
 let assistantMessageBaseline = 0;
+const processedApprovalDecisions = new Set();
 
 function getVisibleComposer() {
   for (const composer of document.querySelectorAll(COMPOSER)) {
@@ -235,6 +236,12 @@ function inspectApprovalDecision() {
     awaitingApprovalDecision = false;
     return;
   }
+  const decisionKey = `${match[1]}:${match[2]}:${match[3]}`;
+  if (processedApprovalDecisions.has(decisionKey)) {
+    awaitingApprovalDecision = false;
+    return;
+  }
+  processedApprovalDecisions.add(decisionKey);
   awaitingApprovalDecision = false;
   browser.runtime.sendMessage({
     type: "queue-chatgpt-approval-decision",
