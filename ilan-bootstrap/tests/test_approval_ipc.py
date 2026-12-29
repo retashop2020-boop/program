@@ -78,6 +78,41 @@ def test_authenticated_rpc_round_trip_preserves_request_hash_and_telegram_bindin
     assert client.pending_approvals()[0]["request_id"] == "a" * 32
 
 
+
+def test_chatgpt_message_observed_receipt_is_readable_over_authenticated_ipc(approval_stack):
+    client, queue, _ = approval_stack
+    created = client.create_approval_request(
+        request_id="d" * 32,
+        mission_id="mission-delivery-receipt",
+        tool_name="approval_transport_test",
+        details={"operation": "transport receipt"},
+        timeout_seconds=60,
+        origin={"chat_id": "-1004416890064", "message_id": "origin-31"},
+    )
+    event = queue.lease_next()
+    assert event is not None
+    assert event["payload"]["approval_packet"]["request_id"] == created["request_id"]
+    assert queue.ack(
+        event["id"],
+        event["lease_token"],
+        outcome="chatgpt_message_observed",
+        detail="Exact user-side trigger observed in ChatGPT",
+    ) is True
+
+    receipt = client.get_approval_delivery_receipt(created["request_id"])
+    assert receipt["destination"] == "chatgpt"
+    assert receipt["outcome"] == "chatgpt_message_observed"
+    assert receipt["detail"] == "Exact user-side trigger observed in ChatGPT"
+    assert client.get_approval_delivery_receipt("d" * 32, "extension") is None
+
+
+def test_approval_receipt_rpc_rejects_unknown_destination(approval_stack):
+    client, _, _ = approval_stack
+    with pytest.raises(ApprovalIPCError, match="INVALID_APPROVAL_RELAY_ARGUMENTS"):
+        client.get_approval_delivery_receipt("e" * 32, "telegram")
+
+
+
 def test_first_valid_telegram_decision_wins_inside_windows_sqlite_transaction(approval_stack):
     client, queue, _ = approval_stack
     created = client.create_approval_request(
