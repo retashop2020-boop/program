@@ -4,7 +4,7 @@ const { runInNewContext } = require("node:vm");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 
-function loadContentScript({ composerIdle = false, assistantResponse = true, execCommandResult = true, editorRect = { width: 400, height: 40 }, editorStyle = { display: "block", visibility: "visible", opacity: "1" }, extraComposers = [] } = {}) {
+function loadContentScript({ composerIdle = false, assistantResponse = true, acceptSubmit = true, execCommandResult = true, editorRect = { width: 400, height: 40 }, editorStyle = { display: "block", visibility: "visible", opacity: "1" }, extraComposers = [] } = {}) {
   let listener;
   let mutationCallback;
   let now = 0;
@@ -63,7 +63,7 @@ function loadContentScript({ composerIdle = false, assistantResponse = true, exe
   };
   // Model the application submit handler separately from the button click.
   // A click alone must not create a user-message receipt.
-  form.addEventListener("submit", event => {
+  if (acceptSubmit) form.addEventListener("submit", event => {
     event.preventDefault();
     userMessages.push({
       innerText: editor.innerText,
@@ -280,13 +280,12 @@ test("delivery inserts, submits the form, and observes the exact trigger", async
 });
 
 test("a Send click without an accepted submit cannot produce a message receipt", async () => {
-  const harness = loadContentScript({ composerIdle: true });
-  // Remove the simulated application submit handler: click dispatches submit,
-  // but no user-message DOM node is created, so delivery must time out.
-  harness.formEvents.length = 0;
+  const harness = loadContentScript({ composerIdle: true, acceptSubmit: false });
   const result = await harness.deliver(triggerMessage());
-  assert.equal(result.sent, true);
+  assert.equal(result.sent, false);
+  assert.equal(result.reason, "chat-message-receipt-timeout");
   assert.deepEqual(harness.formEvents, ["click", "submit"]);
+  assert.equal(harness.userMessages.length, 0);
 });
 
 
