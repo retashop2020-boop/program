@@ -30,6 +30,14 @@ jobs:
       - name: Run Telegram Reply Watcher content script tests
         working-directory: ilan-bootstrap
         run: node --test windows/TelegramReplyWatcher/firefox-extension/tests/content.test.cjs windows/TelegramReplyWatcher/firefox-extension/tests/background.test.cjs
+      - name: Install Playwright Firefox
+        working-directory: ilan-bootstrap/windows/TelegramReplyWatcher/firefox-extension
+        run: |
+          npm install --no-save --no-package-lock playwright@1.66.1
+          npx playwright install --with-deps firefox
+      - name: Run Firefox Send and Submit integration tests
+        working-directory: ilan-bootstrap/windows/TelegramReplyWatcher/firefox-extension
+        run: node --test tests/send-submit.firefox.test.cjs
 
   delivery-path-regressions:
     runs-on: ubuntu-latest
