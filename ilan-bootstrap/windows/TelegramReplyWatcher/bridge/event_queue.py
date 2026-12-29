@@ -182,7 +182,7 @@ class EventQueue:
             now = time.time()
             request = db.execute(
                 """
-                SELECT payload_hash, status, expires_at,
+                SELECT payload_hash, status, expires_at, tool_name,
                        notification_chat_id, notification_message_id
                 FROM approval_requests WHERE request_id = ?
                 """,
@@ -190,6 +190,7 @@ class EventQueue:
             ).fetchone()
             if (
                 request is None
+                or request["tool_name"] == "approval_transport_test"
                 or request["status"] != "pending"
                 or request["expires_at"] <= now
                 or request["payload_hash"] != payload_hash
@@ -1038,7 +1039,7 @@ class EventQueue:
             db.execute("BEGIN IMMEDIATE")
             request = db.execute(
                 """
-                SELECT payload_hash, status, expires_at,
+                SELECT payload_hash, status, expires_at, tool_name,
                        notification_chat_id, notification_message_id
                 FROM approval_requests WHERE request_id = ?
                 """,
@@ -1047,6 +1048,7 @@ class EventQueue:
             now = time.time()
             if (
                 request is None
+                or request["tool_name"] == "approval_transport_test"
                 or request["status"] != "pending"
                 or request["expires_at"] <= now
                 or request["payload_hash"] != str(decision["payload_hash"])
@@ -1100,7 +1102,7 @@ class EventQueue:
             for item in rows:
                 request = db.execute(
                     """
-                    SELECT payload_hash, status, expires_at,
+                    SELECT payload_hash, status, expires_at, tool_name,
                            notification_chat_id, notification_message_id
                     FROM approval_requests WHERE request_id = ?
                     """,
@@ -1109,6 +1111,7 @@ class EventQueue:
                 applied = False
                 if (
                     request is not None
+                    and request["tool_name"] != "approval_transport_test"
                     and request["status"] == "pending"
                     and request["expires_at"] > now
                     and request["payload_hash"] == item["payload_hash"]
@@ -1263,6 +1266,13 @@ class EventQueue:
         try:
             db.execute("BEGIN IMMEDIATE")
             now = time.time()
+            request_kind = db.execute(
+                "SELECT tool_name FROM approval_requests WHERE request_id = ?",
+                (request_id,),
+            ).fetchone()
+            if request_kind is not None and request_kind["tool_name"] == "approval_transport_test":
+                db.commit()
+                return False
             queued = db.execute(
                 """
                 SELECT id, payload_hash, decision, created_at, chat_id, reply_to_message_id, decision_source
@@ -1275,7 +1285,7 @@ class EventQueue:
             if queued is not None:
                 pending_request = db.execute(
                     """
-                    SELECT payload_hash, status, expires_at,
+                    SELECT payload_hash, status, expires_at, tool_name,
                            notification_chat_id, notification_message_id
                     FROM approval_requests WHERE request_id = ?
                     """,
