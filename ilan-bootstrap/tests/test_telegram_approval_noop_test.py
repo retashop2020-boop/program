@@ -243,4 +243,4 @@ def test_noop_transport_does_not_poll_for_or_create_telegram_decisions():
     assert "TelegramBotPoller" not in source
     assert "TelegramApprovalCommandParser" not in source
     assert "get_approval_delivery_receipt" in source
-    assert 'outcome"] == "chatgpt_message_observed"' in source
+    assert 'receipt.get("outcome") == "chatgpt_message_observed"' in source
