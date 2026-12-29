@@ -126,6 +126,8 @@ class TelegramReplyPoller:
             chat = message.get("chat") or {}
             parent = message.get("reply_to_message") or {}
             parent_sender = parent.get("from") or {}
+            # Filter by the author of the message being replied to, not by the
+            # author of the reply itself. The latter is the human/bot responder.
             if (
                 str(chat.get("id")) != self.chat_id
                 or int(parent_sender.get("id", 0)) != self.target_bot_id
