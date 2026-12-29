@@ -31,6 +31,7 @@ _RPC_SCHEMAS = {
     "has_pending_approvals": (set(), set()),
     "pending_approvals": (set(), {"limit"}),
     "get_approval_request": ({"request_id"}, set()),
+    "get_approval_delivery_receipt": ({"request_id"}, {"destination"}),
     "expire_approval_request": ({"request_id"}, set()),
 }
 
@@ -68,9 +69,14 @@ def validate_rpc_arguments(operation: str, arguments: dict) -> None:
         "create_approval_request", "record_approval_header",
         "record_approval_notification", "clear_approval_header",
         "enqueue_approval_request_event", "get_approval_request",
-        "expire_approval_request",
+        "expire_approval_request", "get_approval_delivery_receipt",
     }:
         _require_string(arguments, "request_id", maximum=32, pattern=r"[0-9a-f]{32}")
+
+    if operation == "get_approval_delivery_receipt":
+        destination = arguments.get("destination", "chatgpt")
+        if destination not in {"chatgpt", "extension"}:
+            raise ValueError("INVALID_DESTINATION")
 
     if operation == "create_approval_request":
         _require_string(arguments, "mission_id")
@@ -227,3 +233,10 @@ class ApprovalQueueClient:
 
     def expire_approval_request(self, request_id):
         return self._call("expire_approval_request", request_id=request_id)
+
+    def get_approval_delivery_receipt(self, request_id, destination="chatgpt"):
+        return self._call(
+            "get_approval_delivery_receipt",
+            request_id=request_id,
+            destination=destination,
+        )
