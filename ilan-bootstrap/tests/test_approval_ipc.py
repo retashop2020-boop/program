@@ -79,6 +79,28 @@ def test_authenticated_rpc_round_trip_preserves_request_hash_and_telegram_bindin
 
 
 
+def test_transport_delivery_deadline_is_independent_over_authenticated_ipc(approval_stack):
+    client, queue, _ = approval_stack
+    created = client.create_approval_request(
+        request_id="c" * 32,
+        mission_id="mission-transport-deadline",
+        tool_name="approval_transport_test",
+        details={"operation": "NO-OP"},
+        timeout_seconds=1,
+        delivery_timeout_seconds=90,
+        origin={"chat_id": "-1004416890064", "message_id": "origin-30"},
+    )
+    with queue._connect() as db:
+        db.execute(
+            "UPDATE approval_requests SET expires_at = 0 WHERE request_id = ?",
+            (created["request_id"],),
+        )
+    request = client.get_approval_request(created["request_id"])
+    assert request["status"] == "pending"
+    assert request["delivery_expires_at"] > request["expires_at"]
+    assert client.has_pending_approvals() is True
+
+
 def test_chatgpt_message_observed_receipt_is_readable_over_authenticated_ipc(approval_stack):
     client, queue, _ = approval_stack
     created = client.create_approval_request(
