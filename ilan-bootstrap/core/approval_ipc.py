@@ -194,7 +194,14 @@ class ApprovalQueueClient:
             code = payload.get("error")
             if not isinstance(code, str):
                 code = "APPROVAL_RELAY_REQUEST_FAILED"
-            raise ApprovalIPCError(code)
+            reason = payload.get("reason")
+            if (
+                isinstance(reason, str) and reason.isascii()
+                and 1 <= len(reason) <= 64
+                and reason.replace("_", "").isalnum()
+            ):
+                raise ApprovalIPCError(f"{operation}: {code}: {reason}")
+            raise ApprovalIPCError(f"{operation}: {code}")
         return payload["result"]
 
     def create_approval_request(self, **arguments):
