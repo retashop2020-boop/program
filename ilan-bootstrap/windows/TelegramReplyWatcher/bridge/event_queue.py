@@ -91,6 +91,7 @@ class EventQueue:
                     status TEXT NOT NULL DEFAULT 'pending',
                     created_at REAL NOT NULL,
                     expires_at REAL NOT NULL,
+                    delivery_expires_at REAL,
                     decided_at REAL,
                     notification_chat_id TEXT,
                     notification_message_id TEXT,
@@ -113,6 +114,11 @@ class EventQueue:
                 db.execute("ALTER TABLE approval_requests ADD COLUMN origin_message_id TEXT")
             if "decision_source" not in columns:
                 db.execute("ALTER TABLE approval_requests ADD COLUMN decision_source TEXT")
+            if "delivery_expires_at" not in columns:
+                db.execute("ALTER TABLE approval_requests ADD COLUMN delivery_expires_at REAL")
+                db.execute(
+                    "UPDATE approval_requests SET delivery_expires_at = expires_at WHERE tool_name = 'approval_transport_test'"
+                )
             db.execute("""
                 CREATE TABLE IF NOT EXISTS approval_decisions (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -369,7 +375,7 @@ class EventQueue:
             if isinstance(packet, dict) and packet.get("request_id"):
                 request = db.execute(
                     """
-                    SELECT status, expires_at, tool_name, notification_chat_id,
+                    SELECT status, expires_at, delivery_expires_at, tool_name, notification_chat_id,
                            notification_header_message_id, notification_message_id
                     FROM approval_requests WHERE request_id = ?
                     """,
@@ -378,8 +384,17 @@ class EventQueue:
                 if request is not None:
                     if (
                         request["status"] == "pending"
-                        and request["tool_name"] != "approval_transport_test"
-                        and request["expires_at"] <= now
+                        and (
+                            (
+                                request["tool_name"] == "approval_transport_test"
+                                and request["delivery_expires_at"] is not None
+                                and request["delivery_expires_at"] <= now
+                            )
+                            or (
+                                request["tool_name"] != "approval_transport_test"
+                                and request["expires_at"] <= now
+                            )
+                        )
                     ):
                         db.execute(
                             "UPDATE approval_requests SET status = 'expired' WHERE request_id = ? AND status = 'pending'",
@@ -508,7 +523,7 @@ class EventQueue:
                 return False
             request = db.execute(
                 """
-                SELECT payload_hash, status, expires_at, tool_name
+                SELECT payload_hash, status, expires_at, delivery_expires_at, tool_name
                 FROM approval_requests WHERE request_id = ?
                 """,
                 (request_id,),
@@ -520,8 +535,17 @@ class EventQueue:
             status = request["status"]
             if (
                 status == "pending"
-                and request["tool_name"] != "approval_transport_test"
-                and request["expires_at"] <= now
+                and (
+                    (
+                        request["tool_name"] == "approval_transport_test"
+                        and request["delivery_expires_at"] is not None
+                        and request["delivery_expires_at"] <= now
+                    )
+                    or (
+                        request["tool_name"] != "approval_transport_test"
+                        and request["expires_at"] <= now
+                    )
+                )
             ):
                 db.execute(
                     """
@@ -586,6 +610,7 @@ class EventQueue:
         details: dict[str, Any],
         timeout_seconds: int,
         origin: dict[str, Any] | None = None,
+        delivery_timeout_seconds: int | None = None,
     ) -> dict[str, str | None]:
         encoded = json.dumps(
             details, ensure_ascii=False, sort_keys=True, separators=(",", ":")
@@ -597,6 +622,12 @@ class EventQueue:
         payload_hash = hashlib.sha256(bound_payload.encode("utf-8")).hexdigest()
         now = time.time()
         expires_at = now + timeout_seconds
+        delivery_expires_at = (
+            now + (delivery_timeout_seconds if delivery_timeout_seconds is not None else timeout_seconds)
+            if tool_name == "approval_transport_test" else None
+        )
+        if delivery_timeout_seconds is not None and delivery_timeout_seconds <= 0:
+            raise ValueError("Delivery timeout must be positive")
         origin_chat_id = str(origin.get("chat_id")) if origin and origin.get("chat_id") else None
         origin_message_id = str(origin.get("message_id")) if origin and origin.get("message_id") else None
         with self._connect() as db:
@@ -605,12 +636,12 @@ class EventQueue:
                 """
                 INSERT INTO approval_requests
                 (request_id, mission_id, tool_name, details, payload_hash,
-                 status, created_at, expires_at, origin_chat_id, origin_message_id)
-                VALUES (?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?)
+                 status, created_at, expires_at, delivery_expires_at, origin_chat_id, origin_message_id)
+                VALUES (?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?)
                 """,
                 (
                     request_id, mission_id, tool_name, encoded, payload_hash,
-                    now, expires_at, origin_chat_id, origin_message_id,
+                    now, expires_at, delivery_expires_at, origin_chat_id, origin_message_id,
                 ),
             )
             if origin_chat_id and origin_message_id:
@@ -624,6 +655,7 @@ class EventQueue:
                     "details": details,
                     "payload_hash": payload_hash,
                     "expires_at": expires_at,
+                    "delivery_expires_at": delivery_expires_at,
                     "origin": {
                         "chat_id": origin_chat_id,
                         "message_id": origin_message_id,
@@ -782,7 +814,7 @@ class EventQueue:
             rows = db.execute(
                 """
                 SELECT request_id, mission_id, tool_name, details, payload_hash,
-                       expires_at, notification_chat_id, notification_message_id,
+                       expires_at, delivery_expires_at, notification_chat_id, notification_message_id,
                        notification_header_message_id, origin_chat_id, origin_message_id,
                        status
                 FROM approval_requests
@@ -828,6 +860,7 @@ class EventQueue:
             "details": details,
             "payload_hash": row["payload_hash"],
             "expires_at": row["expires_at"],
+            "delivery_expires_at": row["delivery_expires_at"],
             "origin": {
                 "chat_id": str(row["origin_chat_id"]),
                 "message_id": str(row["origin_message_id"]),
@@ -850,7 +883,7 @@ class EventQueue:
             row = db.execute(
                 """
                 SELECT request_id, mission_id, tool_name, details, payload_hash,
-                       status, expires_at, origin_chat_id, origin_message_id,
+                       status, expires_at, delivery_expires_at, origin_chat_id, origin_message_id,
                        notification_chat_id, notification_header_message_id,
                        notification_message_id
                 FROM approval_requests WHERE request_id = ?
@@ -870,6 +903,7 @@ class EventQueue:
                 "details": details,
                 "payload_hash": row["payload_hash"],
                 "expires_at": row["expires_at"],
+                "delivery_expires_at": row["delivery_expires_at"],
                 "origin": {
                     "chat_id": str(row["origin_chat_id"]),
                     "message_id": str(row["origin_message_id"]),
@@ -1189,10 +1223,13 @@ class EventQueue:
             db.execute(
                 """
                 UPDATE approval_requests SET status = 'expired'
-                WHERE status = 'pending' AND expires_at <= ?
-                  AND tool_name != 'approval_transport_test'
+                WHERE status = 'pending'
+                  AND (
+                    (tool_name != 'approval_transport_test' AND expires_at <= ?)
+                    OR (tool_name = 'approval_transport_test' AND delivery_expires_at IS NOT NULL AND delivery_expires_at <= ?)
+                  )
                 """,
-                (now,),
+                (now, now),
             )
             db.execute(
                 """
@@ -1215,10 +1252,13 @@ class EventQueue:
             db.execute(
                 """
                 UPDATE approval_requests SET status = 'expired'
-                WHERE status = 'pending' AND expires_at <= ?
-                  AND tool_name != 'approval_transport_test'
+                WHERE status = 'pending'
+                  AND (
+                    (tool_name != 'approval_transport_test' AND expires_at <= ?)
+                    OR (tool_name = 'approval_transport_test' AND delivery_expires_at IS NOT NULL AND delivery_expires_at <= ?)
+                  )
                 """,
-                (now,),
+                (now, now),
             )
             db.execute(
                 """
@@ -1233,7 +1273,7 @@ class EventQueue:
             rows = db.execute(
                 """
                 SELECT request_id, mission_id, tool_name, details, payload_hash,
-                       status, created_at, expires_at, origin_chat_id, origin_message_id
+                       status, created_at, expires_at, delivery_expires_at, origin_chat_id, origin_message_id
                 FROM approval_requests
                 WHERE status IN ('pending', 'expired')
                 ORDER BY CASE status WHEN 'pending' THEN 0 ELSE 1 END, created_at DESC
@@ -1251,6 +1291,7 @@ class EventQueue:
                 "status": row["status"],
                 "created_at": row["created_at"],
                 "expires_at": row["expires_at"],
+                "delivery_expires_at": row["delivery_expires_at"],
                 "origin_chat_id": row["origin_chat_id"],
                 "origin_message_id": row["origin_message_id"],
             }
@@ -1337,7 +1378,7 @@ class EventQueue:
 
             row = db.execute(
                 """
-                SELECT payload_hash, status, expires_at, tool_name
+                SELECT payload_hash, status, expires_at, delivery_expires_at, tool_name
                 FROM approval_requests WHERE request_id = ?
                 """,
                 (request_id,),
@@ -1405,7 +1446,7 @@ class EventQueue:
             row = db.execute(
                 """
                 SELECT request_id, mission_id, tool_name, details, payload_hash,
-                       status, created_at, expires_at, decided_at, origin_chat_id, origin_message_id, decision_source
+                       status, created_at, expires_at, delivery_expires_at, decided_at, origin_chat_id, origin_message_id, decision_source
                 FROM approval_requests WHERE request_id = ?
                 """,
                 (request_id,),
@@ -1415,8 +1456,17 @@ class EventQueue:
             status = row["status"]
             if (
                 status == "pending"
-                and row["tool_name"] != "approval_transport_test"
-                and row["expires_at"] <= time.time()
+                and (
+                    (
+                        row["tool_name"] == "approval_transport_test"
+                        and row["delivery_expires_at"] is not None
+                        and row["delivery_expires_at"] <= time.time()
+                    )
+                    or (
+                        row["tool_name"] != "approval_transport_test"
+                        and row["expires_at"] <= time.time()
+                    )
+                )
             ):
                 db.execute(
                     "UPDATE approval_requests SET status = 'expired' WHERE request_id = ? AND status = 'pending'",
@@ -1440,6 +1490,7 @@ class EventQueue:
                 "status": status,
                 "created_at": row["created_at"],
                 "expires_at": row["expires_at"],
+                "delivery_expires_at": row["delivery_expires_at"],
                 "decided_at": row["decided_at"],
                 "decision_source": row["decision_source"],
                 "origin_chat_id": row["origin_chat_id"],
