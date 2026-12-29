@@ -95,9 +95,11 @@ function renderApprovals(items, nativeConnected, approvalAvailable) {
     const buttons = [approve, reject];
     approve.disabled = expired;
     reject.disabled = expired;
-    if (expired) {
+    if (expired || request.tool_name === "approval_transport_test") {
       const status = document.createElement("small");
-      status.textContent = "Expired — retained for review; a new request is required.";
+      status.textContent = expired
+        ? "Expired — retained for review; a new request is required."
+        : "Transport-only test — no approval decision is required.";
       card.append(heading, requestId, status, details);
     } else {
       approve.addEventListener("click", () => decideApproval(request, "approved", buttons));
