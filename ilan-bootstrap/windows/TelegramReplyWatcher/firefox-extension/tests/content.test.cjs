@@ -262,7 +262,9 @@ test("expired approval packets cannot produce a ChatGPT approval decision", asyn
     }
   };
   const first = await harness.deliver(message);
-  assert.equal(first.sent, false);
+  assert.equal(first.sent, true);
+  assert.equal(first.receipt, "chatgpt_message_observed");
+  assert.equal(harness.userMessages.length, 1);
   harness.addAssistantResponse(
     "[ILAN_APPROVAL_DECISION v1] request_id=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa payload_hash=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb decision=approved"
   );
