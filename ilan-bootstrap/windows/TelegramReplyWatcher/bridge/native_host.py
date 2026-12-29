@@ -167,6 +167,18 @@ class NativeHost:
                 "status": approval["status"],
                 "expires_at": approval["expires_at"],
             }
+        if command == "record_delivery_stage":
+            stage = str(request.get("stage", ""))
+            outcome = str(request.get("outcome", ""))
+            detail = str(request.get("detail", ""))
+            request_id = request.get("request_id")
+            event_key = request.get("event_key")
+            recorded = self.queue.record_delivery_stage(
+                stage, outcome, detail,
+                request_id=str(request_id) if request_id else None,
+                event_key=str(event_key) if event_key else None,
+            )
+            return {"ok": recorded, "recorded": recorded}
         if command == "record_approval_delivery_receipt":
             try:
                 request_id = str(request["request_id"])
