@@ -231,8 +231,12 @@ async function pollOnce() {
         return;
       }
       await persistDeliveryStage(deliveryStage, "succeeded", "Approval status and payload hash verified", result.event, deliveryPayload);
-      if (currentRequest.status !== "pending"
-        || (!packet?.transport_only && Number(currentRequest.expires_at) <= Date.now() / 1000)) {
+      const transportDeadline = Number(currentRequest.delivery_expires_at);
+      const transportExpired = packet?.transport_only === true
+        && (!Number.isFinite(transportDeadline) || transportDeadline <= Date.now() / 1000);
+      const approvalExpired = packet?.transport_only !== true
+        && Number(currentRequest.expires_at) <= Date.now() / 1000;
+      if (currentRequest.status !== "pending" || transportExpired || approvalExpired) {
         deliveryStage = "approval-terminal-ack";
         const retired = await sendNative({
           command: "ack_approval_not_pending",
@@ -254,7 +258,8 @@ async function pollOnce() {
         approval_packet: {
           ...packet,
           request_status: currentRequest.status,
-          expires_at: currentRequest.expires_at
+          expires_at: currentRequest.expires_at,
+          delivery_expires_at: currentRequest.delivery_expires_at
         }
       };
       deliveryPayloadForDiagnostics = deliveryPayload;
