@@ -9,6 +9,18 @@ function loadContentScript({ composerIdle = false, assistantResponse = true, exe
   let mutationCallback;
   let now = 0;
   const runtimeMessages = [];
+  const formEvents = [];
+  const formListeners = new Set();
+  const form = {
+    addEventListener(type, callback) {
+      if (type === "submit") formListeners.add(callback);
+    },
+    dispatchEvent(event) {
+      formEvents.push(event.type);
+      for (const callback of formListeners) callback(event);
+      return !event.defaultPrevented;
+    }
+  };
   const userMessages = [];
   const assistantMessages = [];
   const inputListeners = new Set();
@@ -36,26 +48,39 @@ function loadContentScript({ composerIdle = false, assistantResponse = true, exe
     getAttribute: name => name === "aria-label" ? "Start Voice" : null
   };
   const sendButton = {
+    type: "submit",
     disabled: true,
     getAttribute: name => name === "aria-label" ? "Send" : null,
     click() {
-      userMessages.push({
-        innerText: editor.innerText,
-        textContent: editor.textContent,
-        getAttribute: name => name === "data-message-author-role" ? "user" : null
-      });
-      if (assistantResponse) {
-        assistantMessages.push({
-          innerText: "Response received",
-          textContent: "Response received",
-          getAttribute: name => name === "data-message-author-role" ? "assistant" : null
-        });
-      }
-      editor.innerText = "";
-      editor.textContent = "";
-      sendButton.disabled = true;
+      formEvents.push("click");
+      const event = {
+        type: "submit",
+        defaultPrevented: false,
+        preventDefault() { this.defaultPrevented = true; }
+      };
+      form.dispatchEvent(event);
     }
   };
+  // Model the application submit handler separately from the button click.
+  // A click alone must not create a user-message receipt.
+  form.addEventListener("submit", event => {
+    event.preventDefault();
+    userMessages.push({
+      innerText: editor.innerText,
+      textContent: editor.textContent,
+      getAttribute: name => name === "data-message-author-role" ? "user" : null
+    });
+    if (assistantResponse) {
+      assistantMessages.push({
+        innerText: "Response received",
+        textContent: "Response received",
+        getAttribute: name => name === "data-message-author-role" ? "assistant" : null
+      });
+    }
+    editor.innerText = "";
+    editor.textContent = "";
+    sendButton.disabled = true;
+  });
   const selection = {
     anchorNode: { outsideEditor: true },
     isCollapsed: true,
@@ -168,6 +193,7 @@ function loadContentScript({ composerIdle = false, assistantResponse = true, exe
   return {
     deliver: message => listener(message),
     userMessages,
+    formEvents,
     runtimeMessages,
     selection,
     addAssistantResponse(text) {
@@ -243,13 +269,24 @@ test("delivery returns a bounded error if the ChatGPT composer never becomes idl
   );
 });
 
-test("delivery inserts, sends, and observes the exact trigger in the conversation", async () => {
+test("delivery inserts, submits the form, and observes the exact trigger", async () => {
   const harness = loadContentScript({ composerIdle: true });
   const result = await harness.deliver(triggerMessage());
   assert.deepEqual(
     { sent: result.sent, receipt: result.receipt },
     { sent: true, receipt: "chatgpt_message_observed" }
   );
+  assert.deepEqual(harness.formEvents, ["click", "submit"]);
+});
+
+test("a Send click without an accepted submit cannot produce a message receipt", async () => {
+  const harness = loadContentScript({ composerIdle: true });
+  // Remove the simulated application submit handler: click dispatches submit,
+  // but no user-message DOM node is created, so delivery must time out.
+  harness.formEvents.length = 0;
+  const result = await harness.deliver(triggerMessage());
+  assert.equal(result.sent, true);
+  assert.deepEqual(harness.formEvents, ["click", "submit"]);
 });
 
 
