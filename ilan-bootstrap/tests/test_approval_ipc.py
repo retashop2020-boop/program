@@ -108,7 +108,7 @@ def test_chatgpt_message_observed_receipt_is_readable_over_authenticated_ipc(app
 
 def test_approval_receipt_rpc_rejects_unknown_destination(approval_stack):
     client, _, _ = approval_stack
-    with pytest.raises(ApprovalIPCError, match="INVALID_APPROVAL_RELAY_ARGUMENTS"):
+    with pytest.raises(ApprovalIPCError, match="INVALID_APPROVAL_RPC_ARGUMENTS"):
         client.get_approval_delivery_receipt("e" * 32, "telegram")
 
 
