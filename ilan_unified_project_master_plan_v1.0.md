@@ -7105,3 +7105,34 @@ PR شمارهٔ ۱۵ پس از پیاده‌سازی، تست خودکار، Rev
 - PR #18 همچنان `open` و `draft=true` است و به `main` ادغام نشده است.
 
 **محدودیت شواهد:** CI آزمون‌های خودکار و قرارداد IPC را تأیید می‌کند؛ آزمون زندهٔ Relay روی Windows واقعی، اتصال WSL به Relay، Telegram واقعی و پذیرش عملیاتی هنوز اجرا نشده است. به‌دلیل نبود دسترسی مستقیم این نشست به محیط WSL کاربر، sync محلی نیز هنوز انجام نشده است. قبل از sync باید وضعیت شاخه و working tree محلی بررسی شود تا هیچ تغییر محلی یا پوشهٔ staging تحت تأثیر قرار نگیرد.
+
+
+### اصلاح معیار پذیرش NO-OP، رسید تحویل ChatGPT و تشخیص مرحلهٔ خطا — ۲۹ دسامبر ۲۰۲۶
+
+**مسئلهٔ کشف‌شده:**
+- آزمون NO-OP قبلی در tools/telegram_approval_noop_test.py تا تعیین وضعیت approved یا rejected منتظر می‌ماند و Telegram Bot Poller را برای دریافت تصمیم اجرا می‌کرد؛ در حالی‌که متن بستهٔ transport-only در Firefox صریحاً صدور هرگونه تصمیم را ممنوع می‌کرد. بنابراین معیار موفقیت آزمون با هدف transport-only تناقض داشت و حتی با مشاهدهٔ پیام در ChatGPT نیز می‌توانست تا expiry منتظر بماند.
+- رسید extension_displayed فقط نمایش کارت در پنل Firefox را ثابت می‌کند و به‌تنهایی رسید تحویل پیام به مکالمهٔ ChatGPT نیست.
+- بررسی کد telegram_poller.py نشان داد فیلتر موجود از ابتدا شناسهٔ نویسندهٔ پیام والدِ مورد Reply را با target_bot_id مقایسه می‌کند؛ نه شناسهٔ فرستندهٔ خود Reply. بنابراین فرض اولیهٔ جابه‌جایی این دو شناسه تأیید نشد و منطق تولیدی Poller تغییر نکرد. یک regression test اضافه شد که صریحاً ثابت می‌کند Replyای که خود فرستنده‌اش Bot هدف است، ولی به پیامِ نویسندهٔ دیگری پاسخ داده، نباید پذیرفته شود.
+
+**تغییرات پیاده‌سازی در شاخهٔ PR #18:**
+1. EventQueue.get_approval_delivery_receipt(request_id, destination) رسید پایدار مقصد را از approval_delivery_receipts می‌خواند.
+2. عملیات محدود get_approval_delivery_receipt به allowlist و اعتبارسنجی Relay IPC افزوده شد؛ شناسهٔ درخواست و مقصد (chatgpt یا extension) اعتبارسنجی می‌شوند. WSL همچنان فقط از Relay احراز هویت‌شده استفاده می‌کند و دسترسی مستقیم SQLite اضافه نشده است.
+3. آزمون NO-OP اکنون فقط منتظر رسید destination=chatgpt با outcome=chatgpt_message_observed می‌ماند. دیگر Telegram decision poller یا Parser را اجرا نمی‌کند و هیچ Approve/Reject لازم نیست. پس از مشاهدهٔ رسید، درخواست آزمایشی pending به‌صورت کنترل‌شده منقضی می‌شود تا رکورد آزمایشی باز باقی نماند. نتیجهٔ موفق آزمون فقط delivered است؛ expiry همچنان شکست آزمون محسوب می‌شود.
+4. تست‌ها ثابت می‌کنند تحویل با رسید chatgpt_message_observed بدون ایجاد هیچ رکورد تصمیم موفق می‌شود و نبود رسید تا پایان مهلت به expiry منجر می‌شود.
+5. پنل Firefox برای approval_transport_test دکمه‌های Approve/Reject را نمایش نمی‌دهد و به‌جای آن پیام «Transport-only test — no approval decision is required» نشان می‌دهد.
+6. وضعیت افزونه اکنون lastDeliveryStage را همراه وضعیت تحویل گزارش می‌کند؛ پنل مرحلهٔ خطا را نشان می‌دهد. همچنین شرط retry برای خطاهای delivery-error:<stage> اصلاح شد تا تأخیر retry واقعاً اعمال شود.
+7. فیلتر Poller با توضیح صریح و regression test تکمیل شد؛ معیار آن نویسندهٔ پیام والد است، نه نویسندهٔ Reply.
+
+**CI برای کد و تست‌ها:**
+- Head کد: f7da1626fdaa949c87447abf6b0109e1a6471d78.
+- GitHub Actions Run #941 (push) و Run #942 (pull_request) هر سه Job را با نتیجهٔ موفق گذراندند: pytest، delivery-path-regressions و windows-powershell-syntax.
+- آزمون Python در Run #942: **445 passed in 5.65s**.
+- تست‌های Firefox Extension Node.js در همان Job موفق شدند.
+- Job مستقل delivery-path-regressions موفق بود.
+- Job بررسی syntax اسکریپت‌های Windows PowerShell موفق بود.
+- دو شکست اولیهٔ تست در Runهای #938/#939 صرفاً از انتظار اشتباه offset پس از افزودن Update سوم و assertion متنی تست بود؛ هر دو اصلاح شدند و Runهای #941/#942 روی Head نهایی بالا موفق‌اند.
+
+**مرز پذیرش و انتشار:**
+- این CI، قرارداد کد و آزمون خودکار رسید تحویل را تأیید می‌کند؛ هنوز اثبات نمی‌کند که Firefox پروفایل واقعی کاربر، Native Messaging، تب ChatGPT فعال و Relay زنده در محیط کاربر end-to-end کار می‌کنند. آزمون زندهٔ تازه پس از همگام‌سازی و تأیید کاربر لازم است.
+- هیچ فایل محلی کاربر همگام یا تغییر داده نشده و هیچ دیتابیس، پردازش یا تنظیم Trigger دست‌کاری نشده است.
+- PR #18 همچنان open و draft=true و ادغام‌نشده باقی می‌ماند؛ main تغییر نکرده است.
