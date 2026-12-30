@@ -4,7 +4,7 @@ const { runInNewContext } = require("node:vm");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 
-function loadContentScript({ composerIdle = false, assistantResponse = true, acceptSubmit = true, execCommandResult = true, sendButtonDelayMs = 0, editorTextDelayMs = 0, editorRect = { width: 400, height: 40 }, editorStyle = { display: "block", visibility: "visible", opacity: "1" }, extraComposers = [] } = {}) {
+function loadContentScript({ composerIdle = false, assistantResponse = true, acceptSubmit = true, execCommandResult = true, sendButtonDelayMs = 0, editorTextDelayMs = 0, textChangeBeforeSend = null, editorRect = { width: 400, height: 40 }, editorStyle = { display: "block", visibility: "visible", opacity: "1" }, extraComposers = [] } = {}) {
   let listener;
   let mutationCallback;
   let now = 0;
@@ -166,6 +166,12 @@ function loadContentScript({ composerIdle = false, assistantResponse = true, acc
       if (editorTextDelayMs > 0) setTimeout(applyEditorText, editorTextDelayMs);
       else applyEditorText();
       for (const callback of inputListeners) callback();
+      if (textChangeBeforeSend !== null) {
+        setTimeout(() => {
+          editor.innerText = textChangeBeforeSend;
+          editor.textContent = textChangeBeforeSend;
+        }, 5);
+      }
       const enableSend = () => {
         sendButton.disabled = false;
         sendEnabledAt = Date.now();
@@ -302,6 +308,19 @@ test("delivery waits for editor text to become observable after input", async ()
   assert.equal(result.receipt, "chatgpt_message_observed");
   assert.ok(harness.sendClickedAt - startedAt >= 70);
   assert.deepEqual(harness.formEvents, ["click", "submit"]);
+});
+
+test("delivery refuses to click Send if the composer text changes beforehand", async () => {
+  const harness = loadContentScript({
+    composerIdle: true,
+    textChangeBeforeSend: "Unexpected text replaced the trigger"
+  });
+  const result = await harness.deliver(triggerMessage());
+  assert.equal(result.sent, false);
+  assert.equal(result.reason, "composer-text-changed-before-send");
+  assert.equal(harness.sendClickedAt, null);
+  assert.deepEqual(harness.formEvents, []);
+  assert.equal(harness.userMessages.length, 0);
 });
 
 test("delivery waits for Send to become enabled after a 600ms UI delay", async () => {
