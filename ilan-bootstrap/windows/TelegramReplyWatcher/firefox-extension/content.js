@@ -262,8 +262,17 @@ async function insertAndSend(text, trackApprovalDecision = true) {
         reason: `insert-command-rejected:focus=${focusState};selection=inside;activation=${activationState};pageFocus=${pageFocusState};editable=${editor.isContentEditable ? "1" : "0"};input=${inputEventSeen ? "1" : "0"};textMatch=${currentText === text ? "1" : "0"};textLength=${currentText.length}`
       };
     }
-    if (currentText !== text) return { sent: false, reason: "inserted-text-mismatch" };
     if (!inputEventSeen) return { sent: false, reason: "input-event-not-observed" };
+
+    // The editor framework may dispatch input before its rendered text is
+    // observable. Allow a short bounded reconciliation window before failing.
+    for (let attempt = 0; attempt < 20; attempt += 1) {
+      currentText = readText();
+      if (currentText === text) break;
+      if (currentText) return { sent: false, reason: "inserted-text-mismatch" };
+      await new Promise(resolve => setTimeout(resolve, 50));
+    }
+    if (currentText !== text) return { sent: false, reason: "inserted-text-mismatch" };
   }
 
   // Preserve the exact delay from the working Firefox POC.
