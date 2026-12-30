@@ -1534,7 +1534,36 @@ class EventQueue:
                 )
             return cursor.rowcount == 1
 
-    def pending_count(self) -> int:
+    def status_counts(self) -> dict[str, int]:
+        """Return a read-only breakdown of queued events by transport status."""
+        counts = {"pending": 0, "leased": 0, "other": 0, "total": 0}
         with self._connect() as db:
-            row = db.execute("SELECT COUNT(*) AS total FROM events").fetchone()
-            return row["total"]
+            rows = db.execute(
+                "SELECT status, COUNT(*) AS total FROM events GROUP BY status"
+            ).fetchall()
+        for row in rows:
+            status = row["status"]
+            total = int(row["total"])
+            counts["total"] += total
+            if status in {"pending", "leased"}:
+                counts[status] = total
+            else:
+                counts["other"] += total
+        return counts
+
+    def pending_count(self) -> int:
+        # Backwards-compatible total count; includes leased rows.
+        return self.status_counts()["total"]
+
+    def diagnostic_snapshot(self) -> dict[str, Any]:
+        """Return bounded, non-content diagnostics without mutating queue state."""
+        queue = self.status_counts()
+        with self._connect() as db:
+            rows = db.execute(
+                "SELECT stage, outcome, created_at FROM delivery_stage_log "
+                "ORDER BY id DESC LIMIT 8"
+            ).fetchall()
+        return {
+            "queue": queue,
+            "recent_delivery_stages": [dict(row) for row in rows],
+        }
