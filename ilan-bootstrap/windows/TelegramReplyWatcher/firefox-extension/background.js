@@ -323,10 +323,20 @@ async function pollOnce() {
       }
     } else {
       await persistDeliveryStage(deliveryStage, "failed", (response && response.reason) || "Content script did not confirm message observation", result.event, deliveryPayload);
-      // Keep the event leased after a failed UI dispatch. Immediate NACK
-      // caused the same trigger to be inserted again on every poll cycle.
-      // The 180-second lease allows the bounded assistant-response wait before a cautious retry.
-      lastDelivery = (response && response.reason) || "retry-wait-lease-expiry";
+      if (!(await getEnabled())) {
+        const nackResult = await sendNative({
+          command: "nack",
+          id: result.event.id,
+          lease_token: result.event.lease_token
+        });
+        lastDelivery = nackResult && nackResult.ok === true
+          ? "disabled-event-returned-to-pending"
+          : "disabled-event-nack-rejected";
+      } else {
+        // Keep the event leased after a failed UI dispatch while delivery is enabled.
+        // The 180-second lease avoids immediate duplicate insertion during bounded waits.
+        lastDelivery = (response && response.reason) || "retry-wait-lease-expiry";
+      }
       lastDeliveryStage = deliveryStage;
     }
     publishStatus();
@@ -352,8 +362,54 @@ async function pollOnce() {
 }
 
 browser.runtime.onMessage.addListener(async (message, sender) => {
+  if (message && message.type === "send-diagnostic-report") {
+    const tab = await activeChatTab();
+    if (!tab) return { ok: false, reason: "Open an active ChatGPT conversation first." };
+    if (!nativePort) return { ok: false, reason: "Native Host is disconnected." };
+    try {
+      const preferences = await browser.storage.local.get({
+        enabled: false,
+        bridgeEnabled: false
+      });
+      const native = await sendNative({ command: "queue_diagnostics" });
+      const bridge = await sendNative({ command: "bridge_status" });
+      if (!native.ok || !native.queue) {
+        return { ok: false, reason: "Native Host diagnostics are unavailable." };
+      }
+      const report = {
+        schema: "ilan.extension.diagnostics.v1",
+        capturedAt: new Date().toISOString(),
+        extension: { version: browser.runtime.getManifest().version },
+        preferences: {
+          triggerDeliveryEnabled: preferences.enabled === true,
+          bridgeEnabled: preferences.bridgeEnabled === true
+        },
+        runtime: {
+          nativeConnected: !!nativePort,
+          bridgeRunning: bridge.ok === true && bridge.running === true,
+          busy,
+          pollScheduled: pollTimer !== null,
+          lastDelivery,
+          lastDeliveryStage,
+          activeChatConversation: true
+        },
+        queue: native.queue,
+        recentDeliveryStages: native.recent_delivery_stages || []
+      };
+      const response = await browser.tabs.sendMessage(tab.id, {
+        type: "deliver-diagnostic-report",
+        report: JSON.stringify(report, null, 2)
+      });
+      return response && response.sent === true
+        ? { ok: true, sent: true }
+        : { ok: false, reason: (response && response.reason) || "ChatGPT did not confirm the diagnostic report." };
+    } catch (error) {
+      return { ok: false, reason: error && error.message ? error.message : "Diagnostic report failed." };
+    }
+  }
   if (message && message.type === "get-watcher-status") {
     let queued = null;
+    let queueCounts = null;
     let approvals = [];
     let approvalAvailable = false;
     if (nativePort) {
@@ -361,7 +417,15 @@ browser.runtime.onMessage.addListener(async (message, sender) => {
         const bridgeStatus = await sendNative({ command: "bridge_status" });
         bridgeRunning = bridgeStatus.ok === true && bridgeStatus.running === true;
         const queueStatus = await sendNative({ command: "queue_status" });
-        if (queueStatus.ok) queued = queueStatus.queued;
+        if (queueStatus.ok) {
+          queued = queueStatus.total ?? queueStatus.queued;
+          queueCounts = {
+            pending: Number(queueStatus.pending || 0),
+            leased: Number(queueStatus.leased || 0),
+            other: Number(queueStatus.other || 0),
+            total: Number(queueStatus.total ?? queueStatus.queued ?? 0)
+          };
+        }
         const approvalStatus = await sendNative({ command: "pending_approvals" });
         if (approvalStatus.ok && Array.isArray(approvalStatus.approvals)) {
           approvals = approvalStatus.approvals;
@@ -382,6 +446,7 @@ browser.runtime.onMessage.addListener(async (message, sender) => {
       bridgeRunning,
       bridgeEnabled: await getBridgeEnabled(),
       queued,
+      queueCounts,
       approvals,
       approvalAvailable,
       lastDelivery,
