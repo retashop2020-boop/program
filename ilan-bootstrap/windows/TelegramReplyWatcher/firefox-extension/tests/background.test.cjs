@@ -108,6 +108,27 @@ function createHarness(options = {}) {
   };
 }
 
+test("Trigger delivery toggle is reflected by the queried status, including disabled", async () => {
+  const harness = createHarness({ enabled: false });
+  const listener = harness.getRuntimeListener();
+
+  const disabled = await listener({ type: "get-watcher-status" });
+  assert.equal(disabled.enabled, false);
+  assert.equal(disabled.lastDelivery, "disabled");
+  assert.equal(disabled.lastDeliveryStage, "idle");
+
+  await listener({ type: "set-watcher-enabled", enabled: true });
+  const enabled = await listener({ type: "get-watcher-status" });
+  assert.equal(enabled.enabled, true);
+  assert.equal(enabled.lastDelivery, "enabled");
+
+  await listener({ type: "set-watcher-enabled", enabled: false });
+  const disabledAgain = await listener({ type: "get-watcher-status" });
+  assert.equal(disabledAgain.enabled, false);
+  assert.equal(disabledAgain.lastDelivery, "disabled");
+  assert.equal(disabledAgain.lastDeliveryStage, "idle");
+});
+
 test("Background ACKs a leased event when the ChatGPT user message is observed", async () => {
   const harness = createHarness();
   await harness.context.__test.pollOnce();
