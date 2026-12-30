@@ -4,7 +4,7 @@ const { runInNewContext } = require("node:vm");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 
-function loadContentScript({ composerIdle = false, assistantResponse = true, acceptSubmit = true, execCommandResult = true, sendButtonDelayMs = 0, editorRect = { width: 400, height: 40 }, editorStyle = { display: "block", visibility: "visible", opacity: "1" }, extraComposers = [] } = {}) {
+function loadContentScript({ composerIdle = false, assistantResponse = true, acceptSubmit = true, execCommandResult = true, sendButtonDelayMs = 0, editorTextDelayMs = 0, editorRect = { width: 400, height: 40 }, editorStyle = { display: "block", visibility: "visible", opacity: "1" }, extraComposers = [] } = {}) {
   let listener;
   let mutationCallback;
   let now = 0;
@@ -159,8 +159,12 @@ function loadContentScript({ composerIdle = false, assistantResponse = true, acc
     hasFocus: () => true,
     execCommand(command, _showUI, text) {
       if (command !== "insertText" || !execCommandResult || selection.anchorNode !== editor) return false;
-      editor.innerText = text;
-      editor.textContent = text;
+      const applyEditorText = () => {
+        editor.innerText = text;
+        editor.textContent = text;
+      };
+      if (editorTextDelayMs > 0) setTimeout(applyEditorText, editorTextDelayMs);
+      else applyEditorText();
       for (const callback of inputListeners) callback();
       const enableSend = () => {
         sendButton.disabled = false;
@@ -196,7 +200,7 @@ function loadContentScript({ composerIdle = false, assistantResponse = true, acc
       browser, document, getComputedStyle: element => element.computedStyle || { display: "block", visibility: "visible", opacity: "1" }, location: { pathname: "/c/test-conversation" },
       navigator: { userActivation: { isActive: false, hasBeenActive: true } },
       MutationObserver, Date: FastDate,
-      setTimeout: (callback, delay = 0) => setTimeout(callback, sendButtonDelayMs > 0 ? Math.min(delay, 250) : 0), console
+      setTimeout: (callback, delay = 0) => setTimeout(callback, Math.min(delay, 25)), console
     }
   );
   return {
@@ -287,6 +291,16 @@ test("delivery inserts, submits the form, and observes the exact trigger", async
     { sent: result.sent, receipt: result.receipt },
     { sent: true, receipt: "chatgpt_message_observed" }
   );
+  assert.deepEqual(harness.formEvents, ["click", "submit"]);
+});
+
+test("delivery waits for editor text to become observable after input", async () => {
+  const harness = loadContentScript({ composerIdle: true, editorTextDelayMs: 80 });
+  const startedAt = Date.now();
+  const result = await harness.deliver(triggerMessage());
+  assert.equal(result.sent, true);
+  assert.equal(result.receipt, "chatgpt_message_observed");
+  assert.ok(harness.sendClickedAt - startedAt >= 70);
   assert.deepEqual(harness.formEvents, ["click", "submit"]);
 });
 
