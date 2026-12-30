@@ -149,7 +149,10 @@ class NativeHost:
         if command == "ping":
             return {"ok": True, "host": HOST_NAME}
         if command == "queue_status":
-            return {"ok": True, "queued": self.queue.pending_count()}
+            counts = self.queue.status_counts()
+            return {"ok": True, "queued": counts["total"], **counts}
+        if command == "queue_diagnostics":
+            return {"ok": True, **self.queue.diagnostic_snapshot()}
         if command == "pending_approvals":
             return {"ok": True, "approvals": self.queue.pending_approvals()}
         if command == "approval_request_status":
