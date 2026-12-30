@@ -365,7 +365,8 @@ browser.runtime.onMessage.addListener(async (message, sender) => {
   if (message && message.type === "send-diagnostic-report") {
     const tab = await activeChatTab();
     if (!tab) return { ok: false, reason: "Open an active ChatGPT conversation first." };
-    if (!nativePort) return { ok: false, reason: "Native Host is disconnected." };
+    if (!nativePort) connectNative();
+    if (!nativePort) return { ok: false, reason: "Native Host connection could not be established." };
     try {
       const preferences = await browser.storage.local.get({
         enabled: false,
