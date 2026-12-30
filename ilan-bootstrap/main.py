@@ -9,8 +9,9 @@ from agent.loop import AgentLoop
 from core.docker_executor import DockerTestExecutor
 from core.authorization import AuthorizationManager
 from core.approval_broker import ApprovalBroker
+from core.approval_ipc import ApprovalQueueClient
 from core.telegram_approval_notifier import TelegramApprovalNotifier
-from core.mission_context import get_current_mission_id
+from core.mission_context import get_current_mission_id, get_current_telegram_origin
 from core.file_tools import FileTools
 from core.test_execution import TestExecutionService
 from core.test_executor import ExecutionLimits
@@ -26,7 +27,6 @@ from tools.registry import ToolRegistry
 from tools.run_tests import register_run_tests
 from tools.apply_patch import register_apply_patch
 from telegram_infrastructure import TelegramRuntime
-from windows.TelegramReplyWatcher.bridge.event_queue import EventQueue
 
 
 _CONSOLE_LOCK = threading.RLock()
@@ -40,6 +40,7 @@ def request_authorization(operation, approval_broker):
         mission_id=mission_id,
         tool_name="run_tests",
         details={"operation": operation},
+        origin=get_current_telegram_origin(),
     )
 
 
@@ -51,6 +52,7 @@ def request_patch_approval(approval_request, approval_broker):
         mission_id=mission_id,
         tool_name="apply_patch",
         details=approval_request,
+        origin=get_current_telegram_origin(),
     )
 
 
@@ -79,13 +81,12 @@ def main():
     workspace = WorkspaceBoundary(workspace_path)
     telegram_runtime = None
     mission_lock = threading.Lock()
-    approval_database = os.environ.get("ILAN_APPROVAL_DB")
     approval_broker = None
     approval_queue = None
 
     try:
-        if approval_database:
-            approval_queue = EventQueue(approval_database)
+        if os.environ.get("ILAN_RELAY_TOKEN"):
+            approval_queue = ApprovalQueueClient.from_environment()
             approval_notifier = None
             telegram_token = os.environ.get("ILAN_TELEGRAM_BOT_TOKEN", "")
             telegram_chat_id = os.environ.get(
@@ -177,7 +178,7 @@ def main():
                 "Do not ask the user to choose the type of improvement "
                 "unless an important ambiguity genuinely prevents a sound decision. "
                 "If the user asks only for a suggestion, do not modify the file. "
-                "Every run_tests execution and proposed patch requires an explicit request-bound approval from Igor via Telegram or the user via the Firefox extension. "
+                "Every run_tests execution and proposed patch requires an explicit request-bound decision. ChatGPT is the primary reviewer and decision route; the Firefox extension is an independent user fallback. "
                 "Never infer approval from free-form chat text. "
                 "You cannot execute arbitrary shell commands. "
                 "Never claim a tool action succeeded unless its result confirms it. "
@@ -208,7 +209,7 @@ def main():
             for item in tool_registry.definitions()
         ]
         print(f"Available tools: {', '.join(available_tools)}")
-        print(f"Igor approvals: {'shared queue configured; Firefox decision required' if approval_broker else 'unavailable (gated tools fail closed)'}")
+        print(f"Igor approvals: {'Windows Relay approval IPC configured; ChatGPT primary, Firefox fallback' if approval_broker else 'unavailable (gated tools fail closed)'}")
 
         print("Type 'exit' to stop.\n")
 

@@ -4,6 +4,10 @@ from urllib.parse import parse_qs
 
 import pytest
 
+from core.mission_context import get_current_telegram_origin
+from core.approval_broker import ApprovalBroker
+from windows.TelegramReplyWatcher.bridge.event_queue import EventQueue
+
 from telegram_infrastructure import (
     IlanMessageHandler,
     TelegramBotPoller,
@@ -308,3 +312,59 @@ def test_poller_rejects_invalid_result_shape(tmp_path):
     with pytest.raises(TelegramPollingError, match="must be a list"):
         poller.poll_once()
     assert queue.get_update_offset() == 0
+
+
+def test_telegram_origin_is_available_during_agent_tool_authorization(tmp_path):
+    queue = TelegramEventQueue(tmp_path / "queue.sqlite3")
+    event, payload = make_event(message_id="77", text="approve this tool")
+    queue.enqueue(payload)
+
+    class FakeAgent:
+        def __init__(self):
+            self.origin = None
+
+        def run(self, message):
+            self.origin = get_current_telegram_origin()
+            return "ok"
+
+    agent = FakeAgent()
+    result = TelegramEventWorker(queue, IlanMessageHandler(agent)).run_once()
+    assert result["status"] == "processed"
+    assert agent.origin == {
+        "chat_id": event.chat_id,
+        "message_id": event.message_id,
+        "sender_id": event.sender_id,
+    }
+    assert get_current_telegram_origin() is None
+
+
+
+def test_worker_retains_original_telegram_event_when_approval_expires(tmp_path):
+    queue = TelegramEventQueue(tmp_path / "queue.sqlite3")
+    event, payload = make_event(message_id="approval-timeout", text="run a gated operation")
+    queue.enqueue(payload)
+
+    approval_queue = EventQueue(tmp_path / "approvals.sqlite3")
+
+    class ExpiringAgent:
+        def run(self, _message):
+            return ApprovalBroker(
+                approval_queue, timeout_seconds=1, poll_interval=0.01
+            ).request(
+                mission_id="mission-worker-timeout",
+                tool_name="apply_patch",
+                details={"path": "sample.py"},
+                origin=get_current_telegram_origin(),
+            )
+
+    result = TelegramEventWorker(queue, IlanMessageHandler(ExpiringAgent())).run_once()
+    assert result["status"] == "failed"
+    assert result["interrupted"] is True
+    assert queue.count() == 1
+    assert queue.lease_next() is None
+    with queue._connect() as db:
+        row = db.execute(
+            "SELECT status FROM telegram_events WHERE event_id = ?",
+            (event.event_id,),
+        ).fetchone()
+    assert row["status"] == "interrupted"

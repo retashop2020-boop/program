@@ -14,6 +14,7 @@ const delivery = document.getElementById("delivery");
 const watcherToggle = document.getElementById("watcher-toggle");
 const approvalState = document.getElementById("approval-state");
 const approvalList = document.getElementById("approval-list");
+const diagnosticsSend = document.getElementById("diagnostics-send");
 let lastDecisionMessage = "";
 
 function showTab(name) {
@@ -57,24 +58,28 @@ async function decideApproval(request, decision, buttons) {
 
 function renderApprovals(items, nativeConnected, approvalAvailable) {
   approvalList.replaceChildren();
-  approvalsTab.textContent = items.length ? `Igor approvals (${items.length})` : "Igor approvals";
+  approvalsTab.textContent = items.length ? `Approvals (${items.length})` : "Approvals";
   if (!nativeConnected || !approvalAvailable) {
     approvalState.textContent = !nativeConnected
       ? "Native Host disconnected; approval queue is unavailable."
       : "Approval queue unavailable; update the Native Host installation.";
     return;
   }
+  const pendingCount = items.filter(request => request.status === "pending").length;
   if (!items.length) {
     approvalState.textContent = lastDecisionMessage || "No pending Igor approvals.";
     return;
   }
   lastDecisionMessage = "";
-  approvalState.textContent = `${items.length} operation(s) waiting for Igor.`;
+  approvalState.textContent = pendingCount
+    ? `${pendingCount} operation(s) waiting for Igor.`
+    : "No pending approvals. Expired requests are retained for review.";
   for (const request of items) {
     const card = document.createElement("article");
     card.className = "approval";
     const heading = document.createElement("strong");
-    heading.textContent = `${request.tool_name} — mission ${request.mission_id}`;
+    const expired = request.status === "expired";
+    heading.textContent = `${request.tool_name} — mission ${request.mission_id}${expired ? " (EXPIRED)" : ""}`;
     const requestId = document.createElement("small");
     requestId.textContent = `Request ID: ${request.request_id}`;
     const details = document.createElement("pre");
@@ -89,10 +94,20 @@ function renderApprovals(items, nativeConnected, approvalAvailable) {
     reject.type = "button";
     reject.textContent = "Reject";
     const buttons = [approve, reject];
-    approve.addEventListener("click", () => decideApproval(request, "approved", buttons));
-    reject.addEventListener("click", () => decideApproval(request, "rejected", buttons));
-    actions.append(...buttons);
-    card.append(heading, requestId, details, actions);
+    approve.disabled = expired;
+    reject.disabled = expired;
+    if (expired || request.tool_name === "approval_transport_test") {
+      const status = document.createElement("small");
+      status.textContent = expired
+        ? "Expired — retained for review; a new request is required."
+        : "Transport-only test — no approval decision is required.";
+      card.append(heading, requestId, status, details);
+    } else {
+      approve.addEventListener("click", () => decideApproval(request, "approved", buttons));
+      reject.addEventListener("click", () => decideApproval(request, "rejected", buttons));
+      actions.append(...buttons);
+      card.append(heading, requestId, details, actions);
+    }
     approvalList.append(card);
   }
 }
@@ -109,13 +124,23 @@ async function refresh() {
 
   bridgeState.textContent = `Tower intake: ${status.bridgeRunning ? "running" : "stopped"}`;
   native.textContent = `Native host: ${status.nativeConnected ? "connected" : "disconnected"}`;
-  queue.textContent = `Queued events: ${status.queued === null ? "unavailable" : status.queued}`;
+  const counts = status.queueCounts;
+  queue.textContent = counts
+    ? `Queue: ${counts.pending} pending · ${counts.leased} leased · ${counts.other} other`
+    : `Queue: ${status.queued === null ? "unavailable" : status.queued} total`;
   bridgeToggle.textContent = status.bridgeEnabled ? "Stop Bridge" : "Start Bridge";
   watcherState.textContent = `Trigger delivery: ${status.enabled ? "enabled" : "disabled"}`;
   chat.textContent = `ChatGPT conversation: ${ready ? "active" : "not ready"}`;
-  delivery.textContent = `Delivery: ${status.lastDelivery || "idle"}`;
+  delivery.textContent = `Delivery: ${status.lastDelivery || "idle"}${status.lastDeliveryStage && status.lastDeliveryStage !== "idle" ? ` · stage: ${status.lastDeliveryStage}` : ""}`;
   watcherToggle.textContent = status.enabled ? "Disable Trigger delivery" : "Enable Trigger delivery";
   renderApprovals(status.approvals || [], status.nativeConnected === true, status.approvalAvailable === true);
+  const displayedIds = (status.approvals || []).map(request => request.request_id);
+  if (displayedIds.length) {
+    browser.runtime.sendMessage({
+      type: "record-extension-display",
+      request_ids: displayedIds
+    }).catch(() => {});
+  }
 }
 
 bridgeToggle.addEventListener("click", async () => {
@@ -129,6 +154,28 @@ bridgeToggle.addEventListener("click", async () => {
     await refresh();
   } finally {
     bridgeToggle.disabled = false;
+  }
+});
+
+diagnosticsSend.addEventListener("click", async () => {
+  diagnosticsSend.disabled = true;
+  diagnosticsSend.textContent = "Collecting…";
+  try {
+    const result = await browser.runtime.sendMessage({ type: "send-diagnostic-report" });
+    diagnosticsSend.textContent = result && result.ok
+      ? "Report sent"
+      : "Report failed";
+    diagnosticsSend.title = result && result.ok
+      ? "Diagnostic report was submitted to this ChatGPT conversation."
+      : (result && result.reason) || "Unable to send diagnostic report.";
+  } catch (error) {
+    diagnosticsSend.textContent = "Report failed";
+    diagnosticsSend.title = error && error.message ? error.message : "Unable to send diagnostic report.";
+  } finally {
+    setTimeout(() => {
+      diagnosticsSend.disabled = false;
+      diagnosticsSend.textContent = "Send diagnostics";
+    }, 2500);
   }
 });
 

@@ -17,6 +17,7 @@
     .approval-actions { display: flex; gap: 8px; }
     .approval-actions button { flex: 1; padding: 9px; }
     .approve { font-weight: 700; }
+    .diagnostics-button { float: right; width: auto; padding: 5px 8px; margin-top: 8px; font-size: 11px; }
   </style>
 </head>
 <body>
@@ -42,6 +43,7 @@
     <p>Approve only after reviewing the exact operation and details below.</p>
     <div id="approval-list"></div>
   </section>
+  <button id="diagnostics-send" class="diagnostics-button" type="button" title="Collect safe extension diagnostics and send them to this ChatGPT conversation">Send diagnostics</button>
   <script src="popup.js"></script>
 </body>
 </html>

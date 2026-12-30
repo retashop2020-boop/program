@@ -14,6 +14,7 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.error import HTTPError, URLError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
+from core.approval_ipc import MAX_RPC_RESPONSE_BYTES, validate_rpc_arguments
 
 UPSTREAM_URL = "http://172.24.32.1:11434"
 MAX_UPSTREAM_RESPONSE_BYTES = 64 * 1024 * 1024
@@ -44,6 +45,7 @@ class RelayHTTPServer(ThreadingHTTPServer):
         session_manager,
         *,
         on_shutdown_requested=None,
+        approval_queue=None,
         upstream_url=UPSTREAM_URL,
         upstream_timeout=2000,
         max_body_bytes=16 * 1024 * 1024,
@@ -63,6 +65,7 @@ class RelayHTTPServer(ThreadingHTTPServer):
                 raise ValueError(name + " must be a positive integer")
 
         self.session_manager = session_manager
+        self.approval_queue = approval_queue
         self.upstream_url = UPSTREAM_URL
         self.upstream_timeout = float(upstream_timeout)
         self.max_body_bytes = max_body_bytes
@@ -178,6 +181,8 @@ class RelayHTTPServer(ThreadingHTTPServer):
                     self._heartbeat()
                 elif self.path == "/__relay/shutdown":
                     self._shutdown()
+                elif self.path.startswith("/__relay/approval/"):
+                    self._approval_rpc()
                 else:
                     self._json(404, {"error": "NOT_FOUND"})
 
@@ -252,6 +257,62 @@ class RelayHTTPServer(ThreadingHTTPServer):
                 callback = server._on_shutdown_requested
                 if callback is not None:
                     callback()
+
+            def _approval_rpc(self):
+                expected_token = server.relay_token
+                if not expected_token:
+                    self._json(503, {"error": "RELAY_AUTH_NOT_CONFIGURED"})
+                    return
+                supplied_tokens = self.headers.get_all("X-Relay-Token", [])
+                if (
+                    len(supplied_tokens) != 1
+                    or not hmac.compare_digest(supplied_tokens[0], expected_token)
+                ):
+                    self._json(401, {"error": "RELAY_AUTH_FAILED"})
+                    return
+                if server.approval_queue is None:
+                    self._json(503, {"error": "APPROVAL_STORE_UNAVAILABLE"})
+                    return
+                content_types = self.headers.get_all("Content-Type", [])
+                if len(content_types) != 1 or content_types[0].split(";", 1)[0].strip().lower() != "application/json":
+                    self._json(415, {"error": "APPLICATION_JSON_REQUIRED"})
+                    return
+                operation = self.path[len("/__relay/approval/"):]
+                if not operation or "/" in operation or "?" in operation:
+                    self._json(404, {"error": "NOT_FOUND"})
+                    return
+                payload = self._parse_json_object()
+                if payload is None:
+                    return
+                if set(payload) != {"arguments"} or not isinstance(payload.get("arguments"), dict):
+                    self._json(400, {"error": "INVALID_APPROVAL_RPC_ENVELOPE"})
+                    return
+                arguments = payload["arguments"]
+                try:
+                    validate_rpc_arguments(operation, arguments)
+                except (TypeError, ValueError) as exc:
+                    # Validator errors are fixed reason codes; never echo argument values.
+                    self._json(400, {
+                        "error": "INVALID_APPROVAL_RPC_ARGUMENTS",
+                        "operation": operation,
+                        "reason": str(exc),
+                    })
+                    return
+                try:
+                    result = getattr(server.approval_queue, operation)(**arguments)
+                    encoded = json.dumps(
+                        {"ok": True, "result": result},
+                        ensure_ascii=False,
+                        separators=(",", ":"),
+                        allow_nan=False,
+                    ).encode("utf-8")
+                except Exception:
+                    self._json(500, {"error": "APPROVAL_STORE_ERROR"})
+                    return
+                if len(encoded) > MAX_RPC_RESPONSE_BYTES:
+                    self._json(502, {"error": "APPROVAL_RESPONSE_TOO_LARGE"})
+                    return
+                self._send(200, encoded)
 
             def _proxy_chat(self):
                 expected_token = server.relay_token

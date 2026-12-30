@@ -18,17 +18,48 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.10"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
       - name: Install project test dependencies
         working-directory: ilan-bootstrap
         run: python -m pip install -r requirements-dev.txt
       - name: Run test suite
         working-directory: ilan-bootstrap
         run: python -m pytest -q
+      - name: Run Telegram Reply Watcher content script tests
+        working-directory: ilan-bootstrap
+        run: node --test windows/TelegramReplyWatcher/firefox-extension/tests/content.test.cjs windows/TelegramReplyWatcher/firefox-extension/tests/background.test.cjs
+      - name: Install Playwright Firefox
+        working-directory: ilan-bootstrap/windows/TelegramReplyWatcher/firefox-extension
+        run: |
+          npm install --no-save --no-package-lock playwright@1.66.1
+          npx playwright install --with-deps firefox
+      - name: Run Firefox Send and Submit integration tests
+        working-directory: ilan-bootstrap/windows/TelegramReplyWatcher/firefox-extension
+        run: node --test tests/send-submit.firefox.test.cjs
+
+  delivery-path-regressions:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+      - name: Install project test dependencies
+        working-directory: ilan-bootstrap
+        run: python -m pip install -r requirements-dev.txt
+      - name: Test independent delivery-path guarantees
+        working-directory: ilan-bootstrap
+        run: python -m pytest -q tests/test_delivery_path_regressions.py
 
   windows-powershell-syntax:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
       - name: Parse Ilan Windows startup scripts
         shell: pwsh
         run: |
@@ -61,7 +92,10 @@ jobs:
           Import-Module $modulePath -Force
           $config = Get-IlanConfiguration
           if (-not $config.WslPythonExe -or -not $config.WslBootstrapPath) { throw "WSL runtime paths are missing" }
-          if (-not (Select-String -Path "ilan-bootstrap/windows/IlanOrchestrator.ps1" -Pattern "ILAN_APPROVAL_DB" -Quiet)) { throw "Shared Igor approval database is not passed to WSL" }
+          $orchestrator = Get-Content -Raw "ilan-bootstrap/windows/IlanOrchestrator.ps1"
+          if ($orchestrator -match 'wslpath|ILAN_APPROVAL_DB/u') { throw "Approval SQLite path must not be passed to WSL" }
+          if (-not (Select-String -Path "ilan-bootstrap/windows/IlanStartup.psm1" -Pattern "ILAN_RELAY_TOKEN/u" -Quiet)) { throw "Authenticated Relay token is not configured for WSL" }
+          if (-not (Select-String -Path "ilan-bootstrap/windows/IlanOrchestrator.ps1" -Pattern "WSLENV -split ':'" -Quiet)) { throw "WSLENV must use the colon separator" }
           if (-not (Select-String -Path 'ilan-bootstrap/windows/TelegramReplyWatcher/run_bridge.ps1' -Pattern '\[string\]\$ProjectRoot' -Quiet)) { throw 'Watcher bridge ProjectRoot parameter is missing' }
           Get-Content -Raw "ilan-bootstrap/windows/TelegramReplyWatcher/firefox-extension/manifest.json" | ConvertFrom-Json | Out-Null
           node --check "ilan-bootstrap/windows/TelegramReplyWatcher/firefox-extension/background.js"
