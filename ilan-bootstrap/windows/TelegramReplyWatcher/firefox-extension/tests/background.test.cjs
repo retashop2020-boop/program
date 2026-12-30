@@ -87,6 +87,7 @@ function createHarness(options = {}) {
         if (options.dispatchError) throw new Error("simulated content dispatch failure");
         deliveryCalls += 1;
         deliveredPayloads.push(message.payload);
+        if (options.deliveryPromise) return options.deliveryPromise;
         return options.deliveryResponse || { sent: true, receipt: "chatgpt_message_observed" };
       }
     },
@@ -395,3 +396,48 @@ test("Background persists delivery-stage outcomes without affecting successful d
   assert.ok(stageCalls.some(request => request.stage === "queue-ack" && request.outcome === "succeeded"));
 });
 
+
+test("Background NACKs an event when Trigger is disabled while Content Script is still responding", async () => {
+  let resolveDelivery;
+  const deliveryPromise = new Promise(resolve => { resolveDelivery = resolve; });
+  const harness = createHarness({ deliveryPromise });
+  const poll = harness.context.__test.pollOnce();
+
+  for (let attempt = 0; attempt < 100 && harness.deliveryCalls === 0; attempt += 1) {
+    await Promise.resolve();
+  }
+  assert.equal(harness.deliveryCalls, 1, "Content Script dispatch should be pending");
+
+  await harness.getRuntimeListener()({ type: "set-watcher-enabled", enabled: false });
+  resolveDelivery({ sent: false, reason: "chat-message-receipt-timeout" });
+  await poll;
+
+  assert.equal(harness.acknowledgements.length, 1);
+  assert.equal(harness.acknowledgements[0].command, "nack");
+  assert.equal(harness.acknowledgements[0].id, 41);
+  assert.equal(harness.acknowledgements[0].lease_token, "lease-41");
+  assert.equal(
+    harness.statusUpdates.at(-1).lastDelivery,
+    "disabled-event-returned-to-pending"
+  );
+});
+
+test("Background ACKs an observed ChatGPT message even if Trigger is disabled before Content Script responds", async () => {
+  let resolveDelivery;
+  const deliveryPromise = new Promise(resolve => { resolveDelivery = resolve; });
+  const harness = createHarness({ deliveryPromise });
+  const poll = harness.context.__test.pollOnce();
+
+  for (let attempt = 0; attempt < 100 && harness.deliveryCalls === 0; attempt += 1) {
+    await Promise.resolve();
+  }
+  assert.equal(harness.deliveryCalls, 1, "Content Script dispatch should be pending");
+
+  await harness.getRuntimeListener()({ type: "set-watcher-enabled", enabled: false });
+  resolveDelivery({ sent: true, receipt: "chatgpt_message_observed" });
+  await poll;
+
+  assert.equal(harness.acknowledgements.length, 1);
+  assert.equal(harness.acknowledgements[0].command, "ack");
+  assert.equal(harness.acknowledgements[0].outcome, "chatgpt_message_observed");
+});
