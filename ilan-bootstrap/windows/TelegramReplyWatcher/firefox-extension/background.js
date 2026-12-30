@@ -371,8 +371,13 @@ browser.runtime.onMessage.addListener(async (message, sender) => {
         bridgeRunning = false;
       }
     }
+    const enabled = await getEnabled();
+    if (!enabled && lastDelivery === "idle") {
+      lastDelivery = "disabled";
+      lastDeliveryStage = "idle";
+    }
     return {
-      enabled: await getEnabled(),
+      enabled,
       nativeConnected: !!nativePort,
       bridgeRunning,
       bridgeEnabled: await getBridgeEnabled(),
