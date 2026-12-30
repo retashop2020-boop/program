@@ -3,6 +3,7 @@ const EDITOR = '[contenteditable="true"]';
 const SEND_BUTTON = 'button[aria-label="Send"]';
 const GENERATION_WAIT_TIMEOUT_MS = 20000;
 const ASSISTANT_RESPONSE_WAIT_TIMEOUT_MS = 120000;
+const USER_MESSAGE_RECEIPT_TIMEOUT_MS = 20000;
 let awaitingApprovalDecision = false;
 let assistantMessageBaseline = 0;
 const processedApprovalDecisions = new Set();
@@ -127,28 +128,62 @@ async function waitForGenerationComplete(timeoutMs = GENERATION_WAIT_TIMEOUT_MS)
   return null;
 }
 
-function hasObservedUserMessage(text) {
-  return [...document.querySelectorAll('[data-message-author-role="user"]')]
-    .some(message => (message.innerText || message.textContent || "").trim() === text);
+// ChatGPT may render the same message with different line endings, NBSPs,
+// or nested text nodes. Normalize layout whitespace without removing ZWNJ/ZWJ,
+// which can be meaningful in Persian and other scripts.
+function normalizeChatText(value) {
+  return String(value ?? "")
+    .normalize("NFC")
+    .replace(/\u00a0/g, " ")
+    .replace(/\r\n?/g, "\n")
+    .replace(/[ \t\f\v]+/g, " ")
+    .replace(/\s*\n\s*/g, " ")
+    .trim();
 }
 
-async function waitForUserMessage(text, timeoutMs = 15000) {
+function getRenderedMessageText(message) {
+  const rendered = typeof message.innerText === "string" ? message.innerText : "";
+  return normalizeChatText(rendered.trim() ? rendered : message.textContent || "");
+}
+
+function findObservedUserMessage(text, baselineMessages = null) {
+  const expected = normalizeChatText(text);
+  return [...document.querySelectorAll('[data-message-author-role="user"]')]
+    .find(message =>
+      (!baselineMessages || !baselineMessages.has(message))
+      && getRenderedMessageText(message) === expected
+    ) || null;
+}
+
+function hasObservedUserMessage(text) {
+  return !!findObservedUserMessage(text);
+}
+
+async function waitForUserMessage(
+  text,
+  timeoutMs = USER_MESSAGE_RECEIPT_TIMEOUT_MS,
+  baselineMessages = null
+) {
+  const baseline = baselineMessages
+    || new Set(document.querySelectorAll('[data-message-author-role="user"]'));
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
-    if (hasObservedUserMessage(text)) return true;
-    await new Promise(resolve => setTimeout(resolve, 250));
+    if (findObservedUserMessage(text, baseline)) return true;
+    await new Promise(resolve => setTimeout(resolve, 150));
   }
-  return hasObservedUserMessage(text);
+  return !!findObservedUserMessage(text, baseline);
 }
 
 function hasAssistantResponseAfterUserMessage(text) {
   const messages = [...document.querySelectorAll("[data-message-author-role]")];
+  const expected = normalizeChatText(text);
   const userIndex = messages.findIndex(message =>
     message.getAttribute("data-message-author-role") === "user"
-    && (message.innerText || message.textContent || "").trim() === text
+    && getRenderedMessageText(message) === expected
   );
   return userIndex >= 0 && messages.slice(userIndex + 1).some(message =>
     message.getAttribute("data-message-author-role") === "assistant"
+    && getRenderedMessageText(message).length > 0
   );
 }
 
@@ -284,10 +319,34 @@ async function insertAndSend(text, trackApprovalDecision = true) {
     if (readText() !== text) return { sent: false, reason: "composer-text-changed-before-send" };
     const sendButton = isSendReady();
     if (sendButton) {
+      // Only messages created after this click can acknowledge this send.
+      // This prevents an older identical message from being mistaken for a receipt.
+      const baselineUserMessages = new Set(
+        document.querySelectorAll('[data-message-author-role="user"]')
+      );
       sendButton.click();
-      const observed = await waitForUserMessage(text);
-      if (!observed) return { sent: false, reason: "chat-message-receipt-timeout" };
-      return { sent: true, receipt: "chatgpt_message_observed" };
+      const observed = await waitForUserMessage(
+        text,
+        USER_MESSAGE_RECEIPT_TIMEOUT_MS,
+        baselineUserMessages
+      );
+      if (!observed) {
+        const newUserMessageCount = [...document.querySelectorAll(
+          '[data-message-author-role="user"]'
+        )].filter(message => !baselineUserMessages.has(message)).length;
+        return {
+          sent: false,
+          reason: "chat-message-receipt-timeout",
+          sendClicked: true,
+          composerCleared: readText() === "",
+          newUserMessageCount
+        };
+      }
+      return {
+        sent: true,
+        receipt: "chatgpt_message_observed",
+        assistant: "pending"
+      };
     }
     await new Promise(resolve => setTimeout(resolve, 250));
   }
