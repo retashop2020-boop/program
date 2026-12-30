@@ -390,6 +390,17 @@ approvalDecisionObserver.observe(document.documentElement, {
 });
 
 browser.runtime.onMessage.addListener(async message => {
+  if (message && message.type === "deliver-diagnostic-report") {
+    if (!isConversationReady()) {
+      return { sent: false, reason: "conversation-or-composer-not-ready" };
+    }
+    const report = String(message.report || "").slice(0, 12000);
+    if (!report) return { sent: false, reason: "empty-diagnostic-report" };
+    return insertAndSend(
+      "ILAN_EXTENSION_DIAGNOSTIC_REPORT v1\\n" + report,
+      false
+    );
+  }
   if (!message || message.type !== "deliver-trigger") return undefined;
   const state = await browser.storage.local.get({ enabled: false });
   if (!state.enabled) return { sent: false, reason: "disabled" };
