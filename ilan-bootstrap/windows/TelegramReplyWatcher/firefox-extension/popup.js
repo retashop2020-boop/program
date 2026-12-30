@@ -14,6 +14,7 @@ const delivery = document.getElementById("delivery");
 const watcherToggle = document.getElementById("watcher-toggle");
 const approvalState = document.getElementById("approval-state");
 const approvalList = document.getElementById("approval-list");
+const diagnosticsSend = document.getElementById("diagnostics-send");
 let lastDecisionMessage = "";
 
 function showTab(name) {
@@ -123,7 +124,10 @@ async function refresh() {
 
   bridgeState.textContent = `Tower intake: ${status.bridgeRunning ? "running" : "stopped"}`;
   native.textContent = `Native host: ${status.nativeConnected ? "connected" : "disconnected"}`;
-  queue.textContent = `Queued events: ${status.queued === null ? "unavailable" : status.queued}`;
+  const counts = status.queueCounts;
+  queue.textContent = counts
+    ? `Queue: ${counts.pending} pending · ${counts.leased} leased · ${counts.other} other`
+    : `Queue: ${status.queued === null ? "unavailable" : status.queued} total`;
   bridgeToggle.textContent = status.bridgeEnabled ? "Stop Bridge" : "Start Bridge";
   watcherState.textContent = `Trigger delivery: ${status.enabled ? "enabled" : "disabled"}`;
   chat.textContent = `ChatGPT conversation: ${ready ? "active" : "not ready"}`;
@@ -150,6 +154,28 @@ bridgeToggle.addEventListener("click", async () => {
     await refresh();
   } finally {
     bridgeToggle.disabled = false;
+  }
+});
+
+diagnosticsSend.addEventListener("click", async () => {
+  diagnosticsSend.disabled = true;
+  diagnosticsSend.textContent = "Collecting…";
+  try {
+    const result = await browser.runtime.sendMessage({ type: "send-diagnostic-report" });
+    diagnosticsSend.textContent = result && result.ok
+      ? "Report sent"
+      : "Report failed";
+    diagnosticsSend.title = result && result.ok
+      ? "Diagnostic report was submitted to this ChatGPT conversation."
+      : (result && result.reason) || "Unable to send diagnostic report.";
+  } catch (error) {
+    diagnosticsSend.textContent = "Report failed";
+    diagnosticsSend.title = error && error.message ? error.message : "Unable to send diagnostic report.";
+  } finally {
+    setTimeout(() => {
+      diagnosticsSend.disabled = false;
+      diagnosticsSend.textContent = "Send diagnostics";
+    }, 2500);
   }
 });
 
