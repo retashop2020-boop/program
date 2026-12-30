@@ -148,7 +148,9 @@ async function pollOnce() {
   try {
     await updateApprovalBadge();
     if (!(await getEnabled())) {
-      publishStatus({ lastDelivery: "disabled" });
+      lastDelivery = "disabled";
+      lastDeliveryStage = "idle";
+      publishStatus();
       return;
     }
     const tab = await activeChatTab();
@@ -453,9 +455,12 @@ browser.runtime.onMessage.addListener(async (message, sender) => {
     }
   }
   if (message && message.type === "set-watcher-enabled") {
-    await browser.storage.local.set({ enabled: message.enabled === true });
-    if (message.enabled === true) connectNative();
-    publishStatus({ lastDelivery: message.enabled ? "enabled" : "disabled" });
+    const enabled = message.enabled === true;
+    await browser.storage.local.set({ enabled });
+    lastDelivery = enabled ? "enabled" : "disabled";
+    lastDeliveryStage = "idle";
+    if (enabled) connectNative();
+    publishStatus();
     schedulePoll(50);
     return { ok: true };
   }
