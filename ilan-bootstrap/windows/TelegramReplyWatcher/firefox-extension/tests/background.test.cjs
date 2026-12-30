@@ -63,7 +63,7 @@ function createHarness(options = {}) {
         get: async defaults => defaults.enabled !== undefined
           ? { enabled }
           : { bridgeEnabled: false },
-        set: async () => {}
+        set: async values => { if (typeof values.enabled === "boolean") enabled = values.enabled; }
       },
       onChanged: { addListener() {} }
     },
