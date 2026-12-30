@@ -233,7 +233,7 @@ async function insertAndSend(text, trackApprovalDecision = true) {
   };
 
   let currentText = readText();
-  if (currentText && currentText !== text) {
+  if (currentText && normalizeChatText(currentText) !== normalizeChatText(text)) {
     return { sent: false, reason: "composer-occupied" };
   }
 
@@ -294,7 +294,7 @@ async function insertAndSend(text, trackApprovalDecision = true) {
       const pageFocusState = pageHasFocus === null ? "unknown" : pageHasFocus ? "1" : "0";
       return {
         sent: false,
-        reason: `insert-command-rejected:focus=${focusState};selection=inside;activation=${activationState};pageFocus=${pageFocusState};editable=${editor.isContentEditable ? "1" : "0"};input=${inputEventSeen ? "1" : "0"};textMatch=${currentText === text ? "1" : "0"};textLength=${currentText.length}`
+        reason: `insert-command-rejected:focus=${focusState};selection=inside;activation=${activationState};pageFocus=${pageFocusState};editable=${editor.isContentEditable ? "1" : "0"};input=${inputEventSeen ? "1" : "0"};textMatch=${normalizeChatText(currentText) === normalizeChatText(text) ? "1" : "0"};textLength=${currentText.length}`
       };
     }
     if (!inputEventSeen) return { sent: false, reason: "input-event-not-observed" };
@@ -303,11 +303,11 @@ async function insertAndSend(text, trackApprovalDecision = true) {
     // observable. Allow a short bounded reconciliation window before failing.
     for (let attempt = 0; attempt < 20; attempt += 1) {
       currentText = readText();
-      if (currentText === text) break;
+      if (normalizeChatText(currentText) === normalizeChatText(text)) break;
       if (currentText) return { sent: false, reason: "inserted-text-mismatch" };
       await new Promise(resolve => setTimeout(resolve, 50));
     }
-    if (currentText !== text) return { sent: false, reason: "inserted-text-mismatch" };
+    if (normalizeChatText(currentText) !== normalizeChatText(text)) return { sent: false, reason: "inserted-text-mismatch" };
   }
 
   // Preserve the exact delay from the working Firefox POC.
@@ -316,7 +316,7 @@ async function insertAndSend(text, trackApprovalDecision = true) {
   // Wait for ChatGPT to enable Send after it has processed the inserted text.
   for (let attempt = 0; attempt < 48; attempt += 1) {
     if (!editor.isConnected) return { sent: false, reason: "composer-detached-before-send" };
-    if (readText() !== text) return { sent: false, reason: "composer-text-changed-before-send" };
+    if (normalizeChatText(readText()) !== normalizeChatText(text)) return { sent: false, reason: "composer-text-changed-before-send" };
     const sendButton = isSendReady();
     if (sendButton) {
       // Only messages created after this click can acknowledge this send.
